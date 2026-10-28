@@ -180,6 +180,12 @@ uv run --group dev codespell
 
 Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it also ships with the game.
 
+Standoff began years ago as a project following KidsCanCode's
+[Tile-based game](https://www.youtube.com/watch?v=3UxnelT9aCo&list=PLsk-HSGFjnaGQq7ybM8Lgkh5EMxUWPm2i)
+video series, which is where its developer learned the basics. The game has grown well beyond it since
+(networked multiplayer, characters, waves and more), but that series is where it started. Thank you,
+KidsCanCode.
+
 ## Asset sources
 
 Every file under `assets/` is listed in `assets/SOURCES.yaml` with its source:

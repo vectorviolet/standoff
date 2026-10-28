@@ -38,3 +38,10 @@ The full license texts ship with the game in `licenses/`, starting with `license
 
 The startup splash shows the pygame-ce “powered” logo, which the pygame-ce project
 [offers for use in game projects](https://pyga.me/docs/logos.html).
+
+## Thanks
+
+Standoff began years ago as a project following KidsCanCode's
+[Tile-based game](https://www.youtube.com/watch?v=3UxnelT9aCo&list=PLsk-HSGFjnaGQq7ybM8Lgkh5EMxUWPm2i)
+video series, which is where its developer learned the basics. The game has grown well beyond it since,
+but that series is where it started.
