@@ -551,8 +551,9 @@ class GameplayScene(Scene):
 
     def play_sfx(self, key: str, position) -> None:
         """Plays combat sound `key` made at `position`, quieter the farther it is
-        from the local player (config/sfx.yaml)."""
-        distance = (Vec(position) - Vec(self.player.position)).length()
+        from the player whose view the camera shows: the local player, or the
+        one being spectated after death (config/sfx.yaml)."""
+        distance = (Vec(position) - Vec(self._view_target.position)).length()
         self.game.combat_sfx.play(key, distance)
 
     def spawn_mob(self, mob_info) -> None:

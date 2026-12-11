@@ -111,7 +111,7 @@ class Entity(GameSprite):
             self.kill()
         if hasattr(self, "max_hp"):
             self.__render_health_bar()
-        if lost_hp and self.hp > 0:
+        if lost_hp and was_alive and self.hp > 0:
             self.world.play_sfx(self.hurt_sound, self.position)
         elif lost_hp and was_alive:
             self.world.play_sfx(self.death_sound, self.position)

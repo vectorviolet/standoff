@@ -875,6 +875,17 @@ def test_play_sfx_passes_the_distance_from_the_local_player():
     assert played(scene) == [("shoot", 5.0), ("shoot", 0.0)]
 
 
+def test_play_sfx_measures_from_the_player_being_spectated():
+    scene = make_scene()
+    scene.player.position = Vec(0, 0)  # our corpse
+    scene._view_target = FakePlayer(2)
+    scene._view_target.position = Vec(1000, 0)
+
+    scene.play_sfx("mob_hurt", Vec(1000, 30))
+
+    assert played(scene) == [("mob_hurt", 30.0)]
+
+
 def test_a_server_kill_plays_the_mob_death_sound_where_the_mob_stood():
     scene = make_scene()
     scene.player.position = Vec(0, 0)

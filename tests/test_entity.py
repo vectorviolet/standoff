@@ -178,6 +178,15 @@ def test_hitting_a_dead_entity_again_is_silent(assets):
     assert entity.world.sfx == []
 
 
+def test_hitting_a_corpse_is_silent_even_with_hp_left(assets):
+    entity = make_entity(assets, hp=100)
+    entity.kill()  # downed by the owner's client; our local HP is still above 0
+
+    entity.lose_hp(10)
+
+    assert entity.world.sfx == []
+
+
 def test_construction_and_healing_play_no_sound(assets):
     entity = make_entity(assets, hp=50)  # constructing sets the HP: no sound
     entity.set_hp(100)  # a respawn heals: no sound
