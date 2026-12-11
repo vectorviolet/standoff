@@ -27,7 +27,7 @@ _NAME_FONT = None
 _SCALED_IMAGE_CACHE: dict[tuple, pygame.Surface] = {}
 
 
-def _name_font():
+def _name_font() -> pygame.font.Font:
     # Lazy: this module is imported before pygame.init() runs in Game.__init__.
     global _NAME_FONT
     if _NAME_FONT is None:
@@ -47,7 +47,7 @@ class Entity(GameSprite):
 
     def __init__(
         self, entity_id, name, name_color, position, size, image_path, hp, max_hp
-    ):
+    ) -> None:
         super().__init__(position=position, layer=ENTITY_LAYER)
         self.id = entity_id
 
@@ -56,7 +56,7 @@ class Entity(GameSprite):
         self.set_hp(hp)
         self.set_entity_image(image_path, position, size)
 
-    def set_entity_image(self, image_path, position, size):
+    def set_entity_image(self, image_path, position, size) -> None:
         key = (image_path, round(size, 4))
         surface = _SCALED_IMAGE_CACHE.get(key)
         if surface is None:
@@ -67,13 +67,13 @@ class Entity(GameSprite):
         self.set_image(surface)
         self.set_position(position)
 
-    def set_name(self, value: str, color):
+    def set_name(self, value: str, color) -> None:
         self.name = value
         self.name_text = TextObject(
             Transform((0, 0), (0, 0)), (0, 0), self.name, _name_font(), color
         )
 
-    def __render_health_bar(self):
+    def __render_health_bar(self) -> None:
         if not hasattr(self, "health_bar"):
             self.health_bar = GameSprite((0, 0), size=HEALTH_BAR_SIZE, layer=GUI_LAYER)
 
@@ -94,24 +94,24 @@ class Entity(GameSprite):
         pygame.draw.rect(surface, color, pygame.Rect((0, 0), HEALTH_BAR_SIZE), 2)
         self.health_bar.set_image(surface)
 
-    def set_max_hp(self, value):
+    def set_max_hp(self, value) -> None:
         self.max_hp = value
         if hasattr(self, "hp"):
             self.__render_health_bar()
 
-    def set_hp(self, value):
+    def set_hp(self, value) -> None:
         self.hp = value
         if self.hp <= 0:
             self.kill()
         if hasattr(self, "max_hp"):
             self.__render_health_bar()
 
-    def lose_hp(self, value):
+    def lose_hp(self, value) -> None:
         self.set_hp(self.hp - value)
 
     # rotate() is inherited from GameSprite.
 
-    def move(self, delta):
+    def move(self, delta) -> None:
         # Only collide against walls in nearby grid cells, not the whole map.
         # Inflate the query by a cell on every side so a wall we move INTO this
         # frame (into an adjacent cell) is still in the candidate set.
@@ -127,7 +127,7 @@ class Entity(GameSprite):
         collide(self, "y", walls)
         self.update_position(self.hit_rect.center)
 
-    def update_position(self, position):
+    def update_position(self, position) -> None:
         self.set_position(position)
         self.hit_rect.center = position
 
@@ -138,13 +138,13 @@ class Entity(GameSprite):
 
         self.health_bar.rect.center = (self.hit_rect.centerx, self.hit_rect.top - 20)
 
-    def draw_name(self, surface, camera):
+    def draw_name(self, surface, camera) -> None:
         camera.draw(surface, self.name_text)
 
-    def draw_rects(self, surface, camera):
+    def draw_rects(self, surface, camera) -> None:
         pygame.draw.rect(surface, Red, camera.apply(self.rect), 2)
         pygame.draw.rect(surface, Blue, camera.apply(self.hit_rect), 2)
 
-    def draw_health_bar(self, surface, camera):
+    def draw_health_bar(self, surface, camera) -> None:
         if self.hp != self.max_hp:
             camera.draw(surface, self.health_bar)

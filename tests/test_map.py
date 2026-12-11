@@ -32,7 +32,9 @@ def test_get_objects_registers_a_wall_obstacle_per_wall_object():
     world = FakeWorld()
     Map(world, MAP_PATH, border_width=2)
 
-    assert len(world.walls) == 17  # level2.tmx has 25 objects: 4 base + 4 spawn + 17 wall
+    assert (
+        len(world.walls) == 17
+    )  # level2.tmx has 25 objects: 4 base + 4 spawn + 17 wall
     assert all(isinstance(w, Obstacle) for w in world.walls)
 
 
@@ -62,7 +64,9 @@ def test_render_builds_an_image_sized_to_the_map():
 def test_obstacle_draw_rect_applies_the_camera_transform():
     world = FakeWorld()
     calls = []
-    world.camera = type("Cam", (), {"apply": lambda self, rect: calls.append(rect) or rect})()
+    world.camera = type(
+        "Cam", (), {"apply": lambda self, rect: calls.append(rect) or rect}
+    )()
     obstacle = Obstacle(world, (0, 0), (64, 64))
     surface = pygame.Surface((100, 100))
 

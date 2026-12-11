@@ -8,7 +8,14 @@ from net.player_info import PlayerInfo, MobInfo, _require, _as_point
 
 
 class Room(list[PlayerInfo]):
-    def __init__(self, room_id, map_name, base_points, is_online=True, is_public=True):
+    def __init__(
+        self,
+        room_id,
+        map_name,
+        base_points: dict[int, tuple],
+        is_online=True,
+        is_public=True,
+    ) -> None:
         super().__init__()
 
         if not pygame.get_init():
@@ -25,7 +32,7 @@ class Room(list[PlayerInfo]):
         self.is_public = is_public
         # True once the match has started, so a player who joins (or readies up)
         # afterwards can be dropped straight into the game in progress instead of
-        # being stranded in the lobby. Server-authoritative; not serialised.
+        # being stranded in the lobby. Server-authoritative; not serialized.
         self.started = False
 
         # Mob spawner
@@ -56,13 +63,14 @@ class Room(list[PlayerInfo]):
         self.remove(player)
         player.room = None
 
-    def handle_spawner(self, spawn_func):
+    def handle_spawner(self, spawn_func) -> None:
         now = pygame.time.get_ticks()
 
         if now - self.last_spawn >= SPAWN_RATE:
             for player in self:
                 if not player.alive:
                     continue  # dead players stop attracting mobs: no wave at their base
+                assert player.base_point is not None  # set by add_player
                 self.mob_id += 1
                 spawn_point = (
                     player.base_point[0]
@@ -82,12 +90,12 @@ class Room(list[PlayerInfo]):
 
             self.last_spawn = now
 
-    def update(self, spawn_func):
+    def update(self, spawn_func) -> None:
         self.handle_spawner(spawn_func)
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt
-    # to dict[int, tuple]. Players are serialised without their room back-ref to
+    # to dict[int, tuple]. Players are serialized without their room back-ref to
     # break the cycle, then re-pointed at this room on the way in.
     def to_dict(self) -> dict:
         return {

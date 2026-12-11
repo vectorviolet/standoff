@@ -32,7 +32,7 @@ import gameplay.entity as _entity_mod
 import gameplay.game_sprite as _gs_mod
 
 
-def _fake_load_image(path, size=None):
+def _fake_load_image(path, size=None) -> pygame.Surface:
     surf = pygame.Surface((64, 64), pygame.SRCALPHA)
     surf.fill((0, 180, 0))
     return surf
@@ -54,30 +54,31 @@ FRAMES = 30
 
 
 class _FakePlayer:
-    def __init__(self, center):
+    def __init__(self, center) -> None:
         self.rect = pygame.Rect(0, 0, 40, 40)
         self.rect.center = center
         self.alive = True
 
-    def lose_hp(self, value):
+    def lose_hp(self, value) -> None:
         pass
 
-    def apply_knockback(self, direction, distance):
+    def apply_knockback(self, direction, distance) -> None:
         pass
 
 
 class _FakeMap:
-    def __init__(self, size):
+    def __init__(self, size) -> None:
         self.rect = pygame.Rect(0, 0, *size)
 
 
 class _FakeAssets:
-    def image_path(self, name):
+    @staticmethod
+    def image_path(name) -> str:
         return name  # value is ignored — load_image is stubbed
 
 
 class _FakeMobInfo:
-    def __init__(self, id, position, target_base):
+    def __init__(self, id, position, target_base) -> None:
         self.id = id
         self.position = position
         self.size = 1
@@ -88,7 +89,7 @@ class _FakeGame:
     """Stands in for the GameplayScene: provides exactly the attributes
     Mob/Entity read via self.world.* (walls, players, mobs, delta_time, ...)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.assets = _FakeAssets()
         self.map = _FakeMap(MAP_SIZE)
         self.camera = Camera(WINDOW_SIZE, self.map)

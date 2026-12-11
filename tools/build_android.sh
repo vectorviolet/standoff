@@ -85,7 +85,7 @@ fi
 
 cd "$BUILD_DIR"
 echo ">> Running buildozer in $BUILD_DIR …"
-# Auto-accept the Android SDK licence prompts so the build runs unattended. `yes`
+# Auto-accept the Android SDK license prompts so the build runs unattended. `yes`
 # is killed by SIGPIPE when buildozer exits, so read buildozer's REAL exit code
 # from PIPESTATUS instead of letting pipefail report the broken pipe as failure.
 set +o pipefail

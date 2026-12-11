@@ -2,7 +2,7 @@
 # Dynamic objects (character preview/name, room player list, room action button)
 # are added in code via panel_manager.add_object().
 #
-# Coords: panel_bg is a 400x500 box centred in the window; buttons/labels are
+# Coords: panel_bg is a 400x500 box centered in the window; buttons/labels are
 # parented to it (positions match the old gui/menu.py layout). Title and the
 # player-count line are window-parented (drawn above/below the box).
 # Button labels are baked into the button (ride the press), not child objects.
@@ -37,7 +37,7 @@ panels:
     extends: [menu_chrome]
     objects:
       play:        { extends: pill, parent: panel_bg, position: [CENTER, 80],  text: "PLAY" }
-      achievments: { extends: pill, parent: panel_bg, position: [CENTER, 150], text: "ACHIEVMENTS", is_active: false }
+      achievements: { extends: pill, parent: panel_bg, position: [CENTER, 150], text: "ACHIEVEMENTS", is_active: false }
       settings:    { extends: pill, parent: panel_bg, position: [CENTER, 220], text: "SETTINGS" }
       credits:     { extends: pill, parent: panel_bg, position: [CENTER, 290], text: "CREDITS", is_active: false }
       exit:        { extends: pill, parent: panel_bg, position: [CENTER, 360], text: "EXIT" }
@@ -63,7 +63,7 @@ panels:
       back:     { extends: pill, parent: panel_bg, position: [CENTER, 360], text: "BACK" }
 
   # Stage 1: how/where to play. The room actions (create/join) used to live here
-  # too but were greyed out until you'd connected; they now live on
+  # too but were grayed out until you'd connected; they now live on
   # server_lobby_menu, reached only once you're actually on a server — so this
   # screen has no disabled buttons and the connection prerequisite is a real
   # navigation step instead of an invisible one.

@@ -4,8 +4,11 @@ from pygame.math import Vector2 as Vec
 
 from gameplay.player import Player, Players
 from util.constants import (
-    GUN_SPREAD, KICKBACK, KNOCKBACK_DECAY, PLAYER_FRICTION,
-    REMOTE_SNAP_DISTANCE, SHOOT_RATE,
+    KICKBACK,
+    KNOCKBACK_DECAY,
+    PLAYER_FRICTION,
+    REMOTE_SNAP_DISTANCE,
+    SHOOT_RATE,
 )
 
 
@@ -30,6 +33,7 @@ def make_player(assets, *, position=(500, 500)):
 
 # ── construction ─────────────────────────────────────────────────────────────
 
+
 def test_construction_sets_up_hit_rect_and_local_flag(assets):
     player, world = make_player(assets)
 
@@ -42,14 +46,15 @@ def test_construction_sets_up_hit_rect_and_local_flag(assets):
 
 # ── alive / appearance ───────────────────────────────────────────────────────
 
-def test_set_alive_false_swaps_to_a_greyscale_image_and_back(assets):
+
+def test_set_alive_false_swaps_to_a_grayscale_image_and_back(assets):
     player, world = make_player(assets)
     color_image = player.image
 
     player.set_alive(False)
     assert player.alive is False
-    grey_image = player.image
-    assert grey_image is not color_image
+    gray_image = player.image
+    assert gray_image is not color_image
 
     player.set_alive(True)
     assert player.alive is True
@@ -66,6 +71,7 @@ def test_set_alive_same_value_is_a_no_op(assets):
 
 
 # ── aim / input ──────────────────────────────────────────────────────────────
+
 
 def test_aim_reads_the_angle_from_controls_when_present(assets):
     player, world = make_player(assets)
@@ -97,6 +103,7 @@ def test_update_force_rotation_reads_from_controls(assets):
 
 # ── friction / knockback ─────────────────────────────────────────────────────
 
+
 def test_apply_friction_only_damps_undriven_axes(assets):
     player, world = make_player(assets)
     world.delta_time = 1.0
@@ -111,6 +118,7 @@ def test_apply_friction_only_damps_undriven_axes(assets):
 
 def test_decay_knockback_adds_to_delta_and_decays():
     from gameplay.player import Player as P  # only exercising the pure method
+
     player = object.__new__(P)
     player.delta = Vec(0, 0)
     player.knockback = Vec(10, 0)
@@ -123,6 +131,7 @@ def test_decay_knockback_adds_to_delta_and_decays():
 
 def test_decay_knockback_snaps_to_zero_once_small():
     from gameplay.player import Player as P
+
     player = object.__new__(P)
     player.delta = Vec(0, 0)
     player.knockback = Vec(0.05, 0)
@@ -151,6 +160,7 @@ def test_apply_knockback_scales_with_the_decay_series(assets):
 
 # ── movement ─────────────────────────────────────────────────────────────────
 
+
 def test_update_movement_caps_speed_and_computes_delta(assets):
     player, world = make_player(assets)
     world.delta_time = 1.0
@@ -175,7 +185,10 @@ def test_update_movement_zeroes_out_tiny_residual_velocity(assets):
 
 # ── shooting ─────────────────────────────────────────────────────────────────
 
-def test_shoot_spawns_a_bullet_and_muzzle_flash_and_applies_kickback(assets, monkeypatch):
+
+def test_shoot_spawns_a_bullet_and_muzzle_flash_and_applies_kickback(
+    assets, monkeypatch
+):
     player, world = make_player(assets)
     monkeypatch.setattr(pygame.time, "get_ticks", lambda: 100_000)
     monkeypatch.setattr("gameplay.player.uniform", lambda a, b: 0.0)  # no random spread
@@ -202,6 +215,7 @@ def test_shoot_respects_its_cooldown(assets, monkeypatch):
 
 # ── update / follow remote ───────────────────────────────────────────────────
 
+
 def test_update_moves_locally_when_is_local(assets):
     player, world = make_player(assets)
     player.is_local = True
@@ -226,7 +240,9 @@ def test_update_follows_remote_position_when_not_local(assets):
 
 def test_follow_remote_snaps_on_a_large_gap(assets):
     player, world = make_player(assets)
-    player.target_position = Vec(player.position.x + REMOTE_SNAP_DISTANCE * 10, player.position.y)
+    player.target_position = Vec(
+        player.position.x + REMOTE_SNAP_DISTANCE * 10, player.position.y
+    )
 
     player._follow_remote()
 
@@ -235,13 +251,21 @@ def test_follow_remote_snaps_on_a_large_gap(assets):
 
 # ── Players container ────────────────────────────────────────────────────────
 
+
 def test_players_add_player_uses_the_spawn_point_for_its_base(assets):
     world = FakeWorld(assets)
     players = Players(world)
-    info = type("Info", (), {
-        "id": 3, "name": "Bob", "character_name": "survivor",
-        "base_number": 1, "size": 1.0,
-    })()
+    info = type(
+        "Info",
+        (),
+        {
+            "id": 3,
+            "name": "Bob",
+            "character_name": "survivor",
+            "base_number": 1,
+            "size": 1.0,
+        },
+    )()
 
     player = players.add_player(info, name_color=(255, 255, 255))
 

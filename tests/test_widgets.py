@@ -1,9 +1,12 @@
 import pygame
 
 from ui.widgets import (
-    InputObject, ShapeButton,
-    make_ellipse_button_factory, make_input_factory,
-    make_text_factory, make_triangle_button_factory,
+    InputObject,
+    ShapeButton,
+    make_ellipse_button_factory,
+    make_input_factory,
+    make_text_factory,
+    make_triangle_button_factory,
 )
 
 
@@ -27,6 +30,7 @@ def center_of(button):
 
 # ── ShapeButton construction ─────────────────────────────────────────────────
 
+
 def test_enabled_button_starts_in_the_normal_state():
     button = make_button(enabled=True)
     assert button.enabled is True
@@ -45,6 +49,7 @@ def test_triangle_shape_renders_without_raising():
 
 
 # ── enable / disable ─────────────────────────────────────────────────────────
+
 
 def test_set_enabled_false_switches_to_the_disabled_state():
     button = make_button(enabled=True)
@@ -66,6 +71,7 @@ def test_set_enabled_same_value_is_a_no_op():
 
 # ── is_clicked ───────────────────────────────────────────────────────────────
 
+
 def test_is_clicked_true_only_when_enabled_and_hit():
     # MouseInteractive.is_clicked tracks press-then-release -- a bare UP
     # with no prior DOWN never registers as a click.
@@ -86,6 +92,7 @@ def test_is_clicked_false_when_disabled_even_on_a_hit():
 
 
 # ── press / release visuals ──────────────────────────────────────────────────
+
 
 def test_pressing_and_releasing_toggles_the_pressed_flag():
     button = make_button(enabled=True)
@@ -117,6 +124,7 @@ def test_disabled_button_ignores_press_events():
 
 # ── label ────────────────────────────────────────────────────────────────────
 
+
 def test_set_label_creates_a_font_lazily_and_rerenders():
     button = make_button(text="")
     assert button._font is None
@@ -128,6 +136,7 @@ def test_set_label_creates_a_font_lazily_and_rerenders():
 
 
 # ── InputObject ──────────────────────────────────────────────────────────────
+
 
 def make_input(**overrides):
     kwargs = dict(parent=None, pos=(50, 50), size=(200, 40), anchor="top-left")
@@ -182,7 +191,9 @@ def test_backspace_removes_the_last_character():
     field.editing = True
     field.text = "abc"
 
-    field.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE), (0, 0))
+    field.handle_event(
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_BACKSPACE), (0, 0)
+    )
 
     assert field.text == "ab"
 
@@ -207,6 +218,7 @@ def test_set_text_overwrites_the_current_contents():
 
 
 # ── panel-loader factories ───────────────────────────────────────────────────
+
 
 def test_ellipse_button_factory_reads_cfg_fields():
     factory = make_ellipse_button_factory()

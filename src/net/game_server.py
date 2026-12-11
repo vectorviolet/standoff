@@ -35,6 +35,12 @@ def _dist_sq(a, b) -> float:
     return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
 
 
+def _base_of(player: PlayerInfo) -> tuple:
+    """A room member's base point; Room.add_player sets it for every member."""
+    assert player.base_point is not None
+    return player.base_point
+
+
 class GameServer:
     def __init__(self, on_status: Callable[[str], None] | None = None) -> None:
         self._log = on_status or (lambda _msg: None)
@@ -249,14 +255,20 @@ class GameServer:
             self._update_room_mates(player)
 
     def _cmd_shoot(self, player: PlayerInfo, value, _connection) -> None:
-        self._send(player.room, Command.SHOOT, value)
+        room = player.room
+        if room is None:
+            return  # not in a room: nobody to relay to
+        self._send(room, Command.SHOOT, value)
 
     def _cmd_update_player(self, player: PlayerInfo, value, _connection) -> None:
         # [id, position, angle, alive]; track position/alive so mobs chase only
         # living players, then relay to room mates unchanged.
         player.position = value[1]
         player.alive = value[3] if len(value) > 3 else True
-        self._send(player.room, Command.UPDATE_PLAYER, value)
+        room = player.room
+        if room is None:
+            return  # not in a room: nobody to relay to
+        self._send(room, Command.UPDATE_PLAYER, value)
 
     def _cmd_hit_mob(self, _player: PlayerInfo, value, _connection) -> None:
         # The server owns mob HP: apply the reported damage, and if the mob dies,
@@ -282,7 +294,7 @@ class GameServer:
         if killed:
             self._send(room, Command.KILL_MOB, mob_id)
 
-    def _cmd_disconnect(
+    def _cmd_disconnect(  # noqa: PLR6301 -- command handler signature
         self, _player: PlayerInfo, _value, connection: Connection
     ) -> None:
         connection.close()  # transport's _handle will run _on_disconnect
@@ -298,7 +310,7 @@ class GameServer:
 
     def create_room(self, map_name, base_points, is_public=True) -> None:
         # base_points arrives from the client as {base_number: (x, y)}, but JSON
-        # turns the int keys into strings and the points into lists. Normalise back
+        # turns the int keys into strings and the points into lists. Normalize back
         # so base numbers stay ints (used to index spawn points) and points stay
         # hashable tuples (used in dead-base sets in the mob sim).
         base_points = {
@@ -371,11 +383,11 @@ class GameServer:
 
     def _simulate_mobs(self, room: Room, dt: float) -> None:
         players = [p for p in room if p.alive]  # dead players stop attracting mobs
-        alive_bases = [p.base_point for p in players]  # ...and so do their bases
-        dead_bases = {p.base_point for p in room if not p.alive}
+        alive_bases = [_base_of(p) for p in players]  # ...and so do their bases
+        dead_bases = {_base_of(p) for p in room if not p.alive}
         mobs = self._room_mobs(room)
 
-        # Separation: each mob is pushed away from neighbours within AVOID_RADIUS
+        # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
         # so they don't stack. Computed pairwise from this tick's positions (apply
         # each push to both mobs) before anyone moves.
         sep_x = [0.0] * len(mobs)
@@ -409,7 +421,7 @@ class GameServer:
                 target = mob.target_base  # everyone down: fall back to spawn base
 
             # Unit chase direction (none once basically on target), blended with
-            # the separation push, then renormalised so speed stays constant.
+            # the separation push, then renormalized so speed stays constant.
             cx, cy = target[0] - mob.position[0], target[1] - mob.position[1]
             chase = math.hypot(cx, cy)
             if chase > 1:

@@ -26,7 +26,7 @@ class Bullet(GameSprite):
 
         self.world.bullets.append(self)
 
-    def move(self):
+    def move(self) -> None:
         self.set_position(self.position + self.velocity * self.world.delta_time)
 
     def update(self) -> None:

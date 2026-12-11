@@ -74,7 +74,7 @@ def test_join_full_room_is_rejected():
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
 
     assert len(gs.room_list[1]) == 1
-    # Rejection is signalled by !UPDATE_ROOM with value False.
+    # Rejection is signaled by !UPDATE_ROOM with value False.
     assert joiner.last_with("!UPDATE_ROOM")["value"] is False
 
 
@@ -154,6 +154,24 @@ def test_shoot_is_relayed_to_room_mates():
     # !SHOOT goes to everyone in the room (including the shooter, per current rules).
     assert host.last_with("!SHOOT")["value"] == 42
     assert joiner.last_with("!SHOOT")["value"] == 42
+
+
+def test_shoot_and_update_player_outside_a_room_are_dropped():
+    gs = GameServer()
+    lone_client = _connect(gs)  # connected, but never created or joined a room
+    player = gs._players_by_connection[lone_client]
+    sent_before = len(lone_client.sent)
+
+    gs._on_message(lone_client, {"command": "!SHOOT", "value": 42})
+    gs._on_message(
+        lone_client,
+        {"command": "!UPDATE_PLAYER", "value": [player.id, (5, 6), 0, True]},
+    )
+
+    # Nobody to relay to: nothing is sent, and the server keeps running...
+    assert len(lone_client.sent) == sent_before
+    # ...but the reported position is still recorded.
+    assert player.position == (5, 6)
 
 
 # ── Server-authoritative mobs ───────────────────────────────────────────────────

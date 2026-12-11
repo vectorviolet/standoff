@@ -21,7 +21,7 @@ from pygamine import AssetManager
 from pygamine import Debug
 from pygamine import SplashScreen, standard_splash_media
 from pygamine import SaveStore
-from pygamine import GameAudio, SFX_CHANNEL
+from pygamine import GameAudio
 
 from pygamine import BaseClient
 from net.game_server import GameServer
@@ -29,6 +29,8 @@ from net.wire import make_protocol
 from app.lobby_scene import LobbyScene
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
+from net.player_info import PlayerInfo
+from app.scene import Scene
 from ui.widgets import ShapeButton
 
 
@@ -67,7 +69,9 @@ class Game(Application):
 
         # After the audio setup, so the publisher clip plays at the saved
         # music volume.
-        self.splash = SplashScreen(standard_splash_media(self.audio), skip_completely=True)
+        self.splash = SplashScreen(
+            standard_splash_media(self.audio), skip_completely=True
+        )
 
         # UI sound effects, loaded once (the mixer is up via Application). Each
         # load is guarded so a missing/disabled audio device degrades to silence
@@ -87,7 +91,7 @@ class Game(Application):
 
         # Session state shared across scenes.
         self.mode: Mode | None = None
-        self.player_info = None
+        self.player_info: PlayerInfo | None = None
 
         # When the player hosts from the menu we run a GameServer in-process (a
         # "listen server"); the host plays through the same loopback socket as a
@@ -99,7 +103,7 @@ class Game(Application):
         # gameplay scene is created on start() and dropped on back-to-menu.
         self.lobby = LobbyScene(self)
         self.gameplay: GameplayScene | None = None
-        self.active_scene = self.lobby
+        self.active_scene: Scene = self.lobby
 
         # Incoming server message -> handler. Mirrors the server's _handlers dict;
         # both dispatch on the shared net.commands.Command names. Lobby-phase
@@ -132,11 +136,13 @@ class Game(Application):
     # this project's own audio settings.
 
     def _save_settings(self) -> None:
-        self.settings_store.save({
-            **self.window_settings(),
-            "sfx_volume":   self.audio.sfx_volume(),
-            "music_volume": self.audio.music_volume(),
-        })
+        self.settings_store.save(
+            {
+                **self.window_settings(),
+                "sfx_volume": self.audio.sfx_volume(),
+                "music_volume": self.audio.music_volume(),
+            }
+        )
 
     def _reset_settings(self) -> None:
         """Restores window mode/size and both volumes to the shipped
@@ -150,14 +156,14 @@ class Game(Application):
 
     # Networking / game flow (called by the lobby + client callbacks)
 
-    def debug_log(self, text):
+    def debug_log(self, text) -> None:
         # Kept for the network client, which logs connection status here.
         self._debug_text = str(text)
 
     def start_client(self) -> None:
         # Connect to the default address at startup (a server on this machine, for
         # local play). The SERVER menu can re-point us elsewhere via
-        # connect_to_server — e.g. a phone dialling a desktop host.
+        # connect_to_server — e.g. a phone dialing a desktop host.
         self._connect(CLIENT_ADDR)
 
     def connect_to_server(self, ip: str, port: int) -> None:
@@ -263,7 +269,7 @@ class Game(Application):
                 return
         self.lobby.open_panel("main_menu")
 
-    def start(self):
+    def start(self) -> None:
         # Building the scene fully before swapping it in keeps the loop thread
         # safe: it only ever sees the old lobby or the finished gameplay scene.
         self.gameplay = GameplayScene(self)

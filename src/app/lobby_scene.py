@@ -36,7 +36,7 @@ BROWSER_ROWS = 4
 WINDOW_MODE_LABELS = {
     "fullscreen": "FULLSCREEN",
     "borderless": "BORDERLESS",
-    "windowed":   "WINDOWED",
+    "windowed": "WINDOWED",
 }
 from pygamine import AssetPath
 from pygamine import PanelManager
@@ -87,7 +87,7 @@ class LobbyScene(Scene):
         self._recompute_ui_scale()
 
         self.selected_character = 0
-        self.room_action = None  # 'start' | 'ready' | 'unready'
+        self.room_action: str | None = None  # 'start' | 'ready' | 'unready'
 
         self._load_panels()
         self._build_dynamic_objects()
@@ -153,7 +153,11 @@ class LobbyScene(Scene):
 
         if current_panel == "settings_menu":
             self._bind_settings_ui()
-        elif current_panel == "room_menu" and self.game.player_info and self.game.player_info.room:
+        elif (
+            current_panel == "room_menu"
+            and self.game.player_info
+            and self.game.player_info.room
+        ):
             self.update_players_in_room(self.game.player_info.room)
 
     def _load_panels(self) -> None:
@@ -163,9 +167,7 @@ class LobbyScene(Scene):
         )
         loader.scale = self._ui_scale
         loader.authored_size = UI_REFERENCE_SIZE
-        loader.register(
-            "object", make_factory(self.game.assets), default=True
-        )
+        loader.register("object", make_factory(self.game.assets), default=True)
         loader.register("text", make_text_factory())
         loader.register("ellipse_button", make_ellipse_button_factory())
         loader.register("triangle_button", make_triangle_button_factory())
@@ -175,13 +177,14 @@ class LobbyScene(Scene):
         if is_android():
             self._apply_android_settings_layout()
 
-    def _hide(self, widget) -> None:
+    @staticmethod
+    def _hide(widget) -> None:
         """Removes a widget from play entirely: not drawn/updated (.active,
         checked by GameObject.draw/update/handle_event) AND not clickable
         (.visible, checked by MouseInteractive.is_clicked/is_mouse_over --
         the two are independent, and _handle_*_menu's click dispatch goes
         through is_clicked directly, bypassing .active). set_enabled(False)
-        alone only greys a button's own look via the first path; a tap over
+        alone only grays a button's own look via the first path; a tap over
         its old position would still fire through the second."""
         widget.active = False
         widget.visible = False
@@ -205,14 +208,25 @@ class LobbyScene(Scene):
         # delta is meaningful regardless of the parent-offset convention.
         gap = panel["sfx_volume_label"].rect.y - panel["window_mode_label"].rect.y
         for key in (
-            "window_mode_label", "window_mode_back", "window_mode_value", "window_mode_next",
-            "window_size_label", "window_size_back", "window_size_value", "window_size_next",
+            "window_mode_label",
+            "window_mode_back",
+            "window_mode_value",
+            "window_mode_next",
+            "window_size_label",
+            "window_size_back",
+            "window_size_value",
+            "window_size_next",
         ):
             self._hide(panel[key])
         for key in (
-            "sfx_volume_label", "sfx_volume_value", "sfx_volume_slider",
-            "music_volume_label", "music_volume_value", "music_volume_slider",
-            "reset", "back",
+            "sfx_volume_label",
+            "sfx_volume_value",
+            "sfx_volume_slider",
+            "music_volume_label",
+            "music_volume_value",
+            "music_volume_slider",
+            "reset",
+            "back",
         ):
             panel[key].rect.y -= gap
 
@@ -539,10 +553,10 @@ class LobbyScene(Scene):
         # Fall back to the defaults for blank/garbage fields so a mistyped port
         # can't crash the connect. The actual dial is async (see _poll_connection).
         ip = ip.strip() or CLIENT_IP
-        port = int(port) if port.strip().isdigit() else CLIENT_PORT
+        port_number = int(port) if port.strip().isdigit() else CLIENT_PORT
         self.game.mode = Mode.ONLINE
-        self.game.connect_to_server(ip, port)
-        self._set_server_status(f"Connecting to {ip}:{port}...", Yellow)
+        self.game.connect_to_server(ip, port_number)
+        self._set_server_status(f"Connecting to {ip}:{port_number}...", Yellow)
         self._begin_connect()
 
     def _host_game(self) -> None:
@@ -678,7 +692,7 @@ class LobbyScene(Scene):
         self.game.player_info = PlayerInfo(name=name, character_name=character_name)
         self.game.client.send(Command.SET_PLAYER, [name, character_name])
 
-    def create_room(self, map_name):
+    def create_room(self, map_name) -> None:
         # Parse the map only for its base points. Map builds wall Obstacles into
         # its world's .walls as a side effect, but no gameplay scene exists yet,
         # so give it a throwaway sink to collect (and discard) them.
@@ -688,24 +702,26 @@ class LobbyScene(Scene):
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
         elif self.game.mode == Mode.OFFLINE:
+            assert self.game.player_info is not None, "set_player runs first"
             Room(1, map_name, base_points, False).add_player(
                 self.game.player_info, True
             )
             self.game.start()
 
-    def join_room(self, room_id):
+    def join_room(self, room_id) -> None:
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.JOIN_ROOM, room_id)
 
     # Lobby state updates (called by Game's network message router)
 
-    def update_player_count(self, count: int):
+    def update_player_count(self, count: int) -> None:
         for tab in self.panel_manager.keys():
             text = self.panel_manager[tab]["player_count_text"]
             text.set_color(Yellow)
             text.set_text(str(count) + " Players are Online")
 
-    def update_room(self):
+    def update_room(self) -> None:
+        assert self.game.player_info is not None, "the server sent our PlayerInfo"
         room = self.game.player_info.room
         if room:
             self.panel_manager["room_menu"]["room_text"].set_text(
@@ -714,7 +730,7 @@ class LobbyScene(Scene):
             self.open_panel("room_menu")
             self.update_players_in_room(room)
 
-    def update_players_in_room(self, room):
+    def update_players_in_room(self, room) -> None:
         all_ready = True
         for i, slot in enumerate(self.room_slots):
             if i < len(room):
@@ -733,6 +749,7 @@ class LobbyScene(Scene):
                 slot.active = False
 
         me = self.game.player_info
+        assert me is not None, "the server sent our PlayerInfo"
         if me.is_ruler:
             self.room_action = "start"
             self.room_action_button.set_label("START GAME")

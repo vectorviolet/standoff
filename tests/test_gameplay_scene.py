@@ -6,6 +6,7 @@ __init__ entirely, then attach small fakes for game/players/mobs/camera/
 controls/UI so the message-routing and per-frame state-machine logic can be
 tested directly.
 """
+
 from types import SimpleNamespace
 
 import pygame
@@ -169,7 +170,9 @@ class FakeGame:
         self.keys = {}
         self.mode = mode
         self.client = SimpleNamespace(send=Spy())
-        self.player_info = SimpleNamespace(id=1, base_number=1, room=SimpleNamespace(update=Spy()))
+        self.player_info = SimpleNamespace(
+            id=1, base_number=1, room=SimpleNamespace(update=Spy())
+        )
         self.size = (800, 600)
         self.window = pygame.Surface((800, 600))
         self._is_in_debug_mode = False
@@ -221,6 +224,7 @@ def click_down(pos):
 
 # ── world surface (read by entities) ────────────────────────────────────────
 
+
 def test_assets_and_keys_properties_delegate_to_game():
     scene = make_scene()
     scene.game.assets = object()
@@ -230,6 +234,7 @@ def test_assets_and_keys_properties_delegate_to_game():
 
 
 # ── pause button / event dispatch ───────────────────────────────────────────
+
 
 def test_pause_button_pressed_only_while_alive_and_inside_the_rect():
     scene = make_scene()
@@ -310,6 +315,7 @@ def test_pause_panel_main_menu_leaves_the_match():
 
 
 # ── update() state machine ───────────────────────────────────────────────────
+
 
 def test_update_computes_and_clamps_delta_time():
     scene = make_scene()
@@ -427,6 +433,7 @@ def test_update_offline_advances_the_room_spawner():
 
 # ── respawn timer / death UI ─────────────────────────────────────────────────
 
+
 def test_respawn_remaining_ms_counts_down_and_floors_at_zero(monkeypatch):
     scene = make_scene()
     scene._death_time = 1000
@@ -451,7 +458,9 @@ def test_update_death_ui_enables_the_button_once_the_cooldown_elapses(monkeypatc
 def test_update_death_ui_shows_a_countdown_while_on_cooldown(monkeypatch):
     scene = make_scene()
     scene._death_time = 0
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 500)  # 4500ms remaining -> 5s shown
+    monkeypatch.setattr(
+        pygame.time, "get_ticks", lambda: 500
+    )  # 4500ms remaining -> 5s shown
 
     scene._update_death_ui()
 
@@ -472,6 +481,7 @@ def test_update_death_ui_only_relabels_when_the_second_changes(monkeypatch):
 
 
 # ── spectator ────────────────────────────────────────────────────────────────
+
 
 def test_living_players_filters_by_alive():
     scene = make_scene()
@@ -503,6 +513,7 @@ def test_update_spectate_falls_back_to_self_when_nobody_is_alive():
 
 
 # ── death panel / spectate input ────────────────────────────────────────────
+
 
 def test_death_panel_respawn_click_calls_respawn():
     scene = make_scene()
@@ -568,6 +579,7 @@ def test_spectate_ignores_non_keydown_events():
 
 # ── respawn ──────────────────────────────────────────────────────────────────
 
+
 def test_respawn_blocked_while_on_cooldown(monkeypatch):
     scene = make_scene()
     scene.player.alive = False
@@ -591,13 +603,17 @@ def test_respawn_revives_at_the_spawn_point_once_off_cooldown(monkeypatch):
 
     assert scene.player.alive is True
     assert scene.player.hp == scene.player.max_hp
-    assert scene.player.position == scene.map.spawn_points[scene.game.player_info.base_number]
+    assert (
+        scene.player.position
+        == scene.map.spawn_points[scene.game.player_info.base_number]
+    )
     assert scene.player in scene.players
     assert scene._showing_death_panel is False
     assert scene._was_alive is True
 
 
 # ── actions ──────────────────────────────────────────────────────────────────
+
 
 def test_restart_match_delegates_to_game_start():
     scene = make_scene()
@@ -612,6 +628,7 @@ def test_main_menu_leaves_the_match_without_returning_to_the_lobby_hub():
 
 
 # ── shoot / mob sync ─────────────────────────────────────────────────────────
+
 
 def test_shoot_online_sends_the_command_instead_of_firing_locally():
     scene = make_scene()
@@ -710,6 +727,7 @@ def test_kill_mob_kills_a_known_mob_and_ignores_unknown_ids():
 
 # ── remote player sync ───────────────────────────────────────────────────────
 
+
 def test_ensure_remote_player_returns_existing_without_re_adding():
     scene = make_scene()
     mate = FakePlayer(2)
@@ -775,7 +793,7 @@ def test_update_player_angle_updates_an_existing_player():
     assert mate.angle == 77
 
 
-def test_set_player_alive_updates_the_roster_and_greys_the_remote_player():
+def test_set_player_alive_updates_the_roster_and_grays_the_remote_player():
     scene = make_scene()
     mate = FakePlayer(2, alive=True, is_local=False)
     scene.players.append(mate)

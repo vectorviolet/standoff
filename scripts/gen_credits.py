@@ -59,7 +59,9 @@ def render(data: dict) -> str:
             + ").",
             "",
         ]
-    unknown = sorted(rel for rel, entry in files.items() if entry["source"] == "unknown")
+    unknown = sorted(
+        rel for rel, entry in files.items() if entry["source"] == "unknown"
+    )
     if unknown:
         lines += [
             "Not yet verified (origin or license still to be confirmed; see `todo` in",

@@ -2,7 +2,7 @@
 
 Gameplay asks *what the player wants* — which way to move, where to aim, whether
 to fire — and a backend decides how to read it. ``KeyboardMouseControls`` reads
-the desktop keyboard+mouse (the original Player behaviour, unchanged);
+the desktop keyboard+mouse (the original Player behavior, unchanged);
 ``TouchControls`` will read an on-screen joystick + auto-aim for Android.
 Swapping backends never touches Player or the scene — that's the whole point of
 this seam, and it's the first step toward the Android (buildozer) port.
@@ -26,7 +26,7 @@ def is_android() -> bool:
     return bool(os.environ.get("ANDROID_ARGUMENT"))
 
 
-def make_controls(*, size, assets, get_keys, get_mouse_pos):
+def make_controls(*, size, assets, get_keys, get_mouse_pos) -> Controls:
     """Pick the input backend for this device.
 
     Touch on Android, or on desktop when STANDOFF_TOUCH is set so the on-screen
@@ -44,15 +44,15 @@ class Controls:
     backend is still safe to plug in.
     """
 
-    def movement(self) -> Vec:
+    def movement(self) -> Vec:  # noqa: PLR6301 -- interface default, backends override
         """Unit movement direction in screen space, or a zero vector when idle."""
         return Vec()
 
-    def aim_angle(self, player, camera) -> float:
+    def aim_angle(self, player, camera) -> float:  # noqa: PLR6301 -- interface default, backends override
         """Angle in degrees (measured from +x) the player should face."""
         return player.angle
 
-    def is_firing(self) -> bool:
+    def is_firing(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
         """Whether the fire control is held this frame."""
         return False
 
@@ -70,7 +70,7 @@ class KeyboardMouseControls(Controls):
 
     Reads live device state through two callables the scene passes in, so it
     stays decoupled from how the app happens to store keys/mouse. The movement
-    and aim maths are lifted verbatim from the old Player methods, so desktop
+    and aim math are lifted verbatim from the old Player methods, so desktop
     feel is unchanged.
     """
 
@@ -135,7 +135,7 @@ class TouchControls(Controls):
         margin = int(self._h * 0.05)
 
         self._base_img = self._fit(assets.get_image("touch_joystick_base"), base_r, 190)
-        # Lighten the knob so it reads against the same-coloured base.
+        # Lighten the knob so it reads against the same-colored base.
         knob = assets.get_image("touch_joystick_knob").copy()
         knob.fill((45, 45, 55, 0), special_flags=pygame.BLEND_RGB_ADD)
         self._knob_img = self._fit(knob, knob_r, 230)
@@ -149,13 +149,13 @@ class TouchControls(Controls):
         self._fire_center = Vec(self._w - margin - fire_r, self._h - margin - fire_r)
 
         self._move = Vec()
-        self._knob_offset = Vec()  # knob pixel offset from base centre, for drawing
+        self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
         self._firing = False
         self._move_finger = None  # finger id currently driving the stick
         self._fire_finger = None  # finger id currently holding fire
 
     @staticmethod
-    def _fit(surface, radius, opacity):
+    def _fit(surface, radius, opacity) -> pygame.Surface:
         """Scale a sprite to a diameter and apply an overall opacity (so the HUD
         sits lightly over the game). BLEND_RGBA_MULT scales the per-pixel alpha,
         which set_alpha can't do on a per-pixel surface."""
@@ -168,7 +168,7 @@ class TouchControls(Controls):
     def movement(self) -> Vec:
         return Vec(self._move)
 
-    def aim_angle(self, player, camera) -> float:
+    def aim_angle(self, player, camera) -> float:  # noqa: PLR6301 -- Controls interface; this backend needs no state
         # Auto-aim the nearest mob (camera is translation-only, so world and screen
         # directions share the same angle). No mobs -> hold facing.
         mobs = getattr(player.world, "mobs", None)
@@ -181,8 +181,8 @@ class TouchControls(Controls):
         to_target = Vec(nearest.position) - player.position
         base = to_target.angle_to(Vec(1, 0))
 
-        # Aim the GUN BARREL at the mob, not the player centre. A bullet leaves
-        # from center + BARREL_OFFSET.rotate(-angle), so a centre->target angle
+        # Aim the GUN BARREL at the mob, not the player center. A bullet leaves
+        # from center + BARREL_OFFSET.rotate(-angle), so a center->target angle
         # makes it fly parallel to that line but offset by the barrel's
         # perpendicular component (BARREL_OFFSET.y) — a constant miss at any range.
         # Rotating the aim by asin(side / distance) puts the barrel's ray on the
@@ -214,7 +214,7 @@ class TouchControls(Controls):
             self._release("mouse")
 
     def _finger_pos(self, event) -> Vec:
-        # FINGER* events are normalised [0, 1] over the window; map to logical px.
+        # FINGER* events are normalized [0, 1] over the window; map to logical px.
         return Vec(event.x * self._w, event.y * self._h)
 
     def _press(self, finger, pos: Vec) -> None:

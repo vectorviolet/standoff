@@ -33,7 +33,7 @@ class GameSprite(GameObject):
         size: tuple = (0, 0),
         image_path=None,
         layer=0,
-    ):
+    ) -> None:
         super().__init__()
         self._renderer = self.add_component(SpriteRenderer2D)
         self.layer = layer
@@ -48,7 +48,7 @@ class GameSprite(GameObject):
         else:
             self.set_image(pygame.Surface(size, pygame.SRCALPHA))
 
-    def _int_pos(self):
+    def _int_pos(self) -> tuple[int, int]:
         return (int(self.position.x), int(self.position.y))
 
     def set_image(self, surface: pygame.Surface) -> None:
@@ -59,7 +59,8 @@ class GameSprite(GameObject):
         self.rect.size = surface.get_size()
         self.rect.center = self._int_pos()
 
-    @property
+    # Read-only on purpose: derived from original/rotated image (use set_image()).
+    @property  # type: ignore[misc]
     def image(self) -> pygame.Surface | None:
         return self.rotated_image if self.is_rotated else self.original_image
 

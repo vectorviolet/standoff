@@ -18,8 +18,14 @@ class FakeWorld:
 
 def make_entity(assets, *, hp=100, max_hp=100):
     entity = Entity(
-        1, "Bob", White, (100, 100), 1.0,
-        assets.image_path("char_zombie_idle"), hp, max_hp,
+        1,
+        "Bob",
+        White,
+        (100, 100),
+        1.0,
+        assets.image_path("char_zombie_idle"),
+        hp,
+        max_hp,
     )
     entity.world = FakeWorld()
     entity.hit_rect = pygame.Rect(0, 0, 30, 30)
@@ -80,7 +86,9 @@ def test_move_updates_hit_rect_and_position_without_a_wall_grid(assets):
 
 def test_move_stops_against_a_wall(assets):
     entity = make_entity(assets)
-    entity.velocity = Vec()  # collide() zeroes this on a hit -- only Player/Mob normally set it
+    entity.velocity = (
+        Vec()
+    )  # collide() zeroes this on a hit -- only Player/Mob normally set it
     wall = pygame.Rect(0, 0, 20, 200)
     wall.midleft = (entity.hit_rect.right + 5, entity.hit_rect.centery)
     entity.world.walls = [type("W", (), {"rect": wall})()]

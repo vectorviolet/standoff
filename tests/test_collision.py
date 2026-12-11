@@ -1,6 +1,6 @@
 """Unit tests for gameplay.collision.collide.
 
-Pins the wall-resolution behaviour: push to the correct side (decided from
+Pins the wall-resolution behavior: push to the correct side (decided from
 hit_rect, never the sprite rect), zero the blocked velocity component, and clear
 every overlapping wall.
 """
@@ -37,8 +37,8 @@ def test_blocked_moving_right_snaps_to_left_face():
 
 
 def test_blocked_moving_left_snaps_to_right_face():
-    # Sprite rect (200 wide, centre 145) would mislead the old test into pushing
-    # the wrong way; the fix uses hit_rect.centerx (145 > wall centre 120).
+    # Sprite rect (200 wide, center 145) would mislead the old test into pushing
+    # the wrong way; the fix uses hit_rect.centerx (145 > wall center 120).
     obj = _Body(center=(145, 120))  # hit_rect 130..160 overlaps wall 100..140
     wall = _Wall(pygame.Rect(100, 100, 40, 40))
 

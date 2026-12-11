@@ -66,7 +66,7 @@ def test_player_without_room_round_trips():
 
 # A Room only ever crosses the wire *embedded in a PlayerInfo* (the server always
 # sends the player for UPDATE_ROOM, never a bare room). That's not incidental:
-# Room subclasses list, so json.dumps would serialise a bare Room as a plain
+# Room subclasses list, so json.dumps would serialize a bare Room as a plain
 # array and skip Room.to_dict entirely. So these go through the carrier player.
 
 
@@ -100,7 +100,7 @@ def test_room_round_trip_rebuilds_player_cycle():
 
 def test_player_carries_its_room_without_recursing():
     """The server sends a PlayerInfo that carries the whole room; encoding must
-    terminate (players inside the room are serialised room-less) and the decoded
+    terminate (players inside the room are serialized room-less) and the decoded
     player's room must list players whose base points survived."""
     _room, ruler, _guest = _populated_room()
 

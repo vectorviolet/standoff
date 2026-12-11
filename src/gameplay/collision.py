@@ -9,7 +9,7 @@ def is_collide(one, two) -> bool:
 
 def collide(obj, direction: str, walls) -> None:
     # Resolve against EVERY overlapping wall (a corner can touch two at once), and
-    # decide the push side from hit_rect's centre — never the sprite rect, whose
+    # decide the push side from hit_rect's center — never the sprite rect, whose
     # width changes with rotation and would skew the test (snapping to the wrong
     # side reads as teleporting through the wall).
     for wall in walls:

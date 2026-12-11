@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from net.room import Room
+
 from util.constants import MOB_MAX_HP
 
 
@@ -13,7 +18,7 @@ from util.constants import MOB_MAX_HP
 # never run code") only holds if bad data degrades to a dropped message.
 
 
-def _require(data: dict, key: str):
+def _require(data: dict, key: str) -> Any:
     """Return a mandatory wire field, or raise ValueError if it's absent."""
     if not isinstance(data, dict) or key not in data:
         raise ValueError(f"wire payload missing required field {key!r}")
@@ -41,7 +46,7 @@ def _as_point(value) -> tuple:
     return (x, y)
 
 
-def _opt_point(value):
+def _opt_point(value) -> tuple | None:
     """_as_point, but a nullable field: None passes through untouched."""
     return None if value is None else _as_point(value)
 
@@ -49,6 +54,10 @@ def _opt_point(value):
 class PlayerInfo:
     name: str  # set via set_name(), which __init__ calls
     character_name: str  # set via set_character_name(), which __init__ calls
+    position: tuple
+    room: Room | None
+    base_number: int | None
+    base_point: tuple | None
 
     def __init__(self, player_id=1, address=(0, 0), name="", character_name="") -> None:
         self.id = player_id
@@ -71,16 +80,16 @@ class PlayerInfo:
         self.base_number = None
         self.base_point = None
 
-    def set_name(self, name: str):
+    def set_name(self, name: str) -> None:
         self.name = name
 
-    def set_character_name(self, name: str):
+    def set_character_name(self, name: str) -> None:
         self.character_name = name
 
     # Wire form (TypedJSONCodec). Tuples become lists and dict keys become strings
     # over JSON, so to_dict/from_dict coerce back. `include_room` breaks the
     # PlayerInfo<->Room cycle: the player the server sends carries the whole room,
-    # but the players listed *inside* that room are serialised without it.
+    # but the players listed *inside* that room are serialized without it.
     def to_dict(self, include_room: bool = True) -> dict:
         data = {
             "__type__": "PlayerInfo",
