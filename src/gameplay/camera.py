@@ -16,7 +16,11 @@ from pygamine import SpriteRenderer2D
 
 class Camera(_Camera):
     def __init__(self, size: tuple, map: Map) -> None:
-        super().__init__(pygame.Rect((0, 0), size), map_width=map.rect.width, map_height=map.rect.height)
+        super().__init__(
+            pygame.Rect((0, 0), size),
+            map_width=map.rect.width,
+            map_height=map.rect.height,
+        )
         self.map = map
         self.map.camera = self
 

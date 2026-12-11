@@ -4,6 +4,7 @@ Camera's coordinate math; these tests pin down the behavior that migration
 had to preserve exactly (follow-and-clamp, apply(), single-object and
 list-of-objects draw with viewport culling).
 """
+
 from __future__ import annotations
 
 import pygame
@@ -125,7 +126,9 @@ def test_draw_culls_objects_outside_the_viewport():
     image.fill((255, 0, 0))
 
     far_away = _FakeDrawable(pygame.Rect(5000, 5000, 10, 10), image)
-    camera.draw(surface, [far_away])  # must not raise, and must not blit anything visible
+    camera.draw(
+        surface, [far_away]
+    )  # must not raise, and must not blit anything visible
 
     assert surface.get_at((50, 50)) == (0, 0, 0, 255)
 

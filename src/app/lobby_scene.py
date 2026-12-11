@@ -36,7 +36,7 @@ BROWSER_ROWS = 4
 WINDOW_MODE_LABELS = {
     "fullscreen": "FULLSCREEN",
     "borderless": "BORDERLESS",
-    "windowed":   "WINDOWED",
+    "windowed": "WINDOWED",
 }
 from pygamine import AssetPath
 from pygamine import PanelManager
@@ -153,7 +153,11 @@ class LobbyScene(Scene):
 
         if current_panel == "settings_menu":
             self._bind_settings_ui()
-        elif current_panel == "room_menu" and self.game.player_info and self.game.player_info.room:
+        elif (
+            current_panel == "room_menu"
+            and self.game.player_info
+            and self.game.player_info.room
+        ):
             self.update_players_in_room(self.game.player_info.room)
 
     def _load_panels(self) -> None:
@@ -163,9 +167,7 @@ class LobbyScene(Scene):
         )
         loader.scale = self._ui_scale
         loader.authored_size = UI_REFERENCE_SIZE
-        loader.register(
-            "object", make_factory(self.game.assets), default=True
-        )
+        loader.register("object", make_factory(self.game.assets), default=True)
         loader.register("text", make_text_factory())
         loader.register("ellipse_button", make_ellipse_button_factory())
         loader.register("triangle_button", make_triangle_button_factory())
@@ -205,14 +207,25 @@ class LobbyScene(Scene):
         # delta is meaningful regardless of the parent-offset convention.
         gap = panel["sfx_volume_label"].rect.y - panel["window_mode_label"].rect.y
         for key in (
-            "window_mode_label", "window_mode_back", "window_mode_value", "window_mode_next",
-            "window_size_label", "window_size_back", "window_size_value", "window_size_next",
+            "window_mode_label",
+            "window_mode_back",
+            "window_mode_value",
+            "window_mode_next",
+            "window_size_label",
+            "window_size_back",
+            "window_size_value",
+            "window_size_next",
         ):
             self._hide(panel[key])
         for key in (
-            "sfx_volume_label", "sfx_volume_value", "sfx_volume_slider",
-            "music_volume_label", "music_volume_value", "music_volume_slider",
-            "reset", "back",
+            "sfx_volume_label",
+            "sfx_volume_value",
+            "sfx_volume_slider",
+            "music_volume_label",
+            "music_volume_value",
+            "music_volume_slider",
+            "reset",
+            "back",
         ):
             panel[key].rect.y -= gap
 

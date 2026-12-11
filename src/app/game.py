@@ -67,7 +67,9 @@ class Game(Application):
 
         # After the audio setup, so the publisher clip plays at the saved
         # music volume.
-        self.splash = SplashScreen(standard_splash_media(self.audio), skip_completely=True)
+        self.splash = SplashScreen(
+            standard_splash_media(self.audio), skip_completely=True
+        )
 
         # UI sound effects, loaded once (the mixer is up via Application). Each
         # load is guarded so a missing/disabled audio device degrades to silence
@@ -132,11 +134,13 @@ class Game(Application):
     # this project's own audio settings.
 
     def _save_settings(self) -> None:
-        self.settings_store.save({
-            **self.window_settings(),
-            "sfx_volume":   self.audio.sfx_volume(),
-            "music_volume": self.audio.music_volume(),
-        })
+        self.settings_store.save(
+            {
+                **self.window_settings(),
+                "sfx_volume": self.audio.sfx_volume(),
+                "music_volume": self.audio.music_volume(),
+            }
+        )
 
     def _reset_settings(self) -> None:
         """Restores window mode/size and both volumes to the shipped

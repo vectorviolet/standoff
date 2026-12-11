@@ -6,6 +6,7 @@ which skips __init__ entirely, then attach small fakes for game/panels/
 buttons/text so the menu-navigation and network-message logic -- the actual
 bug surface -- can be tested directly.
 """
+
 from types import SimpleNamespace
 
 import pygame
@@ -15,7 +16,15 @@ from app.lobby_scene import BROWSER_ROWS, LobbyScene
 from net.commands import Command
 from net.player_info import PlayerInfo
 from ui.widgets import InputObject
-from util.constants import CHARACTER_LIST, MAX_ROOM_SIZE, Green, Mode, Red, White, Yellow
+from util.constants import (
+    CHARACTER_LIST,
+    MAX_ROOM_SIZE,
+    Green,
+    Mode,
+    Red,
+    White,
+    Yellow,
+)
 
 
 class Spy:
@@ -99,41 +108,81 @@ def make_panels():
         d.update(extra)
         return d
 
-    return FakePanelManager({
-        "main_menu": merged({"play": FakeButton(), "settings": FakeButton(), "exit": FakeButton()}),
-        "settings_menu": merged({
-            "back": FakeButton(), "reset": FakeButton(),
-            "window_mode_back": FakeButton(), "window_mode_next": FakeButton(),
-            "window_size_back": FakeButton(), "window_size_next": FakeButton(),
-            "sfx_volume_slider": FakeSlider(), "music_volume_slider": FakeSlider(),
-            "window_mode_value": FakeText(), "window_size_value": FakeText(),
-            "sfx_volume_value": FakeText(), "music_volume_value": FakeText(),
-        }),
-        "player_menu": merged({
-            "previous": FakeButton(), "next": FakeButton(),
-            "confirm": FakeButton(), "back": FakeButton(), "name_input": FakeInput(),
-        }),
-        "mode_menu": merged({
-            "play_offline": FakeButton(), "host": FakeButton(),
-            "connect": FakeButton(), "back": FakeButton(),
-        }),
-        "host_warning_menu": merged({"host_anyway": FakeButton(), "back": FakeButton()}),
-        "server_lobby_menu": merged({
-            "create_room": FakeButton(), "join_room": FakeButton(), "disconnect": FakeButton(),
-        }),
-        "server_menu": merged({
-            "connect": FakeButton(), "back": FakeButton(),
-            "ip_input": FakeInput(), "port_input": FakeInput(), "status_text": FakeText(),
-        }),
-        "create_room_menu": merged({"create": FakeButton(), "back": FakeButton()}),
-        "connect_menu": merged({
-            "join": FakeButton(), "back": FakeButton(),
-            "room_id_input": FakeInput(), "status_text": FakeText(),
-        }),
-        "room_menu": merged({
-            "action_button": FakeButton(), "leave_room": FakeButton(), "room_text": FakeText(),
-        }),
-    })
+    return FakePanelManager(
+        {
+            "main_menu": merged(
+                {"play": FakeButton(), "settings": FakeButton(), "exit": FakeButton()}
+            ),
+            "settings_menu": merged(
+                {
+                    "back": FakeButton(),
+                    "reset": FakeButton(),
+                    "window_mode_back": FakeButton(),
+                    "window_mode_next": FakeButton(),
+                    "window_size_back": FakeButton(),
+                    "window_size_next": FakeButton(),
+                    "sfx_volume_slider": FakeSlider(),
+                    "music_volume_slider": FakeSlider(),
+                    "window_mode_value": FakeText(),
+                    "window_size_value": FakeText(),
+                    "sfx_volume_value": FakeText(),
+                    "music_volume_value": FakeText(),
+                }
+            ),
+            "player_menu": merged(
+                {
+                    "previous": FakeButton(),
+                    "next": FakeButton(),
+                    "confirm": FakeButton(),
+                    "back": FakeButton(),
+                    "name_input": FakeInput(),
+                }
+            ),
+            "mode_menu": merged(
+                {
+                    "play_offline": FakeButton(),
+                    "host": FakeButton(),
+                    "connect": FakeButton(),
+                    "back": FakeButton(),
+                }
+            ),
+            "host_warning_menu": merged(
+                {"host_anyway": FakeButton(), "back": FakeButton()}
+            ),
+            "server_lobby_menu": merged(
+                {
+                    "create_room": FakeButton(),
+                    "join_room": FakeButton(),
+                    "disconnect": FakeButton(),
+                }
+            ),
+            "server_menu": merged(
+                {
+                    "connect": FakeButton(),
+                    "back": FakeButton(),
+                    "ip_input": FakeInput(),
+                    "port_input": FakeInput(),
+                    "status_text": FakeText(),
+                }
+            ),
+            "create_room_menu": merged({"create": FakeButton(), "back": FakeButton()}),
+            "connect_menu": merged(
+                {
+                    "join": FakeButton(),
+                    "back": FakeButton(),
+                    "room_id_input": FakeInput(),
+                    "status_text": FakeText(),
+                }
+            ),
+            "room_menu": merged(
+                {
+                    "action_button": FakeButton(),
+                    "leave_room": FakeButton(),
+                    "room_text": FakeText(),
+                }
+            ),
+        }
+    )
 
 
 class FakeAudio:
@@ -225,6 +274,7 @@ def click_up():
 
 # ── pure helpers ─────────────────────────────────────────────────────────────
 
+
 def test_display_name_title_cases_underscored_names():
     assert LobbyScene._display_name("man_blue") == "Man Blue"
     assert LobbyScene._display_name("hitman") == "Hitman"
@@ -241,6 +291,7 @@ def test_refresh_character_updates_preview_and_label():
 
 
 # ── open_panel ───────────────────────────────────────────────────────────────
+
 
 def test_open_panel_sets_the_current_panel():
     scene = make_scene()
@@ -287,6 +338,7 @@ def test_open_panel_connect_menu_resets_the_browser_and_requests_the_list():
 
 
 # ── loop hooks ───────────────────────────────────────────────────────────────
+
 
 def test_handle_event_dispatches_to_the_current_panels_handler():
     scene = make_scene()
@@ -346,12 +398,16 @@ def test_draw_fills_the_window_and_draws_the_panels():
 
 # ── back navigation ──────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("panel,expected", [
-    ("player_menu", "main_menu"),
-    ("mode_menu", "player_menu"),
-    ("host_warning_menu", "mode_menu"),
-    ("server_menu", "mode_menu"),
-])
+
+@pytest.mark.parametrize(
+    "panel,expected",
+    [
+        ("player_menu", "main_menu"),
+        ("mode_menu", "player_menu"),
+        ("host_warning_menu", "mode_menu"),
+        ("server_menu", "mode_menu"),
+    ],
+)
 def test_handle_back_simple_navigation(panel, expected):
     scene = make_scene()
     scene.panel_manager.current_panel = panel
@@ -414,6 +470,7 @@ def test_handle_back_from_main_menu_exits():
 
 
 # ── main menu / settings ─────────────────────────────────────────────────────
+
 
 def test_main_menu_play_settings_exit():
     scene = make_scene()
@@ -503,11 +560,14 @@ def test_refresh_window_mode_and_size_labels():
     scene._refresh_window_mode_label()
     scene._refresh_window_size_label()
 
-    assert scene.panel_manager["settings_menu"]["window_mode_value"].text == "FULLSCREEN"
+    assert (
+        scene.panel_manager["settings_menu"]["window_mode_value"].text == "FULLSCREEN"
+    )
     assert scene.panel_manager["settings_menu"]["window_size_value"].text == "1280x720"
 
 
 # ── player menu (character select) ──────────────────────────────────────────
+
 
 def test_player_menu_previous_and_next_clamp_at_the_ends():
     scene = make_scene()
@@ -560,6 +620,7 @@ def test_player_menu_back_returns_to_main_menu():
 
 
 # ── mode menu ────────────────────────────────────────────────────────────────
+
 
 def test_mode_menu_play_offline_goes_straight_to_room_creation():
     scene = make_scene()
@@ -630,6 +691,7 @@ def test_host_warning_menu_back_returns_to_mode_menu():
 
 # ── server lobby ─────────────────────────────────────────────────────────────
 
+
 def test_server_lobby_menu_create_and_join_navigate():
     scene = make_scene()
     scene.panel_manager["server_lobby_menu"]["create_room"].clicked = True
@@ -653,6 +715,7 @@ def test_server_lobby_menu_disconnect():
 
 
 # ── server (connect) menu ────────────────────────────────────────────────────
+
 
 def test_server_menu_connect_uses_the_typed_address():
     scene = make_scene()
@@ -735,6 +798,7 @@ def test_poll_connection_is_a_no_op_when_not_connecting():
 
 # ── create room menu ─────────────────────────────────────────────────────────
 
+
 def test_create_room_menu_back_depends_on_mode():
     scene = make_scene()
     scene.game.mode = Mode.ONLINE
@@ -775,6 +839,7 @@ def test_create_room_offline_starts_a_local_match(assets):
 
 
 # ── connect menu / room browser ──────────────────────────────────────────────
+
 
 def test_connect_menu_clicking_a_listed_room_joins_it():
     scene = make_scene()
@@ -825,7 +890,13 @@ def test_connect_menu_back_returns_to_the_hub():
 
 
 def make_room_summary(room_id, players, size, started=False):
-    return {"id": room_id, "map_name": "level2", "players": players, "size": size, "started": started}
+    return {
+        "id": room_id,
+        "map_name": "level2",
+        "players": players,
+        "size": size,
+        "started": started,
+    }
 
 
 def test_show_room_list_ignores_a_stale_reply():
@@ -841,7 +912,9 @@ def test_show_room_list_populates_rows_and_disables_full_ones():
     scene = make_scene()
     scene.panel_manager.current_panel = "connect_menu"
 
-    scene.show_room_list([make_room_summary(1, 4, 4), make_room_summary(2, 1, 4, started=True)])
+    scene.show_room_list(
+        [make_room_summary(1, 4, 4), make_room_summary(2, 1, 4, started=True)]
+    )
 
     assert scene.room_rows[0].active is True
     assert scene.room_rows[0].enabled is False  # full
@@ -909,6 +982,7 @@ def test_show_room_list_does_not_auto_join_a_full_room():
 
 # ── room menu ────────────────────────────────────────────────────────────────
 
+
 def test_room_menu_action_button_sends_the_command_for_the_current_action():
     scene = make_scene()
     scene.room_action = "ready"
@@ -942,6 +1016,7 @@ def test_room_menu_leave_room_button():
 
 # ── lobby actions ────────────────────────────────────────────────────────────
 
+
 def test_set_player_stores_info_and_announces_it():
     scene = make_scene()
 
@@ -969,6 +1044,7 @@ def test_join_room_only_sends_online():
 
 
 # ── lobby state updates ──────────────────────────────────────────────────────
+
 
 def test_update_player_count_writes_every_panel():
     scene = make_scene()
@@ -1019,8 +1095,14 @@ def test_update_players_in_room_labels_ruler_ready_and_pending():
 
     scene.update_players_in_room(room)
 
-    assert (scene.room_slots[0].text, scene.room_slots[0].color) == ("Ruler (Ruler)", Red)
-    assert (scene.room_slots[1].text, scene.room_slots[1].color) == ("Ready (Ready)", Green)
+    assert (scene.room_slots[0].text, scene.room_slots[0].color) == (
+        "Ruler (Ruler)",
+        Red,
+    )
+    assert (scene.room_slots[1].text, scene.room_slots[1].color) == (
+        "Ready (Ready)",
+        Green,
+    )
     assert (scene.room_slots[2].text, scene.room_slots[2].color) == ("Pending", White)
     assert scene.room_slots[3].active is False
     assert scene.room_action == "join"

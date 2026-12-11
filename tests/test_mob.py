@@ -46,6 +46,7 @@ def make_mob(assets, world, entity_id=1, position=(500, 500)):
 
 # ── targeting ────────────────────────────────────────────────────────────────
 
+
 def test_check_range_falls_back_to_the_base_with_no_players(assets):
     world = FakeWorld(assets)
     mob = make_mob(assets, world)
@@ -89,6 +90,7 @@ def test_rotate_to_target_faces_the_current_target(assets):
 
 
 # ── movement ─────────────────────────────────────────────────────────────────
+
 
 def test_avoid_mobs_pushes_away_from_a_nearby_mob(assets):
     world = FakeWorld(assets)
@@ -148,6 +150,7 @@ def test_follow_remote_eases_toward_a_small_gap(assets):
 
 # ── attack ───────────────────────────────────────────────────────────────────
 
+
 def test_try_attack_damages_an_overlapping_alive_player(assets, monkeypatch):
     world = FakeWorld(assets)
     mob = make_mob(assets, world, position=(0, 0))
@@ -190,6 +193,7 @@ def test_try_attack_respects_the_one_second_cooldown(assets, monkeypatch):
 
 # ── update dispatch ──────────────────────────────────────────────────────────
 
+
 def test_update_runs_local_ai_when_not_networked(assets, monkeypatch):
     world = FakeWorld(assets)
     mob = make_mob(assets, world, position=(0, 0))
@@ -213,10 +217,13 @@ def test_update_follows_the_network_position_when_networked(assets, monkeypatch)
 
 # ── Mobs container ───────────────────────────────────────────────────────────
 
+
 def test_mobs_add_mob_and_lookup_by_id(assets):
     world = FakeWorld(assets)
     mobs = Mobs(world)
-    info = type("Info", (), {"id": 7, "position": (0, 0), "size": 1.0, "target_base": (0, 0)})()
+    info = type(
+        "Info", (), {"id": 7, "position": (0, 0), "size": 1.0, "target_base": (0, 0)}
+    )()
 
     mob = mobs.add_mob(info)
 

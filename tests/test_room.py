@@ -20,6 +20,7 @@ def make_player(player_id=1):
 
 # ── roster ───────────────────────────────────────────────────────────────────
 
+
 def test_add_player_assigns_the_first_free_base_slot():
     room = make_room()
     p1, p2 = make_player(1), make_player(2)
@@ -51,6 +52,7 @@ def test_add_player_reuses_a_slot_freed_by_a_departed_player():
 
 
 # ── mob spawner ──────────────────────────────────────────────────────────────
+
 
 def test_handle_spawner_does_nothing_before_the_spawn_interval_elapses(monkeypatch):
     room = make_room()
@@ -111,6 +113,7 @@ def test_update_delegates_to_handle_spawner(monkeypatch):
 
 # ── wire form ────────────────────────────────────────────────────────────────
 
+
 def test_to_dict_from_dict_round_trips_roster_and_base_points():
     room = make_room()
     room.add_player(make_player(1), is_ruler=True)
@@ -132,13 +135,19 @@ def test_to_dict_from_dict_round_trips_roster_and_base_points():
 
 def test_from_dict_rejects_a_malformed_base_points_entry():
     with pytest.raises(ValueError):
-        Room.from_dict({"id": "r1", "map_name": "level1", "base_points": [["not-a-pair"]]})
+        Room.from_dict(
+            {"id": "r1", "map_name": "level1", "base_points": [["not-a-pair"]]}
+        )
 
 
 def test_from_dict_rejects_players_that_are_not_already_decoded():
     data = {
-        "id": "r1", "map_name": "level1", "base_points": [],
-        "players": [{"__type__": "PlayerInfo", "id": 1}],  # never ran through object_hook
+        "id": "r1",
+        "map_name": "level1",
+        "base_points": [],
+        "players": [
+            {"__type__": "PlayerInfo", "id": 1}
+        ],  # never ran through object_hook
     }
 
     with pytest.raises(ValueError):

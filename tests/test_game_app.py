@@ -4,6 +4,7 @@ other project's app-level test suite this session). These build a bare Game
 instance via object.__new__(Game), which skips __init__ entirely, then
 attach only what the method under test touches.
 """
+
 from types import SimpleNamespace
 
 import pygame
@@ -98,7 +99,9 @@ class FakeGameplay:
 
     @property
     def players(self):
-        return SimpleNamespace(get_player_with_id=lambda pid: self._player if pid == 1 else None)
+        return SimpleNamespace(
+            get_player_with_id=lambda pid: self._player if pid == 1 else None
+        )
 
 
 def make_game(**overrides):
@@ -131,6 +134,7 @@ def make_game(**overrides):
 
 # ── properties ───────────────────────────────────────────────────────────────
 
+
 def test_is_game_started_true_only_when_the_gameplay_scene_is_active():
     game = make_game()
     assert game.is_game_started is False
@@ -140,11 +144,14 @@ def test_is_game_started_true_only_when_the_gameplay_scene_is_active():
     game.active_scene = gameplay
     assert game.is_game_started is True
 
-    game.active_scene = game.lobby  # gameplay exists but isn't active (e.g. mid-teardown)
+    game.active_scene = (
+        game.lobby
+    )  # gameplay exists but isn't active (e.g. mid-teardown)
     assert game.is_game_started is False
 
 
 # ── settings ─────────────────────────────────────────────────────────────────
+
 
 def test_save_settings_merges_window_and_audio_settings():
     game = make_game()
@@ -181,6 +188,7 @@ def test_debug_log_stores_the_latest_message():
 
 
 # ── connection lifecycle ─────────────────────────────────────────────────────
+
 
 def test_connect_to_server_disconnects_the_old_client_first():
     game = make_game()
@@ -256,6 +264,7 @@ def test_disconnect_from_server_skips_the_message_when_not_connected():
 
 # ── server-lost handling ─────────────────────────────────────────────────────
 
+
 def test_on_server_lost_ignores_a_stale_client():
     game = make_game()
     other_client = FakeClient()
@@ -296,6 +305,7 @@ def test_on_server_lost_does_nothing_from_the_lobby():
 
 
 # ── leave_match ──────────────────────────────────────────────────────────────
+
 
 def test_leave_match_offline_goes_straight_to_the_main_menu():
     game = make_game(mode=Mode.OFFLINE)
@@ -347,6 +357,7 @@ def test_leave_match_online_but_disconnected_goes_to_the_main_menu():
 
 # ── start ────────────────────────────────────────────────────────────────────
 
+
 def test_start_builds_and_activates_a_gameplay_scene(monkeypatch):
     game = make_game()
     fake_scene = FakeGameplay()
@@ -359,6 +370,7 @@ def test_start_builds_and_activates_a_gameplay_scene(monkeypatch):
 
 
 # ── message dispatch ─────────────────────────────────────────────────────────
+
 
 def test_get_data_ignores_falsy_payloads():
     game = make_game()
@@ -528,6 +540,7 @@ def test_on_disconnect_message_for_someone_else_removes_that_player():
 
 # ── canvas resize / core events ──────────────────────────────────────────────
 
+
 def test_on_canvas_resized_before_lobby_exists_is_a_no_op():
     game = object.__new__(Game)  # deliberately no `lobby` attribute yet
 
@@ -542,10 +555,13 @@ def test_on_canvas_resized_reflows_the_lobby():
     assert ("reflow",) in game.lobby.calls
 
 
-@pytest.mark.parametrize("event", [
-    pygame.event.Event(pygame.QUIT),
-    pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE),
-])
+@pytest.mark.parametrize(
+    "event",
+    [
+        pygame.event.Event(pygame.QUIT),
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE),
+    ],
+)
 def test_core_event_quit_or_escape_triggers_back_navigation(event):
     game = make_game()
     game._handle_back = Spy()
@@ -594,6 +610,7 @@ def test_handle_back_delegates_to_the_lobby_otherwise():
 
 # ── loop dispatch ────────────────────────────────────────────────────────────
 
+
 def test_handle_event_update_draw_dispatch_to_the_active_scene():
     game = make_game()
     scene = SimpleNamespace(handle_event=Spy(), update=Spy(), draw=Spy())
@@ -610,6 +627,7 @@ def test_handle_event_update_draw_dispatch_to_the_active_scene():
 
 
 # ── exit ─────────────────────────────────────────────────────────────────────
+
 
 def test_exit_notifies_the_server_and_tears_everything_down(monkeypatch):
     game = make_game()

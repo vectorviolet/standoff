@@ -13,6 +13,7 @@ Both the Linux-safe windll guard and the show_in_task_bar() platform gate
 were verified manually (see the commit message) rather than via an
 importlib.reload-based test, which would be fragile for the value gained.
 """
+
 import threading
 
 import pytest
@@ -131,6 +132,7 @@ def make_app(**overrides):
 
 # ── start / restart / close ─────────────────────────────────────────────────
 
+
 def test_start_server_spawns_the_accept_loop_and_enables_controls(monkeypatch):
     app = make_app()
     monkeypatch.setattr("app.server_app.threading.Thread", SyncThread)
@@ -187,6 +189,7 @@ def test_close_server_resets_every_button_to_its_idle_state():
 
 # ── command entry ────────────────────────────────────────────────────────────
 
+
 def test_send_command_with_a_value_splits_command_and_value():
     app = make_app(command_entry=FakeEntry("KICK player1"))
 
@@ -221,6 +224,7 @@ def test_send_command_only_uses_the_first_two_words():
 
 # ── logging ──────────────────────────────────────────────────────────────────
 
+
 def test_print_log_writes_to_the_on_screen_log_and_persists_to_the_file():
     app = make_app()
 
@@ -247,6 +251,7 @@ def test_clear_log_wipes_only_the_on_screen_log():
 
 # ── exit ─────────────────────────────────────────────────────────────────────
 
+
 def test_exit_closes_the_server_and_the_log_file_then_destroys_the_window():
     app = make_app()
 
@@ -258,6 +263,7 @@ def test_exit_closes_the_server_and_the_log_file_then_destroys_the_window():
 
 
 # ── Grip (draggable-window math) ─────────────────────────────────────────────
+
 
 class FakeTkWidget:
     def __init__(self, pointer=(0, 0), geometry="300x200+100+50"):
