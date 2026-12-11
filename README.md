@@ -1,9 +1,14 @@
-# Standoff
+<h1 align="center">Standoff</h1>
 
-> **Status:** feature-frozen, pinned to pygamine v2.0.0. Not actively developed.
+<div align="center">
 
 [![CI](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/vectorviolet/standoff)](https://github.com/vectorviolet/standoff/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/vectorviolet/standoff)](LICENSE)
 [![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vectorviolet/standoff/badges/coverage.json)](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml)
+[![Python 3.12+ | pygame-ce](https://img.shields.io/badge/python-3.12%2B%20%7C%20pygame--ce-3776AB?logo=python&logoColor=white)](https://github.com/pygame-community/pygame-ce)
+
+</div>
 
 Standoff is a 2D networked multiplayer top-down shooter built with [pygame-ce](https://github.com/pygame-community/pygame-ce). Pick a character, host or join a room over the network (or play offline), then move, aim, and shoot your way through waves of zombies on a Tiled-authored map.
 
@@ -109,35 +114,9 @@ git push origin v0.1.0
 
 The desktop workflow also pushes each OS build to its [itch.io](https://umutcanekinci.itch.io/standoff) channel via [Butler](https://itch.io/docs/butler/). The same tag also triggers [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK as a separate CI artifact (not attached to the Release or to itch.io). Use either workflow's **Run workflow** button to test a build without publishing.
 
-## Project layout
+## Project layout and architecture
 
-```
-__main__.py            Entry point — injects src/ + src/pygamine/ into sys.path
-server.py              Dedicated multiplayer server (Tk window)
-src/app/game.py        Game class — owns the active scene + network client, drives the loop
-src/app/scene.py       Scene base — the per-frame handle_event/update/draw contract
-src/app/lobby_scene.py LobbyScene — menus, character select, room create/join
-src/app/gameplay_scene.py  GameplayScene — the in-world arena, entities, camera, game loop
-src/gameplay/          Entities (player, mob, bullet), map, camera, collision
-src/net/               Client + server networking, room / player state, protocol commands
-src/ui/                Panel widgets (vector buttons, text input)
-src/util/              Constants, database helper
-src/pygamine/       Engine submodule (Application, GameObject/ECS, PanelLoader, ...)
-config/                YAML: assets, panels
-assets/                Images, Tiled maps
-tests/                 Test suite — protocol/transport/game-server, unit → e2e
-bench/                 Headless performance benchmarks (mob capacity)
-scripts/               Windows launchers (Standoff.bat, server.bat, build-android.ps1)
-tools/                 Build helpers (build_android.sh)
-```
-
-## Architecture
-
-Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamine) engine: `Game` extends `pygamine.Application`, the menus are panel-driven (`config/panels.yaml` + `PanelManager`), and in-world entities are `GameObject`s with `SpriteRenderer2D` components.
-
-- **Scenes.** `Game` is a thin shell that holds the *active scene* and forwards `handle_event`/`update`/`draw` to it. `LobbyScene` owns all menu/panel state and the pre-game flow; `GameplayScene` owns the in-world phase. Switching phases swaps the active scene instead of branching on flags — a pause screen or game-over screen is a new `Scene` subclass, not another `if`.
-- **The World.** `GameplayScene` *is* the world that entities depend on: `Player`, `Mob`, `Bullet`, `MuzzleFlash`, `Map` and `Obstacle` read their surroundings (walls, players, mobs, `delta_time`, camera, the mob grid, …) off that narrow surface rather than reaching into the whole `Game`.
-- **Networking.** A game-agnostic transport (`BaseClient`/`BaseServer` + a pluggable `Protocol`/`Codec`) carries pickled messages. Both client (`Game.get_data`) and server (`GameServer._on_message`) dispatch through handler dicts keyed on the shared command names in `net/commands.py`, so the two sides can't silently drift apart.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the folder layout and a tour of the code: scenes, the world, networking and the YAML-driven menus.
 
 ## Testing
 
@@ -167,18 +146,11 @@ uv run python bench/bench_mobs.py
 Numbers are machine-relative — use them to compare before/after an optimization
 on the same machine, not as an absolute FPS promise.
 
-Before pushing, run the same checks CI does:
-
-```bash
-uv run --group dev ruff check .
-uv run --group dev ruff format --check .
-uv run --group dev mypy
-uv run --group dev codespell
-```
+Before pushing, run the checks CI does: see [CONTRIBUTING.md](CONTRIBUTING.md#checks).
 
 ## Credits
 
-Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it also ships with the game.
+Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it ships with the game, and the CREDITS page in the main menu lists the same packs.
 
 Standoff began years ago as a project following KidsCanCode's
 [Tile-based game](https://www.youtube.com/watch?v=3UxnelT9aCo&list=PLsk-HSGFjnaGQq7ybM8Lgkh5EMxUWPm2i)
