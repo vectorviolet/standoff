@@ -58,7 +58,7 @@ class Mob(Entity):
         self.is_network = False
         self.target_position = Vec(position)
 
-    def check_range(self):
+    def check_range(self) -> None:
         if not self.world.players:
             self.target = self.target_base
             return
@@ -73,13 +73,13 @@ class Mob(Entity):
         in_range = (nx - cx) ** 2 + (ny - cy) ** 2 < self.range * self.range
         self.target = nearest if in_range else self.target_base
 
-    def rotate_to_target(self):
+    def rotate_to_target(self) -> None:
         self.angle = (Vec(self.target) - Vec(self.rect.center)).angle_to(
             Vec(1, 0)
         )  # angle between difference vector and x axis
         self.rotate(self.angle)
 
-    def avoid_mobs(self):
+    def avoid_mobs(self) -> None:
         # Only test mobs in nearby grid cells, not all of them (was O(N^2)).
         cx, cy = self.rect.center
         radius_sq = AVOID_RADIUS * AVOID_RADIUS
@@ -91,7 +91,7 @@ class Mob(Entity):
             if 0 < dist_sq < radius_sq:
                 self.acceleration += Vec(dx, dy).normalize()
 
-    def update_movement(self):
+    def update_movement(self) -> None:
         self.acceleration = Vec(1, 0).rotate(-self.angle)
         self.avoid_mobs()
         self.acceleration *= self.speed
@@ -102,7 +102,7 @@ class Mob(Entity):
         self.delta = self.velocity * self.world.delta_time
         super().move(self.delta)
 
-    def _follow_remote(self):
+    def _follow_remote(self) -> None:
         # Online: ease toward the server's authoritative position (snap on a large
         # gap), and face the way we're moving. No local AI, so all clients agree.
         gap = self.target_position - self.position
@@ -116,7 +116,7 @@ class Mob(Entity):
             new_position = self.position.lerp(self.target_position, t)
         self.update_position(new_position)
 
-    def _try_attack(self):
+    def _try_attack(self) -> None:
         # HP is client-local (not synced), so each client applies mob hits to its
         # own view of the players — same as bullets.
         now = pygame.time.get_ticks()
@@ -131,7 +131,7 @@ class Mob(Entity):
                 self.last_attack = now
                 break
 
-    def update(self):
+    def update(self) -> None:
         if self.is_network:
             self._follow_remote()
         else:
@@ -159,5 +159,5 @@ class Mobs(list):
         self.append(mob)
         return mob
 
-    def get_mob_from_id(self, mob_id: int):
+    def get_mob_from_id(self, mob_id: int) -> Mob | None:
         return next((mob for mob in self if mob.id == mob_id), None)

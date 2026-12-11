@@ -282,7 +282,7 @@ class GameServer:
         if killed:
             self._send(room, Command.KILL_MOB, mob_id)
 
-    def _cmd_disconnect(
+    def _cmd_disconnect(  # noqa: PLR6301 -- command handler signature
         self, _player: PlayerInfo, _value, connection: Connection
     ) -> None:
         connection.close()  # transport's _handle will run _on_disconnect

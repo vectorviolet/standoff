@@ -21,7 +21,7 @@ from pygamine import AssetManager
 from pygamine import Debug
 from pygamine import SplashScreen, standard_splash_media
 from pygamine import SaveStore
-from pygamine import GameAudio, SFX_CHANNEL
+from pygamine import GameAudio
 
 from pygamine import BaseClient
 from net.game_server import GameServer
@@ -154,7 +154,7 @@ class Game(Application):
 
     # Networking / game flow (called by the lobby + client callbacks)
 
-    def debug_log(self, text):
+    def debug_log(self, text) -> None:
         # Kept for the network client, which logs connection status here.
         self._debug_text = str(text)
 
@@ -267,7 +267,7 @@ class Game(Application):
                 return
         self.lobby.open_panel("main_menu")
 
-    def start(self):
+    def start(self) -> None:
         # Building the scene fully before swapping it in keeps the loop thread
         # safe: it only ever sees the old lobby or the finished gameplay scene.
         self.gameplay = GameplayScene(self)

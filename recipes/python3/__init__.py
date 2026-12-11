@@ -20,7 +20,7 @@ from pythonforandroid.recipes.python3 import Python3Recipe
 class Python312Recipe(Python3Recipe):
     version = "3.12.7"
 
-    def create_python_bundle(self, dirn, arch):
+    def create_python_bundle(self, dirn, arch) -> str:
         # NB: the base method returns the site-packages dir, which the bootstrap
         # passes to fry_eggs() — so we must return it too, not None.
         site_packages_dir = super().create_python_bundle(dirn, arch)

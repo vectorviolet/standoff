@@ -52,7 +52,7 @@ class Camera(_Camera):
                 image.blit(self.scale_image(surface), screen_rect)
 
     @staticmethod
-    def _surface_of(obj):
+    def _surface_of(obj) -> pygame.Surface | None:
         # GameSprite exposes `.image` (a property, already satisfying
         # pygamine's Drawable protocol directly); the old gui.Object set it
         # as a plain attribute; engine TextObject/GameObjects resolve

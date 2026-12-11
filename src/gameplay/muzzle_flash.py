@@ -5,7 +5,7 @@ from random import randint, choice
 
 
 class MuzzleFlash(GameSprite):
-    def __init__(self, world, position, angle):
+    def __init__(self, world, position, angle) -> None:
         self.world = world
         self.spawn_time = pygame.time.get_ticks()
         size = randint(20, 50)
@@ -22,6 +22,6 @@ class MuzzleFlash(GameSprite):
 
         world.effects.append(self)
 
-    def update(self):
+    def update(self) -> None:
         if pygame.time.get_ticks() - self.spawn_time > FLASH_DURATOION:
             self.kill()

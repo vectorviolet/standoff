@@ -177,7 +177,8 @@ class LobbyScene(Scene):
         if is_android():
             self._apply_android_settings_layout()
 
-    def _hide(self, widget) -> None:
+    @staticmethod
+    def _hide(widget) -> None:
         """Removes a widget from play entirely: not drawn/updated (.active,
         checked by GameObject.draw/update/handle_event) AND not clickable
         (.visible, checked by MouseInteractive.is_clicked/is_mouse_over --
@@ -691,7 +692,7 @@ class LobbyScene(Scene):
         self.game.player_info = PlayerInfo(name=name, character_name=character_name)
         self.game.client.send(Command.SET_PLAYER, [name, character_name])
 
-    def create_room(self, map_name):
+    def create_room(self, map_name) -> None:
         # Parse the map only for its base points. Map builds wall Obstacles into
         # its world's .walls as a side effect, but no gameplay scene exists yet,
         # so give it a throwaway sink to collect (and discard) them.
@@ -706,19 +707,19 @@ class LobbyScene(Scene):
             )
             self.game.start()
 
-    def join_room(self, room_id):
+    def join_room(self, room_id) -> None:
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.JOIN_ROOM, room_id)
 
     # Lobby state updates (called by Game's network message router)
 
-    def update_player_count(self, count: int):
+    def update_player_count(self, count: int) -> None:
         for tab in self.panel_manager.keys():
             text = self.panel_manager[tab]["player_count_text"]
             text.set_color(Yellow)
             text.set_text(str(count) + " Players are Online")
 
-    def update_room(self):
+    def update_room(self) -> None:
         room = self.game.player_info.room
         if room:
             self.panel_manager["room_menu"]["room_text"].set_text(
@@ -727,7 +728,7 @@ class LobbyScene(Scene):
             self.open_panel("room_menu")
             self.update_players_in_room(room)
 
-    def update_players_in_room(self, room):
+    def update_players_in_room(self, room) -> None:
         all_ready = True
         for i, slot in enumerate(self.room_slots):
             if i < len(room):

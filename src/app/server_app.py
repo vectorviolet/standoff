@@ -40,7 +40,7 @@ WS_EX_TOOLWINDOW = 0x00000080
 
 
 # noinspection PyUnresolvedReferences,SpellCheckingInspection
-def set_app_window(root):
+def set_app_window(root) -> None:
     hwnd = windll.user32.GetParent(root.winfo_id())
     style = windll.user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
     style = style & ~WS_EX_TOOLWINDOW
@@ -54,7 +54,7 @@ def set_app_window(root):
 class Grip:
     """Makes a window draggable."""
 
-    def __init__(self, parent, disable=None, releasecmd=None):
+    def __init__(self, parent, disable=None, releasecmd=None) -> None:
         self.parent = parent
         self.root = parent.winfo_toplevel()
 
@@ -72,7 +72,7 @@ class Grip:
         self.parent.bind("<Button-1>", self.relative_position)
         self.parent.bind("<ButtonRelease-1>", self.drag_unbind)
 
-    def relative_position(self, _event):
+    def relative_position(self, _event) -> None:
         cx, cy = self.parent.winfo_pointerxy()
         geo = self.root.geometry().split("+")
         self.ori_x, self.ori_y = int(geo[1]), int(geo[2])
@@ -81,7 +81,7 @@ class Grip:
 
         self.parent.bind("<Motion>", self.drag_wid)
 
-    def drag_wid(self, _event):
+    def drag_wid(self, _event) -> None:
         cx, cy = self.parent.winfo_pointerxy()
         d = self.disable
         x = cx - self.rel_x
@@ -95,7 +95,7 @@ class Grip:
 
         self.root.geometry("+%i+%i" % (x, y))
 
-    def drag_unbind(self, _event):
+    def drag_unbind(self, _event) -> None:
         self.parent.unbind("<Motion>")
 
         if self.release_cmd is not None:
@@ -109,7 +109,7 @@ class Application(Tk):
     width: int
     height: int
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
         # Persist every log line to a timestamped file (one per run). print_log is
@@ -240,11 +240,11 @@ class Application(Tk):
         self.close_button["state"] = "disabled"
         self.send_button["state"] = "disabled"
 
-    def start(self):
+    def start(self) -> None:
         self.start_server()
         self.mainloop()
 
-    def center_window(self):
+    def center_window(self) -> None:
         self.update_idletasks()
         width = self.winfo_width()
         frm_width = self.winfo_rootx() - self.winfo_x()
@@ -257,33 +257,33 @@ class Application(Tk):
         self.geometry("{}x{}+{}+{}".format(width, height, x, y))
         self.deiconify()
 
-    def show_in_task_bar(self):
+    def show_in_task_bar(self) -> None:
         # set_app_window works around Windows hiding overrideredirect(True)
         # windows from the taskbar -- other window managers don't have that
         # problem, and windll doesn't exist to call it with off win32 anyway.
         if sys.platform == "win32":
             self.after(10, set_app_window, self)
 
-    def set_window_title(self, text: str):
+    def set_window_title(self, text: str) -> None:
         self.wm_title(text)
 
-    def set_size(self, size):
+    def set_size(self, size) -> None:
         self.size = self.width, self.height = size
         self.geometry(str(self.width) + "x" + str(self.height))
 
-    def make_unresizable(self):
+    def make_unresizable(self) -> None:
         self.resizable(False, False)
 
-    def make_borderless(self):
+    def make_borderless(self) -> None:
         self.overrideredirect(True)
 
-    def exit(self):
+    def exit(self) -> None:
         self.close_server()
         with self._log_lock:
             self._log_file.close()
         self.destroy()
 
-    def start_server(self):
+    def start_server(self) -> None:
         if not self.server.is_running:
             # serve() blocks in its accept loop, so run it off the GUI thread.
             threading.Thread(
@@ -295,7 +295,7 @@ class Application(Tk):
             self.close_button["state"] = "normal"
             self.send_button["state"] = "normal"
 
-    def send_command(self):
+    def send_command(self) -> None:
         text = self.command_entry.get()
         parts = text.split()
 
@@ -306,11 +306,11 @@ class Application(Tk):
         value = parts[1] if len(parts) > 1 else None
         self.server.broadcast(command, value)
 
-    def restart_server(self):
+    def restart_server(self) -> None:
         self.close_server()
         self.start_server()
 
-    def close_server(self):
+    def close_server(self) -> None:
         self.server.close()
 
         self.start_button["state"] = "normal"
@@ -318,7 +318,7 @@ class Application(Tk):
         self.close_button["state"] = "disabled"
         self.send_button["state"] = "disabled"
 
-    def print_log(self, text):
+    def print_log(self, text) -> None:
         line = "[SERVER] => " + text
         # On-screen view (transient — Clear Log wipes this).
         self.command_log.config(state="normal")
@@ -330,7 +330,7 @@ class Application(Tk):
             self._log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {line}\n")
             self._log_file.flush()
 
-    def clear_log(self):
+    def clear_log(self) -> None:
         # Wipe only the on-screen log; the file log keeps the full history.
         self.command_log.config(state="normal")
         self.command_log.delete("1.0", END)

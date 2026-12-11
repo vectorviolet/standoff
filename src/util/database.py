@@ -7,7 +7,7 @@ import sys
 
 # -# Database Class #-#
 class Database:
-    def __init__(self, name):
+    def __init__(self, name) -> None:
         self.name = name
         self.connection = None  # opened by connect()
 
@@ -23,10 +23,10 @@ class Database:
         else:
             return True
 
-    def get_cursor(self):
+    def get_cursor(self) -> sqlite3.Cursor:
         return self.connection.cursor()
 
-    def execute(self, sql):
+    def execute(self, sql) -> sqlite3.Cursor:
         try:
             return self.get_cursor().execute(sql)
 
@@ -35,8 +35,8 @@ class Database:
 
             return sys.exit()
 
-    def commit(self):
+    def commit(self) -> None:
         self.connection.commit()
 
-    def disconnect(self):
+    def disconnect(self) -> None:
         self.connection.close()

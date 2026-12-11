@@ -35,7 +35,7 @@ class PygameCERecipe(Pygame2Recipe):
     # the install step builds a wheel via setuptools' legacy backend.
     hostpython_prerequisites = ["setuptools", "wheel", "cython<3.1"]
 
-    def prebuild_arch(self, arch):
+    def prebuild_arch(self, arch) -> None:
         super().prebuild_arch(arch)
         # pygame-ce's setup.py monkeypatches the compiler's spawn() to inject x86
         # AVX2 flags. That override (a) touches distutils/Compiler internals and
@@ -66,7 +66,7 @@ class PygameCERecipe(Pygame2Recipe):
             self._strip_build_system("pyproject.toml")
 
     @staticmethod
-    def _strip_build_system(path):
+    def _strip_build_system(path) -> None:
         if not exists(path):
             return
         with open(path) as handle:
@@ -87,7 +87,7 @@ class PygameCERecipe(Pygame2Recipe):
         with open(path, "w") as handle:
             handle.writelines(out)
 
-    def install_python_package(self, arch, name=None, env=None, is_dir=True):
+    def install_python_package(self, arch, name=None, env=None, is_dir=True) -> None:
         # p4a's base install runs `pip install .` with build isolation, which
         # spins up a fresh venv lacking the setuptools/Cython we put in hostpython
         # (so pygame-ce's setup.py would again abort with "You need cython"). Pass

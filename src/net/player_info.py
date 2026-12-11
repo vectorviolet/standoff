@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Any
+
 from util.constants import MOB_MAX_HP
 
 
@@ -13,7 +15,7 @@ from util.constants import MOB_MAX_HP
 # never run code") only holds if bad data degrades to a dropped message.
 
 
-def _require(data: dict, key: str):
+def _require(data: dict, key: str) -> Any:
     """Return a mandatory wire field, or raise ValueError if it's absent."""
     if not isinstance(data, dict) or key not in data:
         raise ValueError(f"wire payload missing required field {key!r}")
@@ -41,7 +43,7 @@ def _as_point(value) -> tuple:
     return (x, y)
 
 
-def _opt_point(value):
+def _opt_point(value) -> tuple | None:
     """_as_point, but a nullable field: None passes through untouched."""
     return None if value is None else _as_point(value)
 
@@ -71,10 +73,10 @@ class PlayerInfo:
         self.base_number = None
         self.base_point = None
 
-    def set_name(self, name: str):
+    def set_name(self, name: str) -> None:
         self.name = name
 
-    def set_character_name(self, name: str):
+    def set_character_name(self, name: str) -> None:
         self.character_name = name
 
     # Wire form (TypedJSONCodec). Tuples become lists and dict keys become strings

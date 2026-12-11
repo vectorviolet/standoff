@@ -4,7 +4,6 @@ from pygame.math import Vector2 as Vec
 
 from gameplay.player import Player, Players
 from util.constants import (
-    GUN_SPREAD,
     KICKBACK,
     KNOCKBACK_DECAY,
     PLAYER_FRICTION,

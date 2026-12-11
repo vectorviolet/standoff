@@ -16,7 +16,7 @@ class Map(TiledMap):
     image: pygame.Surface  # built by render()
     rect: pygame.Rect  # built by render()
 
-    def __init__(self, world, tmx_path, border_width):
+    def __init__(self, world, tmx_path, border_width) -> None:
         super().__init__(tmx_path)
         self.world = world
         self.border_width = border_width
@@ -39,7 +39,7 @@ class Map(TiledMap):
             if "wall" in name:
                 Obstacle(self.world, (obj.x, obj.y), (obj.width, obj.height))
 
-    def render(self):
+    def render(self) -> None:
         image = self.pre_render(alpha=True)
         # The custom Camera blits this whole surface as the full-screen background
         # every frame. convert() (opaque) makes that a plain copy; convert_alpha()
@@ -55,7 +55,7 @@ class Map(TiledMap):
         self.rect = self.image.get_rect()
         self.draw_grid()
 
-    def draw_grid(self):
+    def draw_grid(self) -> None:
         for column in range(self.cols + 1):
             x = column * self.tile_size
             pygame.draw.line(

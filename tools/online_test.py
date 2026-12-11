@@ -54,7 +54,9 @@ def _dpi_aware() -> None:
 # ── client subprocess ──────────────────────────────────────────────────────────
 
 
-def run_client(idx: int, role: str, rect: tuple[int, int, int, int], t0: float) -> None:
+def run_client(  # noqa: C901 -- dev tool: one linear script with nested helper classes
+    idx: int, role: str, rect: tuple[int, int, int, int], t0: float
+) -> None:
     # Dump a C-level trace on a hard crash (e.g. SDL) — a plain traceback won't.
     faulthandler.enable()
     _dpi_aware()
@@ -91,7 +93,8 @@ def run_client(idx: int, role: str, rect: tuple[int, int, int, int], t0: float) 
             self._dev = SimpleNamespace(phase=0)
             self._place_window()
 
-        def _place_window(self) -> None:
+        @staticmethod
+        def _place_window() -> None:
             x, y, w, h = rect
             try:
                 pygame.display.set_caption(f"{WINDOW_TITLE} [{role} {idx}]")
@@ -108,7 +111,7 @@ def run_client(idx: int, role: str, rect: tuple[int, int, int, int], t0: float) 
             super().update()
             self._autopilot()
 
-        def _autopilot(self) -> None:
+        def _autopilot(self) -> None:  # noqa: C901 -- dev tool: phase script, one branch per phase
             d = self._dev
             if not self.client.is_connected:
                 return

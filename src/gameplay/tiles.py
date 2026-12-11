@@ -14,5 +14,5 @@ class Obstacle(GameSprite):
         super().__init__(center, size=size, layer=WALL_LAYER)
         world.walls.append(self)
 
-    def draw_rect(self, surface):
+    def draw_rect(self, surface) -> None:
         pygame.draw.rect(surface, Yellow, self.world.camera.apply(self.rect), 2)

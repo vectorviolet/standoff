@@ -26,7 +26,7 @@ def is_android() -> bool:
     return bool(os.environ.get("ANDROID_ARGUMENT"))
 
 
-def make_controls(*, size, assets, get_keys, get_mouse_pos):
+def make_controls(*, size, assets, get_keys, get_mouse_pos) -> Controls:
     """Pick the input backend for this device.
 
     Touch on Android, or on desktop when STANDOFF_TOUCH is set so the on-screen
@@ -44,15 +44,15 @@ class Controls:
     backend is still safe to plug in.
     """
 
-    def movement(self) -> Vec:
+    def movement(self) -> Vec:  # noqa: PLR6301 -- interface default, backends override
         """Unit movement direction in screen space, or a zero vector when idle."""
         return Vec()
 
-    def aim_angle(self, player, camera) -> float:
+    def aim_angle(self, player, camera) -> float:  # noqa: PLR6301 -- interface default, backends override
         """Angle in degrees (measured from +x) the player should face."""
         return player.angle
 
-    def is_firing(self) -> bool:
+    def is_firing(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
         """Whether the fire control is held this frame."""
         return False
 
@@ -155,7 +155,7 @@ class TouchControls(Controls):
         self._fire_finger = None  # finger id currently holding fire
 
     @staticmethod
-    def _fit(surface, radius, opacity):
+    def _fit(surface, radius, opacity) -> pygame.Surface:
         """Scale a sprite to a diameter and apply an overall opacity (so the HUD
         sits lightly over the game). BLEND_RGBA_MULT scales the per-pixel alpha,
         which set_alpha can't do on a per-pixel surface."""
@@ -168,7 +168,7 @@ class TouchControls(Controls):
     def movement(self) -> Vec:
         return Vec(self._move)
 
-    def aim_angle(self, player, camera) -> float:
+    def aim_angle(self, player, camera) -> float:  # noqa: PLR6301 -- Controls interface; this backend needs no state
         # Auto-aim the nearest mob (camera is translation-only, so world and screen
         # directions share the same angle). No mobs -> hold facing.
         mobs = getattr(player.world, "mobs", None)

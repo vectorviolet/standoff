@@ -9,6 +9,9 @@ already uses and register the surfaces via StateObject.add_surface().
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pygame
 
 from util.constants import Red, Blue, Gray, Black, White
@@ -20,7 +23,7 @@ _RADIUS = 25  # pill corner radius (matches the old EllipseButton)
 _DEPTH = 5  # 3D "lip" height (matches the old EllipseButton/TriangleButton)
 
 
-def _blit_centered(surf, face, text, font, text_color):
+def _blit_centered(surf, face, text, font, text_color) -> None:
     if not text or font is None:
         return
     ts = font.render(text, True, text_color)
@@ -29,7 +32,9 @@ def _blit_centered(surf, face, text, font, text_color):
     )
 
 
-def _pill_surface(size, color, pressed=False, text="", font=None, text_color=White):
+def _pill_surface(
+    size, color, pressed=False, text="", font=None, text_color=White
+) -> pygame.Surface:
     w, h = size
     surf = pygame.Surface((w, h), pygame.SRCALPHA)
     up = pygame.Rect(0, 0, w, h - _DEPTH)
@@ -42,7 +47,7 @@ def _pill_surface(size, color, pressed=False, text="", font=None, text_color=Whi
     return surf
 
 
-def _triangle_surface(size, color, rotation, pressed=False):
+def _triangle_surface(size, color, rotation, pressed=False) -> pygame.Surface:
     w, h = size
     surf = pygame.Surface((w, h), pygame.SRCALPHA)
     if rotation == "LEFT":
@@ -90,7 +95,7 @@ class ShapeButton(HoverableStateObject):
         text="",
         text_size=40,
         text_color=White,
-    ):
+    ) -> None:
         super().__init__(
             parent=parent, pos=pos, size=size, image_path=None, anchor=anchor
         )
@@ -113,7 +118,7 @@ class ShapeButton(HoverableStateObject):
         if not enabled:
             self.set_base_state("disabled")
 
-    def _draw(self, color, pressed=False):
+    def _draw(self, color, pressed=False) -> pygame.Surface:
         if self._shape == "triangle":
             return _triangle_surface(self._size, color, self._rotation, pressed)
         return _pill_surface(
@@ -180,7 +185,7 @@ class InputObject(StateObject):
         inactive_color=Gray,
         text_color=White,
         anchor="top-left",
-    ):
+    ) -> None:
         super().__init__(
             parent=parent, pos=pos, size=size, image_path=None, anchor=anchor
         )
@@ -235,8 +240,8 @@ class InputObject(StateObject):
 # ── panel-loader factories ────────────────────────────────────────────────────
 
 
-def make_ellipse_button_factory():
-    def factory(cfg, parent):
+def make_ellipse_button_factory() -> Callable[[dict, Any], ShapeButton]:
+    def factory(cfg, parent) -> ShapeButton:
         return ShapeButton(
             parent,
             tuple(cfg["position"]),
@@ -254,8 +259,8 @@ def make_ellipse_button_factory():
     return factory
 
 
-def make_triangle_button_factory():
-    def factory(cfg, parent):
+def make_triangle_button_factory() -> Callable[[dict, Any], ShapeButton]:
+    def factory(cfg, parent) -> ShapeButton:
         return ShapeButton(
             parent,
             tuple(cfg["position"]),
@@ -271,8 +276,8 @@ def make_triangle_button_factory():
     return factory
 
 
-def make_input_factory():
-    def factory(cfg, parent):
+def make_input_factory() -> Callable[[dict, Any], InputObject]:
+    def factory(cfg, parent) -> InputObject:
         return InputObject(
             parent,
             tuple(cfg["position"]),
@@ -285,11 +290,11 @@ def make_input_factory():
     return factory
 
 
-def make_text_factory():
+def make_text_factory() -> Callable[[dict, Any], TextObject]:
     """Text factory using pygame's default font (Font(None, size)) to match the
     original menu — the engine's load_font() falls back to SysFont('Arial')."""
 
-    def factory(cfg, parent):
+    def factory(cfg, parent) -> TextObject:
         return TextObject(
             parent,
             cfg["position"],

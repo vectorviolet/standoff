@@ -32,6 +32,7 @@ from util.constants import (
 import pygame
 from pygame.math import Vector2 as Vec
 
+from pygamine import AssetManager
 from pygamine import AssetPath
 from pygamine import SpatialGrid
 from pygamine import PanelManager
@@ -41,7 +42,7 @@ from pygamine import TextObject
 from app.scene import Scene
 from gameplay.map import Map
 from gameplay.camera import Camera
-from gameplay.player import Players
+from gameplay.player import Player, Players
 from gameplay.controls import make_controls
 from gameplay.mob import Mobs
 from net.commands import Command
@@ -142,7 +143,7 @@ class GameplayScene(Scene):
             ),
         )
 
-        def button(label, y):
+        def button(label, y) -> ShapeButton:
             return ShapeButton(
                 screen,
                 ("CENTER", int(h * y)),
@@ -171,7 +172,7 @@ class GameplayScene(Scene):
 
         screen = Transform((0, 0), self.game.size)
 
-        def button(label, y):
+        def button(label, y) -> ShapeButton:
             return ShapeButton(
                 screen,
                 ("CENTER", int(h * y)),
@@ -200,7 +201,7 @@ class GameplayScene(Scene):
         self._pause_panel.add_object("pause", "mainmenu", self._pause_mainmenu_button)
 
     @staticmethod
-    def _grayscale(surface):
+    def _grayscale(surface: pygame.Surface) -> pygame.Surface:
         try:
             return pygame.transform.grayscale(surface)
         except (AttributeError, ValueError, pygame.error):
@@ -255,11 +256,11 @@ class GameplayScene(Scene):
     # World surface read by entities (see module docstring).
 
     @property
-    def assets(self):
+    def assets(self) -> AssetManager:
         return self.game.assets
 
     @property
-    def keys(self):
+    def keys(self) -> pygame.key.ScancodeWrapper:
         return self.game.keys
 
     # Loop hooks (driven by Game while this scene is active)
@@ -544,7 +545,7 @@ class GameplayScene(Scene):
         if mob:
             mob.kill()  # alive = False; pruned from the list next frame
 
-    def _ensure_remote_player(self, player_id):
+    def _ensure_remote_player(self, player_id) -> Player | None:
         # A player who joined the match in progress is invisible to those already
         # in-world unless we add them on first sight. Their PlayerInfo rides in our
         # synced room copy (server pushes UPDATE_ROOM on join); build a remote,

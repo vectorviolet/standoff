@@ -23,7 +23,8 @@ from gameplay.controls import (
 class _FakeAssets:
     """get_image returns a fresh translucent surface the HUD can scale/blend."""
 
-    def get_image(self, _name):
+    @staticmethod
+    def get_image(_name):
         return pygame.Surface((64, 64), pygame.SRCALPHA)
 
 
@@ -249,7 +250,8 @@ def test_keyboard_aim_points_from_player_to_cursor():
     player = _Player((100, 100), angle=0, rect=rect)
 
     class _Camera:
-        def apply(self, r):
+        @staticmethod
+        def apply(r):
             return r  # identity: screen == world here
 
     kbm = KeyboardMouseControls(_Keys, lambda: (200, 100))  # cursor due +x

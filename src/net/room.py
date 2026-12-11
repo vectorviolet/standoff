@@ -8,7 +8,9 @@ from net.player_info import PlayerInfo, MobInfo, _require, _as_point
 
 
 class Room(list[PlayerInfo]):
-    def __init__(self, room_id, map_name, base_points, is_online=True, is_public=True):
+    def __init__(
+        self, room_id, map_name, base_points, is_online=True, is_public=True
+    ) -> None:
         super().__init__()
 
         if not pygame.get_init():
@@ -56,7 +58,7 @@ class Room(list[PlayerInfo]):
         self.remove(player)
         player.room = None
 
-    def handle_spawner(self, spawn_func):
+    def handle_spawner(self, spawn_func) -> None:
         now = pygame.time.get_ticks()
 
         if now - self.last_spawn >= SPAWN_RATE:
@@ -82,7 +84,7 @@ class Room(list[PlayerInfo]):
 
             self.last_spawn = now
 
-    def update(self, spawn_func):
+    def update(self, spawn_func) -> None:
         self.handle_spawner(spawn_func)
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep

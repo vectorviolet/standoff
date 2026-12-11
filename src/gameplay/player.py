@@ -85,7 +85,7 @@ class Player(Entity):
         self._gray_image = None
 
     @staticmethod
-    def _grayscale(surface):
+    def _grayscale(surface: pygame.Surface) -> pygame.Surface:
         try:
             return pygame.transform.grayscale(surface)
         except (AttributeError, ValueError, pygame.error):
@@ -104,18 +104,18 @@ class Player(Entity):
             self._gray_image = self._grayscale(self._color_image)
         self.set_image(self._color_image if alive else self._gray_image)
 
-    def aim(self):
+    def aim(self) -> None:
         # Face wherever the controls say (mouse cursor on desktop, auto-aim/stick
         # on touch). No controls (a remote player) keeps its networked angle.
         if self.controls:
             self.angle = self.controls.aim_angle(self, self.world.camera)
 
-    def _update_force_rotation(self):
+    def _update_force_rotation(self) -> None:
         # Movement intent comes from the controls as a unit (or zero) direction.
         if self.controls:
             self.force_rotation = self.controls.movement()
 
-    def _apply_friction(self):
+    def _apply_friction(self) -> None:
         # Brake any axis the player isn't actively driving so releasing the keys
         # stops you promptly instead of coasting (drag, not a force). Exponential
         # and scaled by delta_time, so the feel is frame-rate independent.
@@ -125,7 +125,7 @@ class Player(Entity):
         if self.force_rotation.y == 0:
             self.velocity.y *= damping
 
-    def _decay_knockback(self):
+    def _decay_knockback(self) -> None:
         # Smooth, decaying knock-back — applied through movement so it eases out
         # and still collides with walls (instead of an instant teleport).
         self.delta += self.knockback
@@ -133,7 +133,7 @@ class Player(Entity):
         if self.knockback.length() < 0.1:
             self.knockback = Vec()
 
-    def update_movement(self):
+    def update_movement(self) -> None:
         self._update_force_rotation()
 
         self.net_force = self.force.elementwise() * self.force_rotation
@@ -161,13 +161,13 @@ class Player(Entity):
         self.delta = self.velocity * self.world.delta_time
         self._decay_knockback()
 
-    def apply_knockback(self, direction, distance):
+    def apply_knockback(self, direction, distance) -> None:
         if direction.length() == 0:
             return
         # Initial impulse sized so the decaying per-frame series sums to ~distance px.
         self.knockback = direction.normalize() * distance * (1 - KNOCKBACK_DECAY)
 
-    def shoot(self):
+    def shoot(self) -> None:
         now = pygame.time.get_ticks()
 
         if now - self.last_shoot_time > self.shoot_rate:
@@ -182,14 +182,14 @@ class Player(Entity):
 
             self.last_shoot_time = now
 
-    def update(self):
+    def update(self) -> None:
         self.rotate(self.angle)
         if self.is_local:
             super().move(self.delta)  # input-driven, collides with walls
         else:
             self._follow_remote()  # network-driven, eased toward owner's position
 
-    def _follow_remote(self):
+    def _follow_remote(self) -> None:
         # Ease toward the latest position the owner sent, smoothing out network
         # jitter; snap on a large gap (respawn / big correction) instead of
         # sliding across the map. Frame-rate independent via delta_time.
