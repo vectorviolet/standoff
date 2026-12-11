@@ -20,11 +20,19 @@ import threading
 import time
 from typing import Any, Callable, Iterable
 
-from util.constants import MOB_SPEEDS, RANGE_RADIUS, AVOID_RADIUS, MOB_SEPARATION
+from gameplay.pathfinding import Navigator, load_map_navigator
+from util.constants import (
+    MOB_HIT_RECT,
+    MOB_SPEEDS,
+    RANGE_RADIUS,
+    AVOID_RADIUS,
+    MOB_SEPARATION,
+)
 from net.commands import Command
 from net.player_info import PlayerInfo
 from net.room import Room
 from net.wire import make_protocol
+from util.paths import resource_path
 from pygamine import BaseServer, Connection
 
 # How often the server pushes authoritative mob positions to a room (seconds).
@@ -35,6 +43,20 @@ def _dist_sq(a, b) -> float:
     return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
 
 
+def load_room_navigator(map_name: str) -> Navigator:
+    """The wall navigator for a lobby map name, read from assets/maps/<name>.tmx.
+
+    The name arrives from a client, so only a plain file name is accepted.
+    Raises ValueError for anything else and FileNotFoundError for a missing map.
+    """
+    if not map_name or not map_name.replace("_", "").replace("-", "").isalnum():
+        raise ValueError(f"invalid map name {map_name!r}")
+    path = resource_path("assets", "maps", f"{map_name}.tmx")
+    if not path.is_file():
+        raise FileNotFoundError(f"no such map: {map_name!r}")
+    return load_map_navigator(path)
+
+
 def _base_of(player: PlayerInfo) -> tuple:
     """A room member's base point; Room.add_player sets it for every member."""
     assert player.base_point is not None
@@ -42,8 +64,15 @@ def _base_of(player: PlayerInfo) -> tuple:
 
 
 class GameServer:
-    def __init__(self, on_status: Callable[[str], None] | None = None) -> None:
+    def __init__(
+        self,
+        on_status: Callable[[str], None] | None = None,
+        navigator_loader: Callable[[str], Navigator] = load_room_navigator,
+    ) -> None:
         self._log = on_status or (lambda _msg: None)
+        # Builds a room's wall navigator from its map name (swapped out in tests).
+        self._load_navigator = navigator_loader
+        self._navigators: dict[int, Navigator] = {}  # room_id : its map's walls
 
         # Identity maps. A Connection is the network handle; PlayerInfo is the
         # game handle. We keep both directions plus the id-keyed dicts the rest
@@ -214,7 +243,12 @@ class GameServer:
         }
 
     def _cmd_create_room(self, player: PlayerInfo, value, _connection) -> None:
-        self.create_room(*value)
+        try:
+            self.create_room(*value)
+        except (ValueError, OSError) as exc:  # bad or missing map name
+            self._log(f"{player.name} ({player.id}) could not create a room: {exc}")
+            self._send(player, Command.UPDATE_ROOM, False)
+            return
         self.room_list[self._next_room_id].add_player(player, True)
         self._send(player, Command.UPDATE_ROOM, player)
         self._log(f"{player.name} ({player.id}) created room {self._next_room_id}.")
@@ -316,9 +350,12 @@ class GameServer:
         base_points = {
             int(number): tuple(point) for number, point in base_points.items()
         }
+        # Load the map's walls first: a bad map name must leave no half-made room.
+        navigator = self._load_navigator(map_name)
         with self._lock:
             self._next_room_id += 1
             room_id = self._next_room_id
+        self._navigators[room_id] = navigator
         self.room_list[room_id] = Room(
             room_id, map_name, base_points, is_public=is_public
         )
@@ -334,6 +371,7 @@ class GameServer:
 
         if len(room) == 0:
             self.room_list.pop(room.id, None)
+            self._navigators.pop(room.id, None)
             self._log(f"Room {room.id} deleted.")
         else:
             room[0].is_ruler = True
@@ -354,6 +392,8 @@ class GameServer:
         # before storing and sending, so every live mob is uniquely addressable.
         # Locked: the id counter and the dict are also touched by other rooms'
         # sim threads and by HIT_MOB on connection threads.
+        # A spawn point inside a wall cell is moved to the nearest open cell.
+        mob.position = self._navigators[room.id].grid.open_point(mob.position)
         with self._lock:
             self._next_mob_id += 1
             mob.id = self._next_mob_id
@@ -386,6 +426,8 @@ class GameServer:
         alive_bases = [_base_of(p) for p in players]  # ...and so do their bases
         dead_bases = {_base_of(p) for p in room if not p.alive}
         mobs = self._room_mobs(room)
+        navigator = self._navigators[room.id]
+        half_w, half_h = MOB_HIT_RECT.width / 2, MOB_HIT_RECT.height / 2
 
         # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
         # so they don't stack. Computed pairwise from this tick's positions (apply
@@ -407,10 +449,12 @@ class GameServer:
                     sep_y[j] -= uy
 
         for i, mob in enumerate(mobs):
+            chasing = False  # only a player is a moving target
             if players:
                 nearest = min(players, key=lambda p: _dist_sq(p.position, mob.position))
                 if _dist_sq(nearest.position, mob.position) < RANGE_RADIUS**2:
                     target = nearest.position  # in range: chase the player
+                    chasing = True
                 elif mob.target_base in dead_bases:
                     # Its base's owner is down: peel off to the nearest living base
                     # instead of piling onto a corpse.
@@ -420,14 +464,10 @@ class GameServer:
             else:
                 target = mob.target_base  # everyone down: fall back to spawn base
 
-            # Unit chase direction (none once basically on target), blended with
-            # the separation push, then renormalized so speed stays constant.
-            cx, cy = target[0] - mob.position[0], target[1] - mob.position[1]
-            chase = math.hypot(cx, cy)
-            if chase > 1:
-                cx, cy = cx / chase, cy / chase
-            else:
-                cx = cy = 0.0
+            # Unit chase direction routed around walls (none once basically on
+            # target), blended with the separation push, then renormalized so
+            # speed stays constant.
+            cx, cy = navigator.direction(mob.position, target, chasing)
 
             dir_x = cx + MOB_SEPARATION * sep_x[i]
             dir_y = cy + MOB_SEPARATION * sep_y[i]
@@ -435,9 +475,12 @@ class GameServer:
             if length > 1e-6:
                 # speed is px per 60fps-frame on the client; convert to px/second.
                 step = MOB_SPEEDS[mob.id % len(MOB_SPEEDS)] * 60 * dt
-                mob.position = (
-                    mob.position[0] + dir_x / length * step,
-                    mob.position[1] + dir_y / length * step,
+                # The grid stops the mob at walls (separation can push into them).
+                mob.position = navigator.grid.move_box(
+                    mob.position,
+                    (dir_x / length * step, dir_y / length * step),
+                    half_w,
+                    half_h,
                 )
 
     def _broadcast_mobs(self, room: Room) -> None:

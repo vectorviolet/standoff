@@ -4,6 +4,7 @@ hit_rect/world, matching the FakeWorld-with-just-a-.rect style test_bullet.py
 already established for its own collision partners."""
 
 import pygame
+import pytest
 from pygame.math import Vector2 as Vec
 
 from gameplay.entity import Entity
@@ -82,6 +83,17 @@ def test_move_updates_hit_rect_and_position_without_a_wall_grid(assets):
     assert entity.hit_rect.centerx == start.x + 10
     assert entity.hit_rect.centery == start.y + 5
     assert entity.position == Vec(entity.hit_rect.center)
+
+
+def test_move_keeps_sub_pixel_steps(assets):
+    entity = make_entity(assets)
+    start = Vec(entity.position)
+
+    for _ in range(10):
+        entity.move(Vec(0.4, 0.25))  # each step is under a pixel on both axes
+
+    assert entity.position.x == pytest.approx(start.x + 4)
+    assert entity.position.y == pytest.approx(start.y + 2.5)
 
 
 def test_move_stops_against_a_wall(assets):

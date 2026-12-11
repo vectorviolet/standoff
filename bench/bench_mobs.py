@@ -44,6 +44,7 @@ _gs_mod.load_image = _fake_load_image
 from util.constants import WINDOW_SIZE, FPS, MOB_MAX_HP, AVOID_RADIUS  # noqa: E402
 from gameplay.camera import Camera  # noqa: E402
 from gameplay.mob import Mobs  # noqa: E402
+from gameplay.pathfinding import NavGrid, Navigator  # noqa: E402
 from pygamine import SpatialGrid  # noqa: E402
 
 FRAME_BUDGET_MS = 1000.0 / FPS  # 16.67 ms for 60 FPS
@@ -96,6 +97,9 @@ class _FakeGame:
         center = (MAP_SIZE[0] // 2, MAP_SIZE[1] // 2)
         self.players = [_FakePlayer(center)]
         self.walls = []
+        self.navigator = Navigator(
+            NavGrid(MAP_SIZE[0] // 64, MAP_SIZE[1] // 64, 64, [])
+        )
         self.mobs = Mobs(self)
         self.delta_time = 1.0  # ~1 frame at 60 FPS
 

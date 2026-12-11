@@ -37,7 +37,9 @@ class Mob(Entity):
         self.damage = 10
         self.range = RANGE_RADIUS
 
-        # Hit rect for collisions
+        # Hit rect for collisions. A spawn point inside a wall cell is moved to the
+        # nearest open cell, so a mob never starts stuck in a wall.
+        position = self.world.navigator.grid.open_point(position)
         self.set_position(position)
         self.hit_rect = MOB_HIT_RECT.copy()
         self.hit_rect.center = self.rect.center
@@ -45,12 +47,14 @@ class Mob(Entity):
         self.velocity = Vec()
         self.acceleration = Vec()
         self.delta = Vec()  # per-frame move vector; recomputed in update_movement
+        self.heading = Vec()  # unit steering direction, routed around walls
         self.angle: float = 0
         # Keyed by the (server-assigned, synced) mob id rather than random, so
         # every client gives the same mob the same speed.
         self.speed = MOB_SPEEDS[entity_id % len(MOB_SPEEDS)]
 
         self.target = target_base  # current chase target; refreshed by check_range
+        self.chasing_player = False  # target is a (moving) player, not the base
         self.last_attack = -1000  # ticks of last hit landed; gates the 1s cooldown
 
         # Online: the server owns mob movement and we follow target_position;
@@ -61,6 +65,7 @@ class Mob(Entity):
     def check_range(self) -> None:
         if not self.world.players:
             self.target = self.target_base
+            self.chasing_player = False
             return
 
         # Squared distances throughout — avoids a sqrt per player per frame.
@@ -72,6 +77,7 @@ class Mob(Entity):
         nx, ny = nearest
         in_range = (nx - cx) ** 2 + (ny - cy) ** 2 < self.range * self.range
         self.target = nearest if in_range else self.target_base
+        self.chasing_player = in_range
 
     def rotate_to_target(self) -> None:
         self.angle = (Vec(self.target) - Vec(self.rect.center)).angle_to(
@@ -92,7 +98,14 @@ class Mob(Entity):
                 self.acceleration += Vec(dx, dy).normalize()
 
     def update_movement(self) -> None:
-        self.acceleration = Vec(1, 0).rotate(-self.angle)
+        # Steer along the shared pathfinder's route around walls (not straight at
+        # the target); the sprite still faces the target (rotate_to_target).
+        self.heading = Vec(
+            self.world.navigator.direction(
+                self.rect.center, self.target, self.chasing_player
+            )
+        )
+        self.acceleration = Vec(self.heading)
         self.avoid_mobs()
         self.acceleration *= self.speed
         self.acceleration += self.velocity * -1

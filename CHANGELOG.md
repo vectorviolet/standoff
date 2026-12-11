@@ -29,6 +29,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Mobs no longer walk through walls online or get stuck on them offline. They now steer
+  around walls to their target with one flow-field pathfinder that the server and the offline AI
+  share (`src/gameplay/pathfinding.py`, see `docs/decisions/0001-mob-pathfinding.md`), and the
+  server stops mobs at walls. The server loads each room's walls from its map, so a room needs
+  an existing map name (`!CREATE_ROOM` with an unknown map is refused). A mob that spawns inside
+  a wall is moved to the nearest open cell. Entities now keep movement steps smaller than a
+  pixel instead of dropping them.
 - A client that sends SHOOT or UPDATE_PLAYER without being in a room no longer raises in the server's
   message handler; the message is dropped.
 

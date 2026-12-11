@@ -136,3 +136,8 @@ exclude = ["^src/pygamine/"]
 [[tool.mypy.overrides]]
 module = ["pygamine", "pygamine.*"]
 follow_imports = "silent"
+
+[[tool.mypy.overrides]]
+# pytmx ships no type stubs.
+module = ["pytmx"]
+ignore_missing_imports = true
