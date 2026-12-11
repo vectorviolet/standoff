@@ -5,10 +5,19 @@ the transport would call (_on_connect / _on_message / _on_disconnect) and assert
 on what it sends back via a FakeConnection. Fast, deterministic, no threads.
 """
 
+from gameplay.pathfinding import NavGrid, Navigator
 from net.game_server import GameServer
 from net.player_info import MobInfo
 from util.constants import RANGE_RADIUS
 from _util import FakeConnection
+
+
+def make_server(walls=()) -> GameServer:
+    """A server whose rooms all get the same small map with the given walls, so
+    tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom)."""
+    return GameServer(
+        navigator_loader=lambda _name: Navigator(NavGrid(100, 100, 64, walls))
+    )
 
 
 def _connect(gs: GameServer) -> FakeConnection:
@@ -27,7 +36,7 @@ def _host_in_room(gs: GameServer, base_points=None) -> FakeConnection:
 
 
 def test_connect_registers_player_and_announces_count():
-    gs = GameServer()
+    gs = make_server()
     conn = _connect(gs)
 
     assert len(gs.players) == 1
@@ -37,7 +46,7 @@ def test_connect_registers_player_and_announces_count():
 
 
 def test_set_player_updates_name():
-    gs = GameServer()
+    gs = make_server()
     conn = _connect(gs)
 
     gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Alice", "knight"]})
@@ -48,7 +57,7 @@ def test_set_player_updates_name():
 
 
 def test_create_then_join_room_succeeds():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     gs._on_message(
         host, {"command": "!CREATE_ROOM", "value": ("map", {0: (0, 0), 1: (10, 10)})}
@@ -65,7 +74,7 @@ def test_create_then_join_room_succeeds():
 
 
 def test_join_full_room_is_rejected():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     # One base point -> room size 1, so it's full once the host is in it.
     gs._on_message(host, {"command": "!CREATE_ROOM", "value": ("map", {0: (0, 0)})})
@@ -79,7 +88,7 @@ def test_join_full_room_is_rejected():
 
 
 def test_list_rooms_returns_public_room_summaries():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     gs._on_message(
         host, {"command": "!CREATE_ROOM", "value": ("map", {0: (0, 0), 1: (10, 10)})}
@@ -99,7 +108,7 @@ def test_list_rooms_returns_public_room_summaries():
 
 
 def test_list_rooms_excludes_private_rooms():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     # A private room (is_public=False) must not surface in the browser.
     gs._on_message(
@@ -117,7 +126,7 @@ def test_list_rooms_excludes_private_rooms():
 
 
 def test_leaving_last_player_deletes_room():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     gs._on_message(host, {"command": "!CREATE_ROOM", "value": ("map", {0: (0, 0)})})
     assert 1 in gs.room_list
@@ -129,7 +138,7 @@ def test_leaving_last_player_deletes_room():
 
 
 def test_disconnect_cleans_up_all_maps():
-    gs = GameServer()
+    gs = make_server()
     conn = _connect(gs)
     player_id = gs._players_by_connection[conn].id
 
@@ -141,7 +150,7 @@ def test_disconnect_cleans_up_all_maps():
 
 
 def test_shoot_is_relayed_to_room_mates():
-    gs = GameServer()
+    gs = make_server()
     host = _connect(gs)
     gs._on_message(
         host, {"command": "!CREATE_ROOM", "value": ("map", {0: (0, 0), 1: (10, 10)})}
@@ -157,7 +166,7 @@ def test_shoot_is_relayed_to_room_mates():
 
 
 def test_shoot_and_update_player_outside_a_room_are_dropped():
-    gs = GameServer()
+    gs = make_server()
     lone_client = _connect(gs)  # connected, but never created or joined a room
     player = gs._players_by_connection[lone_client]
     sent_before = len(lone_client.sent)
@@ -178,7 +187,7 @@ def test_shoot_and_update_player_outside_a_room_are_dropped():
 
 
 def test_update_player_records_position_and_alive_then_relays():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     joiner = _connect(gs)
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
@@ -201,7 +210,7 @@ def test_update_player_records_position_and_alive_then_relays():
 
 
 def test_spawn_mob_assigns_unique_ids_across_rooms():
-    gs = GameServer()
+    gs = make_server()
     _host_in_room(gs)  # room 1 (host connection not needed here)
     h2 = _connect(gs)
     gs._on_message(
@@ -226,7 +235,7 @@ def test_spawn_mob_assigns_unique_ids_across_rooms():
 
 
 def test_hit_mob_applies_damage_without_killing():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     room = gs.room_list[1]
     mob = MobInfo(1, room, (0, 0), (0, 0))
@@ -240,7 +249,7 @@ def test_hit_mob_applies_damage_without_killing():
 
 
 def test_hit_mob_lethal_removes_and_broadcasts_kill():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     room = gs.room_list[1]
     mob = MobInfo(1, room, (0, 0), (0, 0))
@@ -254,7 +263,7 @@ def test_hit_mob_lethal_removes_and_broadcasts_kill():
 
 
 def test_hit_on_unknown_mob_is_ignored():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
 
     # A stale/duplicate hit on a mob that's already gone must be a safe no-op.
@@ -264,7 +273,7 @@ def test_hit_on_unknown_mob_is_ignored():
 
 
 def test_simulate_mobs_chases_in_range_living_player():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     gs._players_by_connection[host].position = (RANGE_RADIUS // 2, 0)  # in range
     room = gs.room_list[1]
@@ -277,7 +286,7 @@ def test_simulate_mobs_chases_in_range_living_player():
 
 
 def test_simulate_mobs_ignores_dead_players():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     player = gs._players_by_connection[host]
     player.position = (RANGE_RADIUS // 2, 0)  # in range, but...
@@ -293,7 +302,7 @@ def test_simulate_mobs_ignores_dead_players():
 
 
 def test_simulate_mobs_out_of_range_returns_to_base():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     gs._players_by_connection[host].position = (RANGE_RADIUS * 10, 0)  # far away
     room = gs.room_list[1]
@@ -306,7 +315,7 @@ def test_simulate_mobs_out_of_range_returns_to_base():
 
 
 def test_simulate_mobs_redirects_from_dead_players_base():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs, base_points={0: (0, 0), 1: (100, 0)})
     joiner = _connect(gs)
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
@@ -327,7 +336,7 @@ def test_simulate_mobs_redirects_from_dead_players_base():
 
 
 def test_broadcast_mobs_sends_id_position_and_hp():
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     room = gs.room_list[1]
     mob = MobInfo(1, room, (0, 0), (5, 6))
@@ -343,7 +352,7 @@ def test_broadcast_mobs_sends_id_position_and_hp():
 
 
 def test_start_game_marks_room_started(monkeypatch):
-    gs = GameServer()
+    gs = make_server()
     host = _host_in_room(gs)
     # Don't spin up the real mob-sim thread; we only care about the flag + message.
     monkeypatch.setattr(gs, "handle_room", lambda room: None)
@@ -355,7 +364,7 @@ def test_start_game_marks_room_started(monkeypatch):
 
 
 def test_join_game_in_progress_sends_start_and_live_mobs():
-    gs = GameServer()
+    gs = make_server()
     _host_in_room(gs)
     room = gs.room_list[1]
     room.started = True  # match already running
@@ -374,7 +383,7 @@ def test_join_game_in_progress_sends_start_and_live_mobs():
 
 
 def test_join_game_before_start_just_readies_player():
-    gs = GameServer()
+    gs = make_server()
     _host_in_room(gs)
     joiner = _connect(gs)
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
@@ -388,7 +397,7 @@ def test_join_game_before_start_just_readies_player():
 
 
 def test_simulate_mobs_separates_stacked_mobs():
-    gs = GameServer()
+    gs = make_server()
     _host_in_room(gs)
     room = gs.room_list[1]
     a = MobInfo(1, room, (0, 0), (100, 100))
@@ -403,3 +412,101 @@ def test_simulate_mobs_separates_stacked_mobs():
     before = gap()
     gs._simulate_mobs(room, 0.1)
     assert gap() > before  # separation pushed them apart
+
+
+# ── walls and pathfinding ────────────────────────────────────────────────────
+
+# 100x100 tile map; a wall in tile column 10 from the top down to row 8, so the
+# only way across at y=500 is through the gap under it (y 576..640+).
+_WALL = (640, 0, 704, 576)
+_MOB_HALF = 15  # MOB_HIT_RECT is 30x30
+
+
+def _hits_wall(position) -> bool:
+    x, y = position
+    return (
+        x - _MOB_HALF < _WALL[2]
+        and x + _MOB_HALF > _WALL[0]
+        and y - _MOB_HALF < _WALL[3]
+        and y + _MOB_HALF > _WALL[1]
+    )
+
+
+def test_simulated_mob_walks_around_a_wall_to_the_player_without_overlapping_it():
+    gs = make_server(walls=[_WALL])
+    host = _host_in_room(gs, base_points={0: (0, 0), 1: (10, 10)})
+    gs._players_by_connection[host].position = (740, 500)  # right of the wall
+    room = gs.room_list[1]
+    mob = MobInfo(1, room, (0, 0), (600, 500))  # left of the wall, in range
+    gs.spawn_mob(room, mob)
+
+    reached = False
+    for _ in range(400):
+        gs._simulate_mobs(room, 0.05)
+        assert not _hits_wall(mob.position)
+        px, py = mob.position
+        if (px - 740) ** 2 + (py - 500) ** 2 < 30**2:
+            reached = True
+            break
+
+    assert reached, f"mob stuck at {mob.position}"
+
+
+def test_simulated_mob_spawned_inside_a_wall_is_moved_out():
+    gs = make_server(walls=[_WALL])
+    _host_in_room(gs)
+    room = gs.room_list[1]
+    mob = MobInfo(1, room, (0, 0), (670, 300))  # inside the wall
+
+    gs.spawn_mob(room, mob)
+
+    assert not _hits_wall(mob.position)
+
+
+def test_create_room_with_an_unknown_map_makes_no_room():
+    gs = GameServer()  # the real loader
+    conn = _connect(gs)
+
+    gs._on_message(
+        conn, {"command": "!CREATE_ROOM", "value": ("../server", {0: (0, 0)})}
+    )
+
+    assert gs.room_list == {}
+    assert gs._navigators == {}
+    reply = conn.last_with("!UPDATE_ROOM")
+    assert reply is not None and reply["value"] is False
+
+
+def test_leaving_the_last_player_drops_the_room_navigator():
+    gs = make_server()
+    host = _host_in_room(gs)
+    assert 1 in gs._navigators
+
+    gs.leave_room(gs._players_by_connection[host])
+
+    assert gs._navigators == {}
+
+
+def test_sim_tick_after_the_room_is_deleted_is_harmless():
+    # The sim thread sleeps between ticks; the last player can leave in between.
+    gs = make_server()
+    host = _host_in_room(gs)
+    room = gs.room_list[1]
+    gs.leave_room(gs._players_by_connection[host])
+    assert gs._navigators == {}
+
+    gs.spawn_mob(room, MobInfo(1, room, (0, 0), (5, 6)))  # must not raise
+    gs._simulate_mobs(room, 0.05)  # must not raise
+
+    assert gs.mobs == {}
+
+
+def test_create_room_with_a_non_string_map_name_is_refused_not_raised():
+    gs = GameServer()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!CREATE_ROOM", "value": (5, {0: (0, 0)})})
+
+    assert gs.room_list == {}
+    reply = conn.last_with("!UPDATE_ROOM")
+    assert reply is not None and reply["value"] is False

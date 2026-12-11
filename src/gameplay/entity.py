@@ -121,11 +121,23 @@ class Entity(GameSprite):
             walls = list(grid.query_rect(area))
         else:
             walls = self.world.walls
-        self.hit_rect.centerx += delta.x
+        # pygame.Rect keeps whole pixels, so adding a sub-pixel step to hit_rect
+        # alone drops it (a mob heading mostly sideways would never creep along y).
+        # Track the exact position and only take the rect's value on an axis a
+        # wall actually pushed back.
+        x = self.position.x + delta.x
+        self.hit_rect.centerx = int(x)
+        pushed = self.hit_rect.centerx
         collide(self, "x", walls)
-        self.hit_rect.centery += delta.y
+        if self.hit_rect.centerx != pushed:
+            x = self.hit_rect.centerx
+        y = self.position.y + delta.y
+        self.hit_rect.centery = int(y)
+        pushed = self.hit_rect.centery
         collide(self, "y", walls)
-        self.update_position(self.hit_rect.center)
+        if self.hit_rect.centery != pushed:
+            y = self.hit_rect.centery
+        self.update_position((x, y))
 
     def update_position(self, position) -> None:
         self.set_position(position)

@@ -48,6 +48,7 @@ from gameplay.camera import Camera
 from gameplay.player import Player, Players
 from gameplay.controls import make_controls
 from gameplay.mob import Mobs
+from gameplay.pathfinding import NavGrid, Navigator
 from net.commands import Command
 from net.player_info import PlayerInfo
 from net.room import Room
@@ -75,6 +76,18 @@ class GameplayScene(Scene):
         # of_static buckets each wall into every cell it overlaps (walls can be
         # bigger than a cell) so queries on those cells don't miss it.
         self.wall_grid = SpatialGrid.of_static(self.walls, max(TILE_WIDTH, TILE_HEIGHT))
+        # Mobs steer around the walls with the same pathfinder the server uses.
+        self.navigator = Navigator(
+            NavGrid(
+                self.map.cols,
+                self.map.rows,
+                self.map.tile_size,
+                [
+                    (w.rect.left, w.rect.top, w.rect.right, w.rect.bottom)
+                    for w in self.walls
+                ],
+            )
+        )
         self.players = Players(self)
         self.mobs = Mobs(self)
         self.mob_grid = SpatialGrid(AVOID_RADIUS)

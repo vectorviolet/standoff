@@ -4,6 +4,7 @@ import pygame
 
 from pygamine import TiledMap
 from util.constants import TILE_WIDTH, TILE_HEIGHT, Gray
+from gameplay.pathfinding import is_wall_object
 from gameplay.tiles import Obstacle
 
 
@@ -37,7 +38,7 @@ class Map(TiledMap):
                     obj.x + TILE_WIDTH / 2,
                     obj.y + TILE_HEIGHT / 2,
                 )
-            if "wall" in name:
+            if is_wall_object(obj):
                 Obstacle(self.world, (obj.x, obj.y), (obj.width, obj.height))
 
     def render(self) -> None:

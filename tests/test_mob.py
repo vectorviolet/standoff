@@ -2,6 +2,7 @@ import pygame
 from pygame.math import Vector2 as Vec
 
 from gameplay.mob import Mob, Mobs
+from gameplay.pathfinding import NavGrid, Navigator
 from util.constants import AVOID_RADIUS, MOB_KNOCKBACK, REMOTE_SNAP_DISTANCE
 
 
@@ -23,6 +24,7 @@ class FakeWorld:
         self.delta_time = 1 / 60
         self.wall_grid = None
         self.walls = []
+        self.navigator = Navigator(NavGrid(100, 100, 64, []))
 
 
 class FakePlayer:
@@ -119,7 +121,7 @@ def test_update_movement_advances_velocity_and_delta(assets):
     world = FakeWorld(assets)
     world.delta_time = 1.0
     mob = make_mob(assets, world, position=(0, 0))
-    mob.angle = 0  # accelerate along +x
+    mob.target = (500, 0)  # accelerate along +x
 
     mob.update_movement()
 
@@ -230,3 +232,61 @@ def test_mobs_add_mob_and_lookup_by_id(assets):
     assert mob in mobs
     assert mobs.get_mob_from_id(7) is mob
     assert mobs.get_mob_from_id(999) is None
+
+
+# ── walls ────────────────────────────────────────────────────────────────────
+
+
+class _Wall:
+    def __init__(self, box):
+        self.rect = pygame.Rect(box)
+
+
+def test_mob_walks_around_a_wall_to_the_player_without_overlapping_it(
+    assets, monkeypatch
+):
+    from pygamine import SpatialGrid
+
+    # A tile-column-10 wall down to row 8; the gap is below it (y 576..640).
+    wall = _Wall((640, 0, 64, 576))
+    world = FakeWorld(assets)
+    world.delta_time = 1.0
+    world.walls = [wall]
+    world.wall_grid = SpatialGrid.of_static(world.walls, 64)
+    world.navigator = Navigator(NavGrid(100, 100, 64, [(640, 0, 704, 576)]))
+    player = FakePlayer((740, 500))
+    world.players = [player]
+    mob = make_mob(assets, world, position=(600, 500))
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 0)
+
+    reached = False
+    for _ in range(600):
+        mob.update()
+        assert not mob.hit_rect.colliderect(wall.rect)
+        if mob.hit_rect.colliderect(player.rect):
+            reached = True
+            break
+
+    assert reached, f"mob stuck at {mob.position}"
+
+
+def test_mob_spawned_inside_a_wall_cell_starts_in_the_nearest_open_cell(assets):
+    world = FakeWorld(assets)
+    world.navigator = Navigator(NavGrid(100, 100, 64, [(640, 0, 704, 576)]))
+
+    mob = make_mob(assets, world, position=(670, 300))
+
+    assert not pygame.Rect(640, 0, 64, 576).collidepoint(mob.rect.center)
+
+
+def test_check_range_marks_whether_the_target_is_a_player(assets):
+    world = FakeWorld(assets)
+    mob = make_mob(assets, world, position=(0, 0))
+    world.players = [FakePlayer((10, 0))]
+
+    mob.check_range()
+    assert mob.chasing_player is True
+
+    world.players = []
+    mob.check_range()
+    assert mob.chasing_player is False

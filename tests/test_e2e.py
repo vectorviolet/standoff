@@ -68,7 +68,7 @@ def test_two_clients_create_and_join_a_room(free_port):
 
     try:
         host.send("!SET_PLAYER", ["Host", "knight"])
-        host.send("!CREATE_ROOM", ("forest", {0: (0, 0), 1: (10, 10)}))
+        host.send("!CREATE_ROOM", ("level2", {0: (0, 0), 1: (10, 10)}))
         # Host is placed into the new room.
         created = _get_until(host_inbox, "!UPDATE_ROOM")
         assert created["value"] is not False

@@ -14,6 +14,7 @@ links; a changed decision gets a new ADR that supersedes the old one.
 | # | Title | Status | Date | Issues / PRs |
 |---|---|---|---|---|
 | [0001](0001-credits-page-entries-in-yaml.md) | The CREDITS page's entries are written in panels.yaml | Accepted | 2026-12-11 | #8, PR #18 |
+| [0002](0002-mob-pathfinding.md) | Mobs steer with a shared flow-field pathfinder | Accepted | 2026-12-11 | #13, PR #19 |
 <!-- index:end -->
 
 ## Adding an ADR
