@@ -12,6 +12,15 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The pygamine submodule is bumped from v0.24.0 to v2.0.0. `PanelLoaderExt` is now
   `PanelLoader`, the window mode is read from `window_mode` instead of `_window_mode`, and the dev
   tools use `set_windowed()` and `set_fullscreen()` (renamed from `minimize()` and `full_screen()`).
+- CI is now `ci.yml`: ruff, codespell, mypy, the pygamine and app test suites with coverage, and the
+  smoke test. The coverage badge is published to the `badges` branch. `pre-commit` is gone; the README
+  lists the commands to run before pushing.
+- American English spelling throughout, including the typo on the disabled "ACHIEVEMENTS" button.
+
+### Fixed
+
+- A client that sends SHOOT or UPDATE_PLAYER without being in a room no longer raises in the server's
+  message handler; the message is dropped.
 
 ## [0.2.1] – 2026-10-24
 
