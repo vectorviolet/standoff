@@ -74,7 +74,7 @@ def test_join_full_room_is_rejected():
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
 
     assert len(gs.room_list[1]) == 1
-    # Rejection is signalled by !UPDATE_ROOM with value False.
+    # Rejection is signaled by !UPDATE_ROOM with value False.
     assert joiner.last_with("!UPDATE_ROOM")["value"] is False
 
 

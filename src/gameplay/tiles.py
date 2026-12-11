@@ -9,7 +9,7 @@ from gameplay.game_sprite import GameSprite
 class Obstacle(GameSprite):
     def __init__(self, world, position, size) -> None:
         self.world = world
-        # Map passes a top-left position; GameSprite is centred, so offset by half-size.
+        # Map passes a top-left position; GameSprite is centered, so offset by half-size.
         center = (position[0] + size[0] / 2, position[1] + size[1] / 2)
         super().__init__(center, size=size, layer=WALL_LAYER)
         world.walls.append(self)

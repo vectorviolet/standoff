@@ -25,7 +25,7 @@ class Room(list[PlayerInfo]):
         self.is_public = is_public
         # True once the match has started, so a player who joins (or readies up)
         # afterwards can be dropped straight into the game in progress instead of
-        # being stranded in the lobby. Server-authoritative; not serialised.
+        # being stranded in the lobby. Server-authoritative; not serialized.
         self.started = False
 
         # Mob spawner
@@ -87,7 +87,7 @@ class Room(list[PlayerInfo]):
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt
-    # to dict[int, tuple]. Players are serialised without their room back-ref to
+    # to dict[int, tuple]. Players are serialized without their room back-ref to
     # break the cycle, then re-pointed at this room on the way in.
     def to_dict(self) -> dict:
         return {

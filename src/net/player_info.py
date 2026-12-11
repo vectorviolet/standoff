@@ -80,7 +80,7 @@ class PlayerInfo:
     # Wire form (TypedJSONCodec). Tuples become lists and dict keys become strings
     # over JSON, so to_dict/from_dict coerce back. `include_room` breaks the
     # PlayerInfo<->Room cycle: the player the server sends carries the whole room,
-    # but the players listed *inside* that room are serialised without it.
+    # but the players listed *inside* that room are serialized without it.
     def to_dict(self, include_room: bool = True) -> dict:
         data = {
             "__type__": "PlayerInfo",

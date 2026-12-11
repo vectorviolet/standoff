@@ -62,7 +62,7 @@ def shoot_main_menu(game: Game) -> None:
 
 def shoot_character_select(game: Game) -> None:
     game.lobby.open_panel("player_menu")
-    # Land on the robot — a recognisable, photogenic character for the carousel.
+    # Land on the robot — a recognizable, photogenic character for the carousel.
     game.lobby.selected_character = CHARACTER_LIST.index("robot")
     game.lobby._refresh_character()
     game.lobby.panel_manager["player_menu"]["name_input"].set_text("PLAYER")

@@ -298,7 +298,7 @@ class GameServer:
 
     def create_room(self, map_name, base_points, is_public=True) -> None:
         # base_points arrives from the client as {base_number: (x, y)}, but JSON
-        # turns the int keys into strings and the points into lists. Normalise back
+        # turns the int keys into strings and the points into lists. Normalize back
         # so base numbers stay ints (used to index spawn points) and points stay
         # hashable tuples (used in dead-base sets in the mob sim).
         base_points = {
@@ -375,7 +375,7 @@ class GameServer:
         dead_bases = {p.base_point for p in room if not p.alive}
         mobs = self._room_mobs(room)
 
-        # Separation: each mob is pushed away from neighbours within AVOID_RADIUS
+        # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
         # so they don't stack. Computed pairwise from this tick's positions (apply
         # each push to both mobs) before anyone moves.
         sep_x = [0.0] * len(mobs)
@@ -409,7 +409,7 @@ class GameServer:
                 target = mob.target_base  # everyone down: fall back to spawn base
 
             # Unit chase direction (none once basically on target), blended with
-            # the separation push, then renormalised so speed stays constant.
+            # the separation push, then renormalized so speed stays constant.
             cx, cy = target[0] - mob.position[0], target[1] - mob.position[1]
             chase = math.hypot(cx, cy)
             if chase > 1:

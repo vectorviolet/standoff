@@ -37,7 +37,7 @@ class FakeConnection:
     """A stand-in for net.transport.Connection for GameServer unit tests.
 
     Records every message GameServer tries to send, so a test can assert on the
-    protocol-level behaviour ("what would this client receive?") with no sockets.
+    protocol-level behavior ("what would this client receive?") with no sockets.
     """
 
     def __init__(self, address=("test-host", 0)) -> None:

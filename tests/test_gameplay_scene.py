@@ -793,7 +793,7 @@ def test_update_player_angle_updates_an_existing_player():
     assert mate.angle == 77
 
 
-def test_set_player_alive_updates_the_roster_and_greys_the_remote_player():
+def test_set_player_alive_updates_the_roster_and_grays_the_remote_player():
     scene = make_scene()
     mate = FakePlayer(2, alive=True, is_local=False)
     scene.players.append(mate)

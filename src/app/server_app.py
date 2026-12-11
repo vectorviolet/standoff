@@ -25,7 +25,7 @@ FONT_NAME = "Comic Sans MS"
 # taskbar-registration workaround below is skipped on other platforms
 # instead. The constants mirror Win32 API names (hence the spell-check
 # suppressions), and the user32 functions are resolved dynamically by
-# ctypes, so static analysers can't see them -- those are false positives,
+# ctypes, so static analyzers can't see them -- those are false positives,
 # not missing references.
 if sys.platform == "win32":
     from ctypes import windll
@@ -133,7 +133,7 @@ class Application(Tk):
         self.make_borderless()
         self.show_in_task_bar()
 
-        main_frame = Frame(bg="grey", width=self.width, height=self.height)
+        main_frame = Frame(bg="gray", width=self.width, height=self.height)
         main_frame.pack_propagate(False)
         main_frame.pack(fill="both", expand=True)
 

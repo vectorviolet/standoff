@@ -2,7 +2,7 @@
 
 Gameplay asks *what the player wants* — which way to move, where to aim, whether
 to fire — and a backend decides how to read it. ``KeyboardMouseControls`` reads
-the desktop keyboard+mouse (the original Player behaviour, unchanged);
+the desktop keyboard+mouse (the original Player behavior, unchanged);
 ``TouchControls`` will read an on-screen joystick + auto-aim for Android.
 Swapping backends never touches Player or the scene — that's the whole point of
 this seam, and it's the first step toward the Android (buildozer) port.
@@ -70,7 +70,7 @@ class KeyboardMouseControls(Controls):
 
     Reads live device state through two callables the scene passes in, so it
     stays decoupled from how the app happens to store keys/mouse. The movement
-    and aim maths are lifted verbatim from the old Player methods, so desktop
+    and aim math are lifted verbatim from the old Player methods, so desktop
     feel is unchanged.
     """
 
@@ -135,7 +135,7 @@ class TouchControls(Controls):
         margin = int(self._h * 0.05)
 
         self._base_img = self._fit(assets.get_image("touch_joystick_base"), base_r, 190)
-        # Lighten the knob so it reads against the same-coloured base.
+        # Lighten the knob so it reads against the same-colored base.
         knob = assets.get_image("touch_joystick_knob").copy()
         knob.fill((45, 45, 55, 0), special_flags=pygame.BLEND_RGB_ADD)
         self._knob_img = self._fit(knob, knob_r, 230)
@@ -149,7 +149,7 @@ class TouchControls(Controls):
         self._fire_center = Vec(self._w - margin - fire_r, self._h - margin - fire_r)
 
         self._move = Vec()
-        self._knob_offset = Vec()  # knob pixel offset from base centre, for drawing
+        self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
         self._firing = False
         self._move_finger = None  # finger id currently driving the stick
         self._fire_finger = None  # finger id currently holding fire
@@ -181,8 +181,8 @@ class TouchControls(Controls):
         to_target = Vec(nearest.position) - player.position
         base = to_target.angle_to(Vec(1, 0))
 
-        # Aim the GUN BARREL at the mob, not the player centre. A bullet leaves
-        # from center + BARREL_OFFSET.rotate(-angle), so a centre->target angle
+        # Aim the GUN BARREL at the mob, not the player center. A bullet leaves
+        # from center + BARREL_OFFSET.rotate(-angle), so a center->target angle
         # makes it fly parallel to that line but offset by the barrel's
         # perpendicular component (BARREL_OFFSET.y) — a constant miss at any range.
         # Rotating the aim by asin(side / distance) puts the barrel's ray on the
@@ -214,7 +214,7 @@ class TouchControls(Controls):
             self._release("mouse")
 
     def _finger_pos(self, event) -> Vec:
-        # FINGER* events are normalised [0, 1] over the window; map to logical px.
+        # FINGER* events are normalized [0, 1] over the window; map to logical px.
         return Vec(event.x * self._w, event.y * self._h)
 
     def _press(self, finger, pos: Vec) -> None:

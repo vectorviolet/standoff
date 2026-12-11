@@ -79,13 +79,13 @@ class Player(Entity):
             self.rect.width / TILE_WIDTH * self.rect.height / TILE_HEIGHT
         ) * self.density
 
-        # Live vs downed appearance. Keep the colour surface so we can swap back on
-        # respawn; the grey one is built lazily the first time this player dies.
+        # Live vs downed appearance. Keep the color surface so we can swap back on
+        # respawn; the gray one is built lazily the first time this player dies.
         self._color_image = self.original_image
-        self._grey_image = None
+        self._gray_image = None
 
     @staticmethod
-    def _greyscale(surface):
+    def _grayscale(surface):
         try:
             return pygame.transform.grayscale(surface)
         except (AttributeError, ValueError, pygame.error):
@@ -95,14 +95,14 @@ class Player(Entity):
 
     def set_alive(self, alive: bool) -> None:
         # Drive the alive flag AND the look together, so a downed remote player
-        # reads as a grey corpse instead of a still-living sprite. update() rotates
+        # reads as a gray corpse instead of a still-living sprite. update() rotates
         # from original_image each frame, so swapping it is enough.
         if alive == self.alive:
             return
         self.alive = alive
-        if not alive and self._grey_image is None:
-            self._grey_image = self._greyscale(self._color_image)
-        self.set_image(self._color_image if alive else self._grey_image)
+        if not alive and self._gray_image is None:
+            self._gray_image = self._grayscale(self._color_image)
+        self.set_image(self._color_image if alive else self._gray_image)
 
     def aim(self):
         # Face wherever the controls say (mouse cursor on desktop, auto-aim/stick

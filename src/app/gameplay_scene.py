@@ -111,7 +111,7 @@ class GameplayScene(Scene):
         self._death_time = 0  # ticks at last death; gates the respawn timer
         self._respawn_secs_shown = -1  # last countdown second drawn on the button
         # Authoritative alive state per player id (local from self.player, remotes
-        # from UPDATE_PLAYER) — drives which roster entries are greyed.
+        # from UPDATE_PLAYER) — drives which roster entries are grayed.
         self._alive_by_id = {info.id: True for info in game.player_info.room}
         self._build_death_ui()
         self._build_roster()
@@ -119,12 +119,12 @@ class GameplayScene(Scene):
         self._build_pause_ui()
 
     def _build_death_ui(self) -> None:
-        # A grey wash + "YOU DIED" + buttons, drawn over the live game while dead.
+        # A gray wash + "YOU DIED" + buttons, drawn over the live game while dead.
         # Positioned by fraction of the logical size so it fits any window
         # (fullscreen or the tiled test harness).
         screen = Transform((0, 0), self.game.size)
         w, h = self.game.size
-        # Light grey overlay so the dead player's whole view reads as "downed".
+        # Light gray overlay so the dead player's whole view reads as "downed".
         self._tint = pygame.Surface((w, h), pygame.SRCALPHA)
         self._tint.fill((120, 120, 120, 110))
         self._spectate_font = pygame.font.Font(None, max(20, h // 24))
@@ -200,7 +200,7 @@ class GameplayScene(Scene):
         self._pause_panel.add_object("pause", "mainmenu", self._pause_mainmenu_button)
 
     @staticmethod
-    def _greyscale(surface):
+    def _grayscale(surface):
         try:
             return pygame.transform.grayscale(surface)
         except (AttributeError, ValueError, pygame.error):
@@ -210,7 +210,7 @@ class GameplayScene(Scene):
 
     def _build_roster(self) -> None:
         # Top-right list of everyone in the room: a small character icon + name.
-        # Each entry caches an alive and a greyed name/icon; _draw_roster picks per
+        # Each entry caches an alive and a grayed name/icon; _draw_roster picks per
         # the live alive state. Membership is NOT fixed — players leave (handled in
         # remove_player) and join in progress (_ensure_remote_player) — so both
         # paths keep this list in sync via _make_roster_entry.
@@ -230,7 +230,7 @@ class GameplayScene(Scene):
         return {
             "id": info.id,
             "icon": icon,
-            "icon_dead": self._greyscale(icon),
+            "icon_dead": self._grayscale(icon),
             "name": self._roster_font.render(info.name, True, White),
             "name_dead": self._roster_font.render(info.name, True, Gray),
         }
@@ -402,7 +402,7 @@ class GameplayScene(Scene):
         window.blit(chip, r.topleft)
 
     def _draw_pause_ui(self, window) -> None:
-        window.blit(self._tint, (0, 0))  # reuse the grey wash to dim the world
+        window.blit(self._tint, (0, 0))  # reuse the gray wash to dim the world
         self._pause_panel.draw(window)
 
     # Death / spectator
@@ -490,7 +490,7 @@ class GameplayScene(Scene):
         self.game.leave_match(to_lobby=False)
 
     def _draw_death_ui(self, window) -> None:
-        window.blit(self._tint, (0, 0))  # grey wash whenever dead
+        window.blit(self._tint, (0, 0))  # gray wash whenever dead
         if self._showing_death_panel:
             self._death_panel.draw(window)
         else:
@@ -578,14 +578,14 @@ class GameplayScene(Scene):
             player.angle = angle
 
     def set_player_alive(self, player_id, alive) -> None:
-        # Authoritative alive from a player's own client; greys its roster entry
+        # Authoritative alive from a player's own client; grays its roster entry
         # and marks the remote Player so mobs stop attacking it and it drops out
         # of the spectate rotation (the local player is driven by its own HP).
         self._alive_by_id[player_id] = alive
         player = self.players.get_player_with_id(player_id)
         if player and not player.is_local:
             was_alive = player.alive
-            player.set_alive(alive)  # also swaps to a grey corpse / back on respawn
+            player.set_alive(alive)  # also swaps to a gray corpse / back on respawn
             if alive and not was_alive:
                 # Respawn edge: the owner is back at full HP, but UPDATE_PLAYER
                 # carries no HP and remotes track it from their own local hit

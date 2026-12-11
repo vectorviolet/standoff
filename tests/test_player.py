@@ -48,14 +48,14 @@ def test_construction_sets_up_hit_rect_and_local_flag(assets):
 # ── alive / appearance ───────────────────────────────────────────────────────
 
 
-def test_set_alive_false_swaps_to_a_greyscale_image_and_back(assets):
+def test_set_alive_false_swaps_to_a_grayscale_image_and_back(assets):
     player, world = make_player(assets)
     color_image = player.image
 
     player.set_alive(False)
     assert player.alive is False
-    grey_image = player.image
-    assert grey_image is not color_image
+    gray_image = player.image
+    assert gray_image is not color_image
 
     player.set_alive(True)
     assert player.alive is True

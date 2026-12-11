@@ -31,7 +31,7 @@ class Database:
             return self.get_cursor().execute(sql)
 
         except Exception as error:
-            print("An error occured during execute sql code:", error)
+            print("An error occurred during execute sql code:", error)
 
             return sys.exit()
 

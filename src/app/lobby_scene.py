@@ -183,7 +183,7 @@ class LobbyScene(Scene):
         (.visible, checked by MouseInteractive.is_clicked/is_mouse_over --
         the two are independent, and _handle_*_menu's click dispatch goes
         through is_clicked directly, bypassing .active). set_enabled(False)
-        alone only greys a button's own look via the first path; a tap over
+        alone only grays a button's own look via the first path; a tap over
         its old position would still fire through the second."""
         widget.active = False
         widget.visible = False

@@ -60,7 +60,7 @@ def _triangle_surface(size, color, rotation, pressed=False):
 
 class ShapeButton(HoverableStateObject):
     """Vector-drawn pill or triangle button with a baked-in label. States: None
-    (normal) and 'disabled'; hover uses the mouse-over colour (keyboard focus
+    (normal) and 'disabled'; hover uses the mouse-over color (keyboard focus
     reuses it). While the mouse is held down over the button the face drops and
     the label rides down with it (press effect), matching the old buttons.
     Clicks are suppressed while disabled."""

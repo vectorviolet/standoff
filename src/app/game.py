@@ -161,7 +161,7 @@ class Game(Application):
     def start_client(self) -> None:
         # Connect to the default address at startup (a server on this machine, for
         # local play). The SERVER menu can re-point us elsewhere via
-        # connect_to_server — e.g. a phone dialling a desktop host.
+        # connect_to_server — e.g. a phone dialing a desktop host.
         self._connect(CLIENT_ADDR)
 
     def connect_to_server(self, ip: str, port: int) -> None:

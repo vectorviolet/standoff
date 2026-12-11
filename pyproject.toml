@@ -113,6 +113,13 @@ check-hidden = true
 # (virtualenv, tool caches, saves, builds).
 skip = "./.git,./.venv,.*_cache,__pycache__,./saves,./dist,./build,./htmlcov,./src/pygamine,./licenses,./assets,./uv.lock,*.png,*.gif,*.ico,*.ogg,*.mp3,*.wav,*.ttf"
 
+# Real words codespell flags, one per line with why:
+#   datas: PyInstaller's Analysis(datas=...) argument (standoff.spec, util/paths.py)
+#   elease, eleases, ublish, checkin, paket: cut-down words inside .gitignore's
+#     Visual Studio template patterns ([Rr]elease/, *.[Pp]ublish.xml, ...)
+#   ccompiler: a distutils attribute name in recipes/pygame/__init__.py
+ignore-words-list = "datas,elease,eleases,ublish,checkin,paket,ccompiler"
+
 [tool.mypy]
 # A lenient start (issue #32): the app's own code under src/, default
 # (non-strict) checks, untyped functions skipped. Tighten later, e.g. with

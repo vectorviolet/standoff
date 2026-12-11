@@ -106,7 +106,7 @@ def test_base_controls_are_inert():
 def test_touch_stick_dead_zone_reads_as_no_movement():
     """A tiny nudge inside the dead zone must not drift the player."""
     tc = _touch()
-    # base centre = (margin+base_r, h-margin-base_r) = (126, 474), base_r = 96.
+    # base center = (margin+base_r, h-margin-base_r) = (126, 474), base_r = 96.
     # Offset of 10px -> 10/96 = 0.10 < 0.15 dead zone.
     tc._press("f", Vec(126 + 10, 474))
     assert tc.movement() == Vec()
@@ -128,7 +128,7 @@ def test_touch_stick_clamps_to_unit_at_full_tilt():
     assert tc.movement() == Vec(1, 0)
 
 
-def test_touch_release_recentres_stick():
+def test_touch_release_recenters_stick():
     tc = _touch()
     tc._press("f", Vec(326, 474))
     assert tc.movement() != Vec()
@@ -141,7 +141,7 @@ def test_touch_release_recentres_stick():
 
 def test_touch_fire_button_press_and_release():
     tc = _touch()
-    # fire centre = (w-margin-fire_r, h-margin-fire_r) = (704, 504), fire_r = 66.
+    # fire center = (w-margin-fire_r, h-margin-fire_r) = (704, 504), fire_r = 66.
     tc._press("f", Vec(704, 504))
     assert tc.is_firing() is True
     tc._release("f")
@@ -165,9 +165,9 @@ def test_touch_move_and_fire_are_independent_fingers():
 
 
 def test_touch_finger_dispatch_via_events():
-    """handle_event maps normalised FINGER coords to the logical HUD layout."""
+    """handle_event maps normalized FINGER coords to the logical HUD layout."""
     tc = _touch()
-    # Normalise the fire centre (704, 504) over the 800x600 window.
+    # Normalize the fire center (704, 504) over the 800x600 window.
     down = pygame.event.Event(pygame.FINGERDOWN, finger_id=1, x=704 / 800, y=504 / 600)
     tc.handle_event(down)
     assert tc.is_firing() is True
@@ -191,8 +191,8 @@ def test_touch_aim_holds_facing_without_mobs():
     assert tc.aim_angle(player, camera=None) == 123
 
 
-def test_touch_aim_points_barrel_not_centre_at_mob():
-    """Auto-aim rotates so the gun BARREL points at the mob, not the player centre.
+def test_touch_aim_points_barrel_not_center_at_mob():
+    """Auto-aim rotates so the gun BARREL points at the mob, not the player center.
 
     A bullet leaves from center + BARREL_OFFSET.rotate(-angle) and flies along the
     aim angle, so the mob must lie on that ray (zero perpendicular offset, ahead of
@@ -217,7 +217,7 @@ def test_touch_aim_points_barrel_not_centre_at_mob():
 # --- KeyboardMouseControls ---------------------------------------------------
 
 
-def test_keyboard_movement_is_unit_and_normalised():
+def test_keyboard_movement_is_unit_and_normalized():
     keys = _Keys()
     kbm = KeyboardMouseControls(lambda: keys, lambda: (0, 0))
 
