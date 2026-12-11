@@ -17,8 +17,21 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replaced by GitHub issues.
 - `CREDITS.md` thanks KidsCanCode's Tile-based game series, where Standoff began.
 
+- A Windows installer (`standoff-windows-setup.exe`, Inno Setup, English only) is built on every
+  release and attached to the GitHub release next to the zips.
+- The menus show the game's version bottom right (`v0.2.1` in a release, `v0.2.1-dev` from source).
+  It is never drawn during a match.
+- `deploy-itch.yml` pushes a release's desktop builds to itch.io (windows, linux, osx) in the
+  `itch-io` environment. It also runs by hand with a tag, to redeploy a release without rebuilding.
+
 ### Changed
 
+- A packaged build keeps its settings (window mode, volumes) in the user data folder
+  (`%APPDATA%\VectorViolet\standoff\saves` on Windows) instead of `saves/` next to the game.
+  Settings saved by an older packaged build are not migrated: they are only the window mode and the
+  volumes, so set them again once. From source, settings stay in `saves/`.
+- `release.yml` builds once and creates the GitHub release with every file, then calls
+  `deploy-itch.yml`; the old `publish-itch` job is gone.
 - The pygamine submodule is bumped from v0.24.0 to v2.0.0. `PanelLoaderExt` is now
   `PanelLoader`, the window mode is read from `window_mode` instead of `_window_mode`, and the dev
   tools use `set_windowed()` and `set_fullscreen()` (renamed from `minimize()` and `full_screen()`).

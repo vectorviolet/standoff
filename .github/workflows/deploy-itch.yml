@@ -1,0 +1,82 @@
+name: deploy-itch
+
+# Pushes a GitHub release's desktop builds to itch.io with butler. release.yml calls this after
+# it creates the release (a release made with GITHUB_TOKEN doesn't trigger a `release:
+# published` workflow). Run it by hand to redeploy an existing release without rebuilding:
+#   Actions > deploy-itch > Run workflow > tag (e.g. v0.2.1)
+#
+# The deploy job waits in the `itch-io` environment (owner as required reviewer);
+# BUTLER_API_KEY is that environment's secret. Channels: windows, linux, osx. There is no
+# html5 channel (no browser build). The Android APK is pushed by android.yml.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The release tag whose files to deploy (e.g. v0.2.1)"
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release tag whose files to deploy (e.g. v0.2.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Push to itch.io
+    runs-on: ubuntu-latest
+    environment:
+      name: itch-io
+      url: https://umutcanekinci.itch.io/standoff
+    steps:
+      - name: Download the release's desktop zips
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir artifacts
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir artifacts \
+            --pattern 'standoff-windows.zip' --pattern 'standoff-linux.zip' --pattern 'standoff-macos.zip'
+
+      # butler diffs/patches at the file level, so unpack each zip rather than
+      # pushing it as a single opaque file.
+      - name: Unpack per-OS bundles
+        run: |
+          mkdir -p itch/windows itch/linux itch/osx
+          unzip -q artifacts/standoff-windows.zip -d itch/windows
+          unzip -q artifacts/standoff-linux.zip -d itch/linux
+          unzip -q artifacts/standoff-macos.zip -d itch/osx
+
+      - name: Push Windows build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: windows
+          VERSION: ${{ inputs.tag }}
+          PACKAGE: itch/windows
+
+      - name: Push Linux build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: linux
+          VERSION: ${{ inputs.tag }}
+          PACKAGE: itch/linux
+
+      - name: Push macOS build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: osx
+          VERSION: ${{ inputs.tag }}
+          PACKAGE: itch/osx
