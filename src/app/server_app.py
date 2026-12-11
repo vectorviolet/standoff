@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from typing import Any
 from datetime import datetime
 from pathlib import Path
 from tkinter import Tk, Label, Text, Button, Frame, Entry, END
@@ -30,7 +31,7 @@ FONT_NAME = "Comic Sans MS"
 if sys.platform == "win32":
     from ctypes import windll
 else:
-    windll = None
+    windll: Any = None  # only used on Windows (see set_app_window callers)
 
 # noinspection SpellCheckingInspection
 GWL_EXSTYLE = -20
@@ -41,7 +42,6 @@ WS_EX_TOOLWINDOW = 0x00000080
 
 # noinspection PyUnresolvedReferences,SpellCheckingInspection
 def set_app_window(root) -> None:
-    assert sys.platform == "win32", "only called on Windows (see Application)"
     hwnd = windll.user32.GetParent(root.winfo_id())
     style = windll.user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
     style = style & ~WS_EX_TOOLWINDOW
