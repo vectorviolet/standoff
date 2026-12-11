@@ -105,7 +105,6 @@ class Grip:
 class Application(Tk):
     # Set by set_size() (called from __init__); declared here so they're not
     # flagged as defined outside __init__.
-    size: tuple[int, int]
     width: int
     height: int
 
@@ -268,7 +267,7 @@ class Application(Tk):
         self.wm_title(text)
 
     def set_size(self, size) -> None:
-        self.size = self.width, self.height = size
+        self.width, self.height = size
         self.geometry(str(self.width) + "x" + str(self.height))
 
     def make_unresizable(self) -> None:

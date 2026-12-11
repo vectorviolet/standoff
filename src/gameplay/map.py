@@ -20,7 +20,8 @@ class Map(TiledMap):
         super().__init__(tmx_path)
         self.world = world
         self.border_width = border_width
-        self.base_points, self.spawn_points = {}, {}
+        self.base_points: dict[int, tuple[float, float]] = {}
+        self.spawn_points: dict[int, tuple[float, float]] = {}
         self.get_objects()
 
     def get_objects(self) -> None:

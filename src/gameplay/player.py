@@ -16,6 +16,7 @@ from util.constants import (
 )
 import pygame
 from pygame.math import Vector2 as Vec
+from gameplay.controls import Controls
 from gameplay.bullet import Bullet
 from gameplay.entity import Entity
 from gameplay.muzzle_flash import MuzzleFlash
@@ -52,7 +53,7 @@ class Player(Entity):
         # Source of move/aim/fire intent for the LOCAL player; the scene injects a
         # KeyboardMouseControls (desktop) or TouchControls (Android). Remote
         # players leave this None and are driven by the network instead.
-        self.controls = None
+        self.controls: Controls | None = None
 
         self.force = Vec(3, 3)
         self.net_force = Vec()
@@ -66,7 +67,7 @@ class Player(Entity):
         self.force_rotation = Vec()
         self.delta = Vec()
         self.knockback = Vec()
-        self.angle = 0
+        self.angle: float = 0
 
         # Local player is input-driven; remote players follow networked positions.
         # GameplayScene flips is_local on the one it owns. target_position is the
@@ -82,7 +83,7 @@ class Player(Entity):
         # Live vs downed appearance. Keep the color surface so we can swap back on
         # respawn; the gray one is built lazily the first time this player dies.
         self._color_image = self.original_image
-        self._gray_image = None
+        self._gray_image: pygame.Surface | None = None
 
     @staticmethod
     def _grayscale(surface: pygame.Surface) -> pygame.Surface:
@@ -100,9 +101,13 @@ class Player(Entity):
         if alive == self.alive:
             return
         self.alive = alive
-        if not alive and self._gray_image is None:
-            self._gray_image = self._grayscale(self._color_image)
-        self.set_image(self._color_image if alive else self._gray_image)
+        if alive:
+            image = self._color_image
+        else:
+            if self._gray_image is None:
+                self._gray_image = self._grayscale(self._color_image)
+            image = self._gray_image
+        self.set_image(image)
 
     def aim(self) -> None:
         # Face wherever the controls say (mouse cursor on desktop, auto-aim/stick

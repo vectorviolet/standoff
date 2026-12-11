@@ -9,7 +9,12 @@ from net.player_info import PlayerInfo, MobInfo, _require, _as_point
 
 class Room(list[PlayerInfo]):
     def __init__(
-        self, room_id, map_name, base_points, is_online=True, is_public=True
+        self,
+        room_id,
+        map_name,
+        base_points: dict[int, tuple],
+        is_online=True,
+        is_public=True,
     ) -> None:
         super().__init__()
 
@@ -65,6 +70,7 @@ class Room(list[PlayerInfo]):
             for player in self:
                 if not player.alive:
                     continue  # dead players stop attracting mobs: no wave at their base
+                assert player.base_point is not None  # set by add_player
                 self.mob_id += 1
                 spawn_point = (
                     player.base_point[0]

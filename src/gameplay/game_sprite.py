@@ -59,7 +59,8 @@ class GameSprite(GameObject):
         self.rect.size = surface.get_size()
         self.rect.center = self._int_pos()
 
-    @property
+    # Read-only on purpose: derived from original/rotated image (use set_image()).
+    @property  # type: ignore[misc]
     def image(self) -> pygame.Surface | None:
         return self.rotated_image if self.is_rotated else self.original_image
 

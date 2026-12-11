@@ -29,6 +29,8 @@ from net.wire import make_protocol
 from app.lobby_scene import LobbyScene
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
+from net.player_info import PlayerInfo
+from app.scene import Scene
 from ui.widgets import ShapeButton
 
 
@@ -89,7 +91,7 @@ class Game(Application):
 
         # Session state shared across scenes.
         self.mode: Mode | None = None
-        self.player_info = None
+        self.player_info: PlayerInfo | None = None
 
         # When the player hosts from the menu we run a GameServer in-process (a
         # "listen server"); the host plays through the same loopback socket as a
@@ -101,7 +103,7 @@ class Game(Application):
         # gameplay scene is created on start() and dropped on back-to-menu.
         self.lobby = LobbyScene(self)
         self.gameplay: GameplayScene | None = None
-        self.active_scene = self.lobby
+        self.active_scene: Scene = self.lobby
 
         # Incoming server message -> handler. Mirrors the server's _handlers dict;
         # both dispatch on the shared net.commands.Command names. Lobby-phase

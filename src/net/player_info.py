@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from net.room import Room
 
 from util.constants import MOB_MAX_HP
 
@@ -51,6 +54,10 @@ def _opt_point(value) -> tuple | None:
 class PlayerInfo:
     name: str  # set via set_name(), which __init__ calls
     character_name: str  # set via set_character_name(), which __init__ calls
+    position: tuple
+    room: Room | None
+    base_number: int | None
+    base_point: tuple | None
 
     def __init__(self, player_id=1, address=(0, 0), name="", character_name="") -> None:
         self.id = player_id

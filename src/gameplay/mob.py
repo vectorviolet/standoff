@@ -45,7 +45,7 @@ class Mob(Entity):
         self.velocity = Vec()
         self.acceleration = Vec()
         self.delta = Vec()  # per-frame move vector; recomputed in update_movement
-        self.angle = 0
+        self.angle: float = 0
         # Keyed by the (server-assigned, synced) mob id rather than random, so
         # every client gives the same mob the same speed.
         self.speed = MOB_SPEEDS[entity_id % len(MOB_SPEEDS)]

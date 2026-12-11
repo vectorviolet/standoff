@@ -156,6 +156,24 @@ def test_shoot_is_relayed_to_room_mates():
     assert joiner.last_with("!SHOOT")["value"] == 42
 
 
+def test_shoot_and_update_player_outside_a_room_are_dropped():
+    gs = GameServer()
+    lone_client = _connect(gs)  # connected, but never created or joined a room
+    player = gs._players_by_connection[lone_client]
+    sent_before = len(lone_client.sent)
+
+    gs._on_message(lone_client, {"command": "!SHOOT", "value": 42})
+    gs._on_message(
+        lone_client,
+        {"command": "!UPDATE_PLAYER", "value": [player.id, (5, 6), 0, True]},
+    )
+
+    # Nobody to relay to: nothing is sent, and the server keeps running...
+    assert len(lone_client.sent) == sent_before
+    # ...but the reported position is still recorded.
+    assert player.position == (5, 6)
+
+
 # ── Server-authoritative mobs ───────────────────────────────────────────────────
 
 

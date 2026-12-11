@@ -41,11 +41,16 @@ from pygamine import TextObject
 
 from app.scene import Scene
 from gameplay.map import Map
+from gameplay.bullet import Bullet
+from gameplay.muzzle_flash import MuzzleFlash
+from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
 from gameplay.player import Player, Players
 from gameplay.controls import make_controls
 from gameplay.mob import Mobs
 from net.commands import Command
+from net.player_info import PlayerInfo
+from net.room import Room
 from ui.widgets import ShapeButton
 
 if TYPE_CHECKING:
@@ -60,13 +65,11 @@ class GameplayScene(Scene):
 
         # Per-frame inputs, refreshed at the top of update(); entities read these.
         self.delta_time = 0.0
-        self.mouse_position = (0, 0)
+        self.mouse_position: tuple[float, float] = (0, 0)
 
         # walls must exist before Map builds Obstacles into it.
-        self.walls = []
-        self.map = Map(
-            self, AssetPath(game.player_info.room.map_name, "maps", "tmx"), 2
-        )
+        self.walls: list[Obstacle] = []
+        self.map = Map(self, AssetPath(self._room.map_name, "maps", "tmx"), 2)
         self.map.render()
         # Walls are static, so grid them once. Mobs query this for collision.
         # of_static buckets each wall into every cell it overlaps (walls can be
@@ -76,10 +79,10 @@ class GameplayScene(Scene):
         self.mobs = Mobs(self)
         self.mob_grid = SpatialGrid(AVOID_RADIUS)
         self.camera = Camera(game.size, self.map)
-        self.bullets = []
-        self.effects = []
+        self.bullets: list[Bullet] = []
+        self.effects: list[MuzzleFlash] = []
 
-        self.player = self.players.add_player(game.player_info, Green)
+        self.player = self.players.add_player(self._info, Green)
         self.player.is_local = True  # input-driven; the rest follow the network
 
         # Where the local player's move/aim/fire intent comes from: keyboard+mouse
@@ -93,13 +96,13 @@ class GameplayScene(Scene):
         self.player.controls = self.controls
 
         if game.mode == Mode.ONLINE:
-            for player in game.player_info.room:
+            for player in self._room:
                 if player.id != self.player.id:
                     self.players.add_player(player, Yellow)
 
         elif game.mode == Mode.OFFLINE:
             threading.Thread(
-                target=game.player_info.room.handle_spawner, args=(self.spawn_mob,)
+                target=self._room.handle_spawner, args=(self.spawn_mob,)
             ).start()
 
         # Death/spectator state. _was_alive tracks the alive->dead transition;
@@ -113,7 +116,7 @@ class GameplayScene(Scene):
         self._respawn_secs_shown = -1  # last countdown second drawn on the button
         # Authoritative alive state per player id (local from self.player, remotes
         # from UPDATE_PLAYER) — drives which roster entries are grayed.
-        self._alive_by_id = {info.id: True for info in game.player_info.room}
+        self._alive_by_id = {info.id: True for info in self._room}
         self._build_death_ui()
         self._build_roster()
         self._paused = False
@@ -218,9 +221,7 @@ class GameplayScene(Scene):
         h = self.game.size[1]
         self._roster_icon_size = max(28, h // 18)
         self._roster_font = pygame.font.Font(None, max(18, h // 28))
-        self._roster = [
-            self._make_roster_entry(info) for info in self.game.player_info.room
-        ]
+        self._roster = [self._make_roster_entry(info) for info in self._room]
 
     def _make_roster_entry(self, info) -> dict:
         # `info` is anything carrying id/character_name/name (a PlayerInfo or a
@@ -252,6 +253,23 @@ class GameplayScene(Scene):
                 ),
             )
             y += icon.get_height() + 6
+
+    @property
+    def _info(self) -> PlayerInfo:
+        info = self.game.player_info
+        assert info is not None, "a gameplay scene needs the local player's info"
+        return info
+
+    @property
+    def _room(self) -> Room:
+        room = self._info.room
+        assert room is not None, "the local player must be in a room in-world"
+        return room
+
+    def _base_number(self) -> int:
+        base_number = self._info.base_number
+        assert base_number is not None, "the room assigns a base before play"
+        return base_number
 
     # World surface read by entities (see module docstring).
 
@@ -313,7 +331,7 @@ class GameplayScene(Scene):
             self._death_time = pygame.time.get_ticks()
             self._respawn_secs_shown = -1
         self._was_alive = self.player.alive
-        self._alive_by_id[self.game.player_info.id] = self.player.alive  # for roster
+        self._alive_by_id[self._info.id] = self.player.alive  # for roster
 
         # Rebuild the mob grid from this frame's positions before anyone moves;
         # mob avoidance queries it instead of scanning every other mob.
@@ -345,14 +363,14 @@ class GameplayScene(Scene):
             self.game.client.send(
                 Command.UPDATE_PLAYER,
                 [
-                    self.game.player_info.id,
+                    self._info.id,
                     self.player.rect.center,
                     self.player.angle,
                     self.player.alive,
                 ],
             )
         elif self.game.mode == Mode.OFFLINE:
-            self.game.player_info.room.update(self.spawn_mob)
+            self._room.update(self.spawn_mob)
 
     def draw(self) -> None:
         window, camera = self.game.window, self.camera
@@ -471,7 +489,7 @@ class GameplayScene(Scene):
         player.velocity = Vec()
         player.delta = Vec()
         player.knockback = Vec()
-        player.update_position(self.map.spawn_points[self.game.player_info.base_number])
+        player.update_position(self.map.spawn_points[self._base_number()])
         if player not in self.players:
             self.players.append(player)
         self._showing_death_panel = False
@@ -553,7 +571,7 @@ class GameplayScene(Scene):
         existing = self.players.get_player_with_id(player_id)
         if existing is not None or player_id == self.player.id:
             return existing
-        info = next((p for p in self.game.player_info.room if p.id == player_id), None)
+        info = next((p for p in self._room if p.id == player_id), None)
         if info is None:
             return None
         player = self.players.add_player(info, Yellow)

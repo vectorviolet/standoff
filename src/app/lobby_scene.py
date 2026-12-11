@@ -87,7 +87,7 @@ class LobbyScene(Scene):
         self._recompute_ui_scale()
 
         self.selected_character = 0
-        self.room_action = None  # 'start' | 'ready' | 'unready'
+        self.room_action: str | None = None  # 'start' | 'ready' | 'unready'
 
         self._load_panels()
         self._build_dynamic_objects()
@@ -553,10 +553,10 @@ class LobbyScene(Scene):
         # Fall back to the defaults for blank/garbage fields so a mistyped port
         # can't crash the connect. The actual dial is async (see _poll_connection).
         ip = ip.strip() or CLIENT_IP
-        port = int(port) if port.strip().isdigit() else CLIENT_PORT
+        port_number = int(port) if port.strip().isdigit() else CLIENT_PORT
         self.game.mode = Mode.ONLINE
-        self.game.connect_to_server(ip, port)
-        self._set_server_status(f"Connecting to {ip}:{port}...", Yellow)
+        self.game.connect_to_server(ip, port_number)
+        self._set_server_status(f"Connecting to {ip}:{port_number}...", Yellow)
         self._begin_connect()
 
     def _host_game(self) -> None:
@@ -702,6 +702,7 @@ class LobbyScene(Scene):
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
         elif self.game.mode == Mode.OFFLINE:
+            assert self.game.player_info is not None, "set_player runs first"
             Room(1, map_name, base_points, False).add_player(
                 self.game.player_info, True
             )
@@ -720,6 +721,7 @@ class LobbyScene(Scene):
             text.set_text(str(count) + " Players are Online")
 
     def update_room(self) -> None:
+        assert self.game.player_info is not None, "the server sent our PlayerInfo"
         room = self.game.player_info.room
         if room:
             self.panel_manager["room_menu"]["room_text"].set_text(
@@ -747,6 +749,7 @@ class LobbyScene(Scene):
                 slot.active = False
 
         me = self.game.player_info
+        assert me is not None, "the server sent our PlayerInfo"
         if me.is_ruler:
             self.room_action = "start"
             self.room_action_button.set_label("START GAME")
