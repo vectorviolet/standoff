@@ -44,6 +44,9 @@ class Entity(GameSprite):
     health_bar: GameSprite
     hp: int
     max_hp: int
+    # Asset keys (config/assets.yaml) of the sounds played when HP drops.
+    hurt_sound: str
+    death_sound: str
 
     def __init__(
         self, entity_id, name, name_color, position, size, image_path, hp, max_hp
@@ -100,11 +103,18 @@ class Entity(GameSprite):
             self.__render_health_bar()
 
     def set_hp(self, value) -> None:
+        # The first call (from __init__) has no old HP to compare with.
+        lost_hp = hasattr(self, "hp") and value < self.hp
+        was_alive = self.alive
         self.hp = value
         if self.hp <= 0:
             self.kill()
         if hasattr(self, "max_hp"):
             self.__render_health_bar()
+        if lost_hp and self.hp > 0:
+            self.world.play_sfx(self.hurt_sound, self.position)
+        elif lost_hp and was_alive:
+            self.world.play_sfx(self.death_sound, self.position)
 
     def lose_hp(self, value) -> None:
         self.set_hp(self.hp - value)

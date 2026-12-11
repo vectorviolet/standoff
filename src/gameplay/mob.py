@@ -18,6 +18,9 @@ from gameplay.entity import Entity
 
 
 class Mob(Entity):
+    hurt_sound = "mob_hurt"
+    death_sound = "mob_death"
+
     def __init__(
         self, entity_id, name, position, size, target_base, character, world
     ) -> None:

@@ -14,13 +14,15 @@ Thank you to everyone who makes their work freely available.
 |---|---|---|---|---|
 | [Top-Down Shooter](https://kenney.nl/assets/top-down-shooter) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | characters, weapons, map tiles | 59 |
 | [Particle Pack](https://kenney.nl/assets/particle-pack) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | muzzle flashes | 5 |
+| [Impact Sounds](https://kenney.nl/assets/impact-sounds) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | hurt and death sounds | 3 |
 | [Mobile Controls](https://kenney.nl/assets/mobile-controls) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | touch controls | 3 |
 | [UI Pack](https://kenney.nl/assets/ui-pack) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | button sounds | 3 |
+| [Sci-Fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | shot and death sounds | 2 |
 
 Made for this game by its developer: level1.tmx, level2.tmx, tileset.tsx (in assets/maps, assets/maps, assets/maps).
 
 CC0 assets need no attribution; they are credited here anyway. Each pack's own
-license text ships with the game: `licenses/assets/kenney-mobile-controls.txt`, `licenses/assets/kenney-particle-pack.txt`, `licenses/assets/kenney-top-down-shooter.txt`, `licenses/assets/kenney-ui-pack.txt`.
+license text ships with the game: `licenses/assets/kenney-impact-sounds.txt`, `licenses/assets/kenney-mobile-controls.txt`, `licenses/assets/kenney-particle-pack.txt`, `licenses/assets/kenney-sci-fi-sounds.txt`, `licenses/assets/kenney-top-down-shooter.txt`, `licenses/assets/kenney-ui-pack.txt`.
 [assets/SOURCES.yaml](https://github.com/vectorviolet/standoff/blob/main/assets/SOURCES.yaml) in the source repository lists every asset
 file with its pack and its original file name there.
 <!-- assets:end -->

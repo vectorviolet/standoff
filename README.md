@@ -150,7 +150,7 @@ Before pushing, run the checks CI does: see [CONTRIBUTING.md](CONTRIBUTING.md#ch
 
 ## Credits
 
-Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it ships with the game, and the CREDITS page in the main menu lists the same packs.
+Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack); shot, hurt and death sounds from Kenney's [Sci-Fi Sounds](https://www.kenney.nl/assets/sci-fi-sounds) and [Impact Sounds](https://www.kenney.nl/assets/impact-sounds). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it ships with the game, and the CREDITS page in the main menu lists the same packs.
 
 Standoff began years ago as a project following KidsCanCode's
 [Tile-based game](https://www.youtube.com/watch?v=3UxnelT9aCo&list=PLsk-HSGFjnaGQq7ybM8Lgkh5EMxUWPm2i)

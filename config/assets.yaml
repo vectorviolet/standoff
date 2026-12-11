@@ -41,3 +41,10 @@ sounds:
   click:          {name: click-a}
   switch_ready:   {name: switch-a}
   switch_unready: {name: switch-b}
+
+  # ── Combat (Kenney Sci-Fi Sounds, Impact Sounds); candidates in art/sfx-candidates ──
+  shoot:        {name: shoot}
+  player_hurt:  {name: player_hurt}
+  player_death: {name: player_death}
+  mob_hurt:     {name: mob_hurt}
+  mob_death:    {name: mob_death}

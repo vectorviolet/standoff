@@ -25,6 +25,10 @@ class FakeWorld:
         self.wall_grid = None
         self.walls = []
         self.navigator = Navigator(NavGrid(100, 100, 64, []))
+        self.sfx = []  # (key, position) of each sound a mob asked for
+
+    def play_sfx(self, key, position):
+        self.sfx.append((key, Vec(position)))
 
 
 class FakePlayer:
@@ -290,3 +294,13 @@ def test_check_range_marks_whether_the_target_is_a_player(assets):
     world.players = []
     mob.check_range()
     assert mob.chasing_player is False
+
+
+def test_a_mob_plays_its_own_hurt_and_death_sounds(assets):
+    world = FakeWorld(assets)
+    mob = make_mob(assets, world)
+
+    mob.lose_hp(10)
+    mob.lose_hp(mob.hp)
+
+    assert [key for key, _ in world.sfx] == ["mob_hurt", "mob_death"]

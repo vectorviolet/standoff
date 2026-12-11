@@ -15,6 +15,10 @@ class FakeWorld:
     def __init__(self):
         self.walls = []
         self.wall_grid = None
+        self.sfx = []  # (key, position) of each sound the entity asked for
+
+    def play_sfx(self, key, position):
+        self.sfx.append((key, Vec(position)))
 
 
 def make_entity(assets, *, hp=100, max_hp=100):
@@ -29,6 +33,8 @@ def make_entity(assets, *, hp=100, max_hp=100):
         max_hp,
     )
     entity.world = FakeWorld()
+    entity.hurt_sound = "hurt"
+    entity.death_sound = "death"
     entity.hit_rect = pygame.Rect(0, 0, 30, 30)
     entity.hit_rect.center = entity.rect.center
     return entity
@@ -141,3 +147,39 @@ def test_draw_health_bar_only_when_damaged(assets):
     entity.set_hp(50)
     entity.draw_health_bar(None, camera)
     assert calls == [entity.health_bar]
+
+
+# ── hurt and death sounds ────────────────────────────────────────────────────
+
+
+def test_losing_hp_plays_the_hurt_sound_at_the_entity(assets):
+    entity = make_entity(assets)
+
+    entity.lose_hp(10)
+
+    assert entity.world.sfx == [("hurt", Vec(entity.position))]
+
+
+def test_the_killing_blow_plays_only_the_death_sound(assets):
+    entity = make_entity(assets, hp=10)
+
+    entity.lose_hp(10)
+
+    assert entity.world.sfx == [("death", Vec(entity.position))]
+
+
+def test_hitting_a_dead_entity_again_is_silent(assets):
+    entity = make_entity(assets, hp=10)
+    entity.lose_hp(10)
+    entity.world.sfx.clear()
+
+    entity.lose_hp(10)
+
+    assert entity.world.sfx == []
+
+
+def test_construction_and_healing_play_no_sound(assets):
+    entity = make_entity(assets, hp=50)  # constructing sets the HP: no sound
+    entity.set_hp(100)  # a respawn heals: no sound
+
+    assert entity.world.sfx == []
