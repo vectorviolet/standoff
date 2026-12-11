@@ -3,7 +3,7 @@
 Pure Python: no pygame display, no images. The wall rectangles come from the map's
 "wall" objects; the server reads them with `load_map_navigator` (pytmx without
 loading any tile image), the client builds the grid from the Obstacles it already
-made. See docs/decisions/0001-mob-pathfinding.md for why a flow field.
+made. See docs/decisions/0002-mob-pathfinding.md for why a flow field.
 
 A *flow field* maps every cell to the next cell on the cheapest path to one goal
 cell. Many mobs chasing the same target share one field, and a mob only does one
