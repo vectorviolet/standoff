@@ -80,7 +80,7 @@ def run_client(idx: int, role: str, rect: tuple[int, int, int, int], t0: float) 
         self.set_size((qw, qh))
         self.window = pygame.display.set_mode((qw, qh))
 
-    Application.full_screen = _windowed
+    Application.set_fullscreen = _windowed
 
     class DevClient(Game):
         """A Game that opens windowed in a screen quarter and scripts itself

@@ -1,6 +1,6 @@
 # Standoff
 
-> **Status:** feature-frozen, pinned to pygamine v0.24.0. Not actively developed.
+> **Status:** feature-frozen, pinned to pygamine v2.0.0. Not actively developed.
 
 ![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vectorviolet/standoff/main/.github/badges/coverage.json)
 
@@ -121,7 +121,7 @@ src/gameplay/          Entities (player, mob, bullet), map, camera, collision
 src/net/               Client + server networking, room / player state, protocol commands
 src/ui/                Panel widgets (vector buttons, text input)
 src/util/              Constants, database helper
-src/pygamine/       Engine submodule (Application, GameObject/ECS, PanelLoaderExt, ...)
+src/pygamine/       Engine submodule (Application, GameObject/ECS, PanelLoader, ...)
 config/                YAML: assets, panels
 assets/                Images, Tiled maps
 tests/                 Test suite — protocol/transport/game-server, unit → e2e
