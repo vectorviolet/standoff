@@ -149,8 +149,6 @@ _TeamCity*
 coverage*.json
 coverage*.xml
 coverage*.info
-# ...except our own derived coverage badge, which is tracked on purpose.
-!.github/badges/coverage.json
 
 # Visual Studio code coverage results
 *.coverage

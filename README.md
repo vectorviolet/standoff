@@ -2,7 +2,8 @@
 
 > **Status:** feature-frozen, pinned to pygamine v2.0.0. Not actively developed.
 
-![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vectorviolet/standoff/main/.github/badges/coverage.json)
+[![CI](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vectorviolet/standoff/badges/coverage.json)](https://github.com/vectorviolet/standoff/actions/workflows/ci.yml)
 
 Standoff is a 2D networked multiplayer top-down shooter built with [pygame-ce](https://github.com/pygame-community/pygame-ce). Pick a character, host or join a room over the network (or play offline), then move, aim, and shoot your way through waves of zombies on a Tiled-authored map.
 
@@ -151,7 +152,7 @@ uv run --group dev pytest                              # everything
 uv run --group dev pytest -m "not integration and not e2e"   # fast unit tests only
 ```
 
-CI (GitHub Actions, `.github/workflows/tests.yml`) runs the **full** suite on every push and on PRs into `main`.
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs the **full** suite, plus ruff, mypy, codespell and the smoke test, on every push to `main` and on PRs into it.
 
 ### Performance benchmark
 
@@ -166,13 +167,14 @@ uv run python bench/bench_mobs.py
 Numbers are machine-relative — use them to compare before/after an optimization
 on the same machine, not as an absolute FPS promise.
 
-A [pre-commit](https://pre-commit.com/) hook runs ruff (lint + format) and the **fast** tests on each commit, leaving the socket-backed tests to CI. Enable it once per clone:
+Before pushing, run the same checks CI does:
 
 ```bash
-uv run pre-commit install
+uv run --group dev ruff check .
+uv run --group dev ruff format --check .
+uv run --group dev mypy
+uv run --group dev codespell
 ```
-
-Bypass a hook run with `git commit --no-verify`; run all hooks manually with `uv run pre-commit run --all-files`.
 
 ## Credits
 
@@ -207,7 +209,7 @@ Only ship assets whose license allows bundling them in a distributed game; resol
 
 1. Fork this repository.
 2. Clone your fork: `git clone --recurse-submodules https://github.com/<you>/standoff.git`
-3. Set up dev tooling: `uv sync` then `uv run pre-commit install` (runs lint/format + fast tests on commit).
+3. Set up dev tooling: `uv sync --group dev` (see "Before pushing" above for the checks CI runs).
 4. Create a branch: `git checkout -b feature/<your-feature>`
 5. Commit + push: `git commit -am "<message>" && git push origin feature/<your-feature>`
 6. Open a pull request.
