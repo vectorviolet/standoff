@@ -6,8 +6,8 @@ name: release-desktop
 # Use "Run workflow" (workflow_dispatch) to build without releasing.
 #
 # This builds the desktop client only (see standoff.spec). The Android APK is
-# built separately by android.yml, which also attaches it to the release and pushes it to
-# itch.io's android channel.
+# built by android.yml (called last, after the release exists), which attaches it to the
+# release and pushes it to itch.io's android channel.
 on:
   push:
     tags: ["v*"]
@@ -155,4 +155,12 @@ jobs:
     uses: ./.github/workflows/deploy-itch.yml
     with:
       tag: ${{ github.ref_name }}
+    secrets: inherit
+
+  # The Android APK is attached to the release and pushed to itch.io's android channel after
+  # the release exists, so the release keeps its generated notes.
+  android:
+    name: Android APK
+    needs: release
+    uses: ./.github/workflows/android.yml
     secrets: inherit

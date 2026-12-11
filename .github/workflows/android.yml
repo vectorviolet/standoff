@@ -3,14 +3,14 @@ name: build-android
 # Builds the debug APK on a Linux runner (buildozer can't run on Windows), so you
 # get an installable artifact without setting up WSL + the Android SDK/NDK locally.
 # Heavy build (~20-40 min the first time, cached after), so it does NOT run on
-# every push — trigger it by hand from the Actions tab, or by pushing a v* tag.
-# A v* tag push also publishes the APK to itch.io's `android` channel (see
-# publish-itch below); workflow_dispatch runs build-only, for testing the build
-# itself without cutting a release.
+# every push — trigger it by hand from the Actions tab (build-only, for testing the build
+# itself), or let release.yml call it after it created the GitHub release for a v* tag.
+# That call attaches the APK to the release and publishes it to itch.io's `android` channel
+# (see publish-itch below). There is no tag trigger of its own: a tag would run it twice,
+# and the APK could land before the release exists (and so without its generated notes).
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
 
 jobs:
   apk:
@@ -89,6 +89,10 @@ jobs:
     needs: apk
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
+    # Same environment as deploy-itch.yml: BUTLER_API_KEY lives there, and the owner approves.
+    environment:
+      name: itch-io
+      url: https://umutcanekinci.itch.io/standoff
     steps:
       - name: Download APK artifact
         uses: actions/download-artifact@v4
