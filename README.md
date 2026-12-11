@@ -1,6 +1,6 @@
 # Standoff
 
-> **Status:** feature-frozen, pinned to pygamine v0.24.0. Not actively developed.
+> **Status:** feature-frozen, pinned to pygamine v2.0.0. Not actively developed.
 
 ![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/vectorviolet/standoff/main/.github/badges/coverage.json)
 
