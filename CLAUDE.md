@@ -43,6 +43,22 @@ its image, not a child object.
 
 ### Saves
 
-`SaveStore("settings")` (pygamine) writes `saves/settings.json` (window mode, size, both volumes) in the
-current folder, written by `Game._save_settings` (leaving the settings page, `Game.exit()`). A script of your own that
-builds a `Game()` and calls `exit()` or leaves the settings page overwrites the real settings; don't. The smoke test and the tests write none (`saves/` is git-ignored).
+`SaveStore("settings")` (pygamine) writes `settings.json` (window mode, size, both volumes), written by
+`Game._save_settings` (leaving the settings page, `Game.exit()`). From source it is `saves/` in the current
+folder; a packaged build (PyInstaller) uses the user data folder (`packaged_data_dir("standoff", "saves")`,
+`%APPDATA%\VectorViolet\standoff\saves` on Windows), chosen in `Game._make_settings_store`. A script of your
+own that builds a `Game()` and calls `exit()` or leaves the settings page overwrites the real settings; don't.
+The smoke test writes none and `tests/conftest.py` moves `SaveStore`'s default into a temp folder (`saves/` is git-ignored).
+
+### Version label
+
+`Game.version_label` is pygamine's `VersionLabel`: `v0.2.1` packaged, `v0.2.1-dev` from source, read from
+`pyproject.toml` (bundled by `standoff.spec`). `Game.draw` draws it on the menus only, never during a match;
+it is hidden on Android, whose APK has no `pyproject.toml`.
+
+### Releases
+
+A `v*` tag runs `release.yml`: PyInstaller zips for three OSes, the Windows installer
+(`packaging/standoff.iss`), then one GitHub release with every file. After it, `deploy-itch.yml` (desktop
+channels) and `android.yml` (APK, attached and pushed to the `android` channel) run in the `itch-io`
+environment. `README.md` has the commands.

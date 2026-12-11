@@ -16,7 +16,6 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and badges in the README (the "feature-frozen" banner is gone). `docs/BUGS.md` and `docs/TODO.md` are
   replaced by GitHub issues.
 - `CREDITS.md` thanks KidsCanCode's Tile-based game series, where Standoff began.
-
 - A Windows installer (`standoff-windows-setup.exe`, Inno Setup, English only) is built on every
   release and attached to the GitHub release next to the zips.
 - The menus show the game's version bottom right (`v0.2.1` in a release, `v0.2.1-dev` from source).

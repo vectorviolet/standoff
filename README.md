@@ -112,7 +112,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The desktop workflow also pushes each OS build to its [itch.io](https://umutcanekinci.itch.io/standoff) channel via [Butler](https://itch.io/docs/butler/). After the release exists, `release.yml` calls [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK and attaches it to the Release and the itch.io `android` channel. Use either workflow's **Run workflow** button to test a build without publishing.
+The tag also builds the Windows installer (`standoff-windows-setup.exe`, from `packaging/standoff.iss`) and attaches it with the zips. Once the release exists, `release.yml` calls [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml), which pushes the Windows, Linux and macOS builds to the [itch.io](https://umutcanekinci.itch.io/standoff) channels via [Butler](https://itch.io/docs/butler/), and [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK, attaches it to the Release and pushes it to the `android` channel. Both itch.io pushes run in the `itch-io` environment and wait for the owner's approval. Use `release.yml`'s **Run workflow** button to test the builds without publishing, or `deploy-itch.yml`'s with a tag to redeploy a release.
 
 ## Project layout and architecture
 
