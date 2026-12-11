@@ -14,13 +14,15 @@ from util.constants import (
     FPS,
     CLIENT_ADDR,
     SERVER_PORT,
+    UI_REFERENCE_SIZE,
+    Black,
     Mode,
 )
 from pygamine import Application
 from pygamine import AssetManager
 from pygamine import Debug
 from pygamine import SplashScreen, standard_splash_media
-from pygamine import SaveStore
+from pygamine import SaveStore, VersionLabelStyle, packaged_data_dir
 from pygamine import GameAudio
 
 from pygamine import BaseClient
@@ -33,6 +35,9 @@ from net.player_info import PlayerInfo
 from app.scene import Scene
 from ui.widgets import ShapeButton
 
+# The version label sits on the light blue menu background: dark text, faded but readable.
+VERSION_LABEL_OPACITY = 200
+
 
 class Game(Application):
     client: BaseClient  # created in start_client(), which __init__ calls
@@ -40,7 +45,7 @@ class Game(Application):
     def __init__(self) -> None:
         super().__init__(WINDOW_SIZE, WINDOW_TITLE, FPS, render_scale=RENDER_SCALE)
 
-        self.settings_store = SaveStore("settings")
+        self.settings_store = self._make_settings_store()
         self._saved_settings = self.settings_store.load()
         self.restore_window_settings(self._saved_settings)
 
@@ -123,8 +128,30 @@ class Game(Application):
             Command.DISCONNECT: self._on_disconnect_message,
         }
 
+        # The menus show the version bottom right; gameplay never does (draw()).
+        self.version_label.style = VersionLabelStyle(
+            color=Black, opacity=VERSION_LABEL_OPACITY
+        )
+        self.version_label.enabled = True
+        self._sync_version_label()
+
         self.start_client()
         self.lobby.open_panel("main_menu")
+
+    @staticmethod
+    def _make_settings_store() -> SaveStore:
+        """The settings file: in the user data folder in a packaged build, or
+        SaveStore's own default (the cwd-relative ``saves/``) from source. A
+        method of its own so tests can check both."""
+        directory = packaged_data_dir("standoff", "saves")
+        if directory is None:
+            return SaveStore("settings")
+        return SaveStore("settings", directory=directory)
+
+    def _sync_version_label(self) -> None:
+        """Scales the version label with the menus (they're authored for
+        UI_REFERENCE_SIZE)."""
+        self.version_label.ui_scale = self.size[1] / UI_REFERENCE_SIZE[1]
 
     @property
     def is_game_started(self) -> bool:
@@ -347,6 +374,7 @@ class Game(Application):
         # __init__ builds the lobby fresh against the already-current size anyway.
         if not hasattr(self, "lobby"):
             return
+        self._sync_version_label()
         self.lobby.reflow()
         # GameplayScene doesn't reflow (out of scope for the settings menu --
         # it has its own camera/HUD layout this doesn't touch), so a resize
@@ -384,6 +412,8 @@ class Game(Application):
     @override
     def draw(self) -> None:
         self.active_scene.draw()
+        if not self.is_game_started:
+            self.version_label.draw(self.window)
 
     @override
     def draw_debug(self) -> None:
