@@ -41,6 +41,7 @@ WS_EX_TOOLWINDOW = 0x00000080
 
 # noinspection PyUnresolvedReferences,SpellCheckingInspection
 def set_app_window(root) -> None:
+    assert sys.platform == "win32", "only called on Windows (see Application)"
     hwnd = windll.user32.GetParent(root.winfo_id())
     style = windll.user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
     style = style & ~WS_EX_TOOLWINDOW
