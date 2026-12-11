@@ -33,6 +33,7 @@ from app.gameplay_scene import GameplayScene
 from net.commands import Command
 from net.player_info import PlayerInfo
 from app.scene import Scene
+from gameplay.controls import is_android
 from ui.widgets import ShapeButton
 
 # The version label sits on the light blue menu background: dark text, faded but readable.
@@ -132,7 +133,9 @@ class Game(Application):
         self.version_label.style = VersionLabelStyle(
             color=Black, opacity=VERSION_LABEL_OPACITY
         )
-        self.version_label.enabled = True
+        # Hidden on Android: game_version() reads pyproject.toml, which the APK doesn't
+        # bundle, and it would show "-dev" there (the engine only knows PyInstaller as packaged).
+        self.version_label.enabled = not is_android()
         self._sync_version_label()
 
         self.start_client()

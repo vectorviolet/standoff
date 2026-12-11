@@ -83,3 +83,19 @@ def test_the_label_covers_no_menu_button(quiet_game, size):
         for name, obj in game.lobby.panel_manager[panel].items():
             if hasattr(obj, "rect") and getattr(obj, "active", True):
                 assert not label.colliderect(obj.rect), (panel, name, size)
+
+
+def test_android_hides_the_label_because_the_apk_has_no_pyproject(
+    quiet_game, monkeypatch
+):
+    # game_version() reads pyproject.toml, which the APK doesn't bundle: showing the label
+    # there would crash the first menu frame.
+    monkeypatch.setenv("ANDROID_ARGUMENT", "1")
+    monkeypatch.setattr(
+        "pygamine.assets.version.project_file", lambda: Path("missing.toml")
+    )
+    pygame.display.set_mode((1280, 720))
+    game = Game()
+
+    assert not game.version_label.enabled
+    game.draw()  # no version read, no crash
