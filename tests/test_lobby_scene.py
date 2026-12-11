@@ -82,6 +82,14 @@ class FakeSlider:
         self.value = value
 
 
+class FakeScroller:
+    def __init__(self):
+        self.resets = 0
+
+    def reset(self):
+        self.resets += 1
+
+
 class FakePanelManager(dict):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -111,7 +119,15 @@ def make_panels():
     return FakePanelManager(
         {
             "main_menu": merged(
-                {"play": FakeButton(), "settings": FakeButton(), "exit": FakeButton()}
+                {
+                    "play": FakeButton(),
+                    "settings": FakeButton(),
+                    "credits": FakeButton(),
+                    "exit": FakeButton(),
+                }
+            ),
+            "credits": merged(
+                {"credits_scroller": FakeScroller(), "back": FakeButton()}
             ),
             "settings_menu": merged(
                 {
@@ -262,6 +278,7 @@ def make_scene(**overrides):
         "server_menu": scene._handle_server_menu,
         "room_menu": scene._handle_room_menu,
         "settings_menu": scene._handle_settings_menu,
+        "credits": scene._handle_credits,
     }
     for key, value in overrides.items():
         setattr(scene, key, value)
@@ -406,6 +423,7 @@ def test_draw_fills_the_window_and_draws_the_panels():
         ("mode_menu", "player_menu"),
         ("host_warning_menu", "mode_menu"),
         ("server_menu", "mode_menu"),
+        ("credits", "main_menu"),
     ],
 )
 def test_handle_back_simple_navigation(panel, expected):
@@ -487,6 +505,30 @@ def test_main_menu_play_settings_exit():
     scene3.panel_manager["main_menu"]["exit"].clicked = True
     scene3._handle_main_menu(click_up())
     assert len(scene3.game.exit.calls) == 1
+
+
+def test_main_menu_credits_opens_the_page_and_restarts_its_scroll():
+    scene = make_scene()
+    scroller = scene.panel_manager["credits"]["credits_scroller"]
+    scene.panel_manager["main_menu"]["credits"].clicked = True
+
+    scene._handle_main_menu(click_up())
+
+    assert scene.panel_manager.current_panel == "credits"
+    assert scroller.resets == 1
+    scene.open_panel("main_menu")
+    scene.open_panel("credits")
+    assert scroller.resets == 2
+
+
+def test_credits_go_back_returns_to_the_main_menu():
+    scene = make_scene()
+    scene.panel_manager.current_panel = "credits"
+    scene.panel_manager["credits"]["back"].clicked = True
+
+    scene._handle_credits(click_up())
+
+    assert scene.panel_manager.current_panel == "main_menu"
 
 
 def test_settings_menu_back_saves_and_returns():
