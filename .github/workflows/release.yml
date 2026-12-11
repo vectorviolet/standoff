@@ -1,7 +1,7 @@
 name: release-desktop
 
 # A v* tag builds the desktop bundles and the Windows installer once, creates the GitHub
-# release with every file, then calls deploy-itch.yml to push those same files to itch.io.
+# release with every file, then pushes the desktop zips to itch.io (publish-itch).
 # Cut a release by pushing a tag:  git tag v0.1.0 && git push origin v0.1.0
 # Use "Run workflow" (workflow_dispatch) to build without releasing.
 #
@@ -147,15 +147,57 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
 
-  # The release is made with GITHUB_TOKEN, which does not trigger a `release: published`
-  # workflow, so this calls the deploy workflow directly. It deploys the files just attached.
-  deploy-itch:
-    name: Deploy to itch.io
-    needs: release
-    uses: ./.github/workflows/deploy-itch.yml
-    with:
-      tag: ${{ github.ref_name }}
-    secrets: inherit
+  publish-itch:
+    name: Publish to itch.io
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download the desktop build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: standoff-*
+          path: artifacts
+          merge-multiple: true
+
+      # butler diffs/patches at the file level, so unpack each zip rather than
+      # pushing it as a single opaque file.
+      - name: Unpack per-OS bundles
+        run: |
+          mkdir -p itch/windows itch/linux itch/osx
+          unzip -q artifacts/standoff-windows.zip -d itch/windows
+          unzip -q artifacts/standoff-linux.zip -d itch/linux
+          unzip -q artifacts/standoff-macos.zip -d itch/osx
+
+      - name: Push Windows build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: windows
+          VERSION: ${{ github.ref_name }}
+          PACKAGE: itch/windows
+
+      - name: Push Linux build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: linux
+          VERSION: ${{ github.ref_name }}
+          PACKAGE: itch/linux
+
+      - name: Push macOS build
+        uses: yeslayla/butler-publish-itchio-action@v1.2.0
+        env:
+          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: umutcanekinci
+          ITCH_GAME: standoff
+          CHANNEL: osx
+          VERSION: ${{ github.ref_name }}
+          PACKAGE: itch/osx
 
   # The Android APK is attached to the release and pushed to itch.io's android channel after
   # the release exists, so the release keeps its generated notes.

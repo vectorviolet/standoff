@@ -89,10 +89,6 @@ jobs:
     needs: apk
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
-    # Same environment as deploy-itch.yml: BUTLER_API_KEY lives there, and the owner approves.
-    environment:
-      name: itch-io
-      url: https://umutcanekinci.itch.io/standoff
     steps:
       - name: Download APK artifact
         uses: actions/download-artifact@v4

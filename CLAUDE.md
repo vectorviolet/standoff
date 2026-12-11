@@ -59,6 +59,6 @@ it is hidden on Android, whose APK has no `pyproject.toml`.
 ### Releases
 
 A `v*` tag runs `release.yml`: PyInstaller zips for three OSes, the Windows installer
-(`packaging/standoff.iss`), then one GitHub release with every file. After it, `deploy-itch.yml` (desktop
-channels) and `android.yml` (APK, attached and pushed to the `android` channel) run in the `itch-io`
-environment. `README.md` has the commands.
+(`packaging/standoff.iss`), then one GitHub release with every file. The `publish-itch` job pushes the desktop zips to itch.io
+(`BUTLER_API_KEY` repo secret), and after the release `android.yml` builds the APK, attaches it and pushes
+it to the `android` channel. `README.md` has the commands.
