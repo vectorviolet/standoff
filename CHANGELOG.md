@@ -7,6 +7,16 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The main menu's CREDITS button is enabled. It opens a scrolling CREDITS page: the code and the
+  pygamine engine, every asset pack with its author and license, and the thanks to KidsCanCode, with a
+  GO BACK button.
+- `CONTRIBUTING.md`, `SECURITY.md`, `CLAUDE.md`, `docs/ARCHITECTURE.md`, a devlog and decision records,
+  and badges in the README (the "feature-frozen" banner is gone). `docs/BUGS.md` and `docs/TODO.md` are
+  replaced by GitHub issues.
+- `CREDITS.md` thanks KidsCanCode's Tile-based game series, where Standoff began.
+
 ### Changed
 
 - The pygamine submodule is bumped from v0.24.0 to v2.0.0. `PanelLoaderExt` is now

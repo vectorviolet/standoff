@@ -1,0 +1,53 @@
+# Architecture
+
+A guided tour of how Standoff is put together, for people reading or changing the code. It is
+deliberately high level: the code and its docstrings have the details, and
+[`docs/decisions/`](decisions/README.md) records why the bigger choices were made. For how to build
+and check changes, see [CONTRIBUTING.md](../CONTRIBUTING.md). (`CLAUDE.md` holds only what the code
+can't tell.)
+
+## Project layout
+
+```
+__main__.py            Entry point — injects src/ + src/pygamine/ into sys.path
+server.py              Dedicated multiplayer server (Tk window)
+src/app/game.py        Game class — owns the active scene + network client, drives the loop
+src/app/scene.py       Scene base — the per-frame handle_event/update/draw contract
+src/app/lobby_scene.py LobbyScene — menus, character select, room create/join
+src/app/gameplay_scene.py  GameplayScene — the in-world arena, entities, camera, game loop
+src/gameplay/          Entities (player, mob, bullet), map, camera, collision
+src/net/               Client + server networking, room / player state, protocol commands
+src/ui/                Panel widgets (vector buttons, text input)
+src/util/              Constants, database helper
+src/pygamine/         Engine submodule (Application, GameObject/ECS, PanelLoader, ...)
+config/                YAML: assets, panels (every menu page, the CREDITS page too)
+assets/                Images, sounds, Tiled maps (every file listed in assets/SOURCES.yaml)
+tests/                 Test suite — protocol/transport/game-server, unit → e2e
+bench/                 Headless performance benchmarks (mob capacity)
+scripts/               Smoke test, credits generator, Windows launchers (Standoff.bat, server.bat, build-android.ps1)
+tools/                 Build helpers (build_android.sh)
+docs/                  Devlog, decision records, screenshots, store page text
+```
+
+## How it fits together
+
+Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamine) engine: `Game` extends `pygamine.Application`, the menus are panel-driven (`config/panels.yaml` + `PanelManager`), and in-world entities are `GameObject`s with `SpriteRenderer2D` components.
+
+- **Scenes.** `Game` is a thin shell that holds the *active scene* and forwards `handle_event`/`update`/`draw` to it. `LobbyScene` owns all menu/panel state and the pre-game flow; `GameplayScene` owns the in-world phase. Switching phases swaps the active scene instead of branching on flags — a pause screen or game-over screen is a new `Scene` subclass, not another `if`.
+- **The World.** `GameplayScene` *is* the world that entities depend on: `Player`, `Mob`, `Bullet`, `MuzzleFlash`, `Map` and `Obstacle` read their surroundings (walls, players, mobs, `delta_time`, camera, the mob grid, …) off that narrow surface rather than reaching into the whole `Game`.
+- **Networking.** A game-agnostic transport (`BaseClient`/`BaseServer` + a pluggable `Protocol`/`Codec`) carries pickled messages. Both client (`Game.get_data`) and server (`GameServer._on_message`) dispatch through handler dicts keyed on the shared command names in `net/commands.py`, so the two sides can't silently drift apart.
+
+## The menus and the CREDITS page
+
+Every menu page is a panel in `config/panels.yaml`, loaded by `LobbyScene._load_panels`; the pages
+share the `menu_chrome` group (title, gray box) and the `pill` button template. The CREDITS page
+(`credits`) scrolls its entries with pygamine's `scrolling_panel`; `LobbyScene.open_panel` restarts the
+scroll each time the page opens. Its entries are written in the YAML: when an asset pack is added to
+`assets/SOURCES.yaml`, add its line there (`tests/test_credits_page.py` checks every pack is listed).
+
+## Assets and licenses
+
+Every file under `assets/` is listed in `assets/SOURCES.yaml` (README, "Asset sources").
+`scripts/gen_credits.py` builds the asset table in `CREDITS.md` from it, and each pack's license text is in
+`licenses/assets/`. The pygame-ce libraries' license texts come from pygamine's `licenses/` folder; both
+folders ship with every build (`standoff.spec`).

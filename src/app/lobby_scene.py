@@ -33,6 +33,15 @@ from util.constants import (
 # rooms are reported in the status line.
 BROWSER_ROWS = 4
 
+# Esc/back on these pages always opens the same page.
+BACK_TARGETS = {
+    "player_menu": "main_menu",
+    "mode_menu": "player_menu",
+    "host_warning_menu": "mode_menu",
+    "server_menu": "mode_menu",
+    "credits": "main_menu",
+}
+
 WINDOW_MODE_LABELS = {
     "fullscreen": "FULLSCREEN",
     "borderless": "BORDERLESS",
@@ -42,6 +51,7 @@ from pygamine import AssetPath
 from pygamine import PanelManager
 from pygamine import PanelLoader
 from pygamine import make_factory, make_slider_factory
+from pygamine import make_scrolling_panel_factory
 from pygamine import Transform
 from pygamine import StateObject
 from pygamine import SFX_CHANNEL
@@ -109,6 +119,7 @@ class LobbyScene(Scene):
             "server_menu": self._handle_server_menu,
             "room_menu": self._handle_room_menu,
             "settings_menu": self._handle_settings_menu,
+            "credits": self._handle_credits,
         }
 
     # Panel / menu setup
@@ -173,6 +184,9 @@ class LobbyScene(Scene):
         loader.register("triangle_button", make_triangle_button_factory())
         loader.register("input", make_input_factory())
         loader.register("slider", make_slider_factory(self.game.assets))
+        loader.register(
+            "scrolling_panel", make_scrolling_panel_factory(self.game.assets)
+        )
         loader.load("config/panels.yaml")
         if is_android():
             self._apply_android_settings_layout()
@@ -306,6 +320,8 @@ class LobbyScene(Scene):
         self.panel_manager.current_panel = name
         if name == "settings_menu":
             self._bind_settings_ui()
+        elif name == "credits":
+            self.panel_manager["credits"]["credits_scroller"].reset()
         elif name == "server_menu":
             # Reflect the live state when entering (e.g. already connected locally).
             self._connecting = False
@@ -377,15 +393,11 @@ class LobbyScene(Scene):
     def handle_back(self) -> None:
         """Esc/back navigation within the menus."""
         current = self.panel_manager.current_panel
-        if current == "player_menu":
-            self.open_panel("main_menu")
-        elif current == "mode_menu":
-            self.open_panel("player_menu")
-        elif current == "host_warning_menu":
-            self.open_panel("mode_menu")
-        elif current == "server_menu":
-            # Backing out before the dial completes — just cancel and return.
-            self.open_panel("mode_menu")
+        # Pages whose Esc/back always goes to one fixed page (server_menu: backing
+        # out before the dial completes just cancels and returns).
+        fixed_target = BACK_TARGETS.get(current)
+        if fixed_target is not None:
+            self.open_panel(fixed_target)
         elif current == "server_lobby_menu":
             # Leaving the server lobby means leaving the server.
             self._disconnect_and_return()
@@ -410,8 +422,14 @@ class LobbyScene(Scene):
             self.open_panel("player_menu")
         elif self._clicked(panel["settings"], event):
             self.open_panel("settings_menu")
+        elif self._clicked(panel["credits"], event):
+            self.open_panel("credits")
         elif self._clicked(panel["exit"], event):
             self.game.exit()
+
+    def _handle_credits(self, event) -> None:
+        if self._clicked(self.panel_manager["credits"]["back"], event):
+            self.open_panel("main_menu")
 
     def _handle_settings_menu(self, event) -> None:
         panel = self.panel_manager["settings_menu"]

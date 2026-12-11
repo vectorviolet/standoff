@@ -39,7 +39,7 @@ panels:
       play:        { extends: pill, parent: panel_bg, position: [CENTER, 80],  text: "PLAY" }
       achievements: { extends: pill, parent: panel_bg, position: [CENTER, 150], text: "ACHIEVEMENTS", is_active: false }
       settings:    { extends: pill, parent: panel_bg, position: [CENTER, 220], text: "SETTINGS" }
-      credits:     { extends: pill, parent: panel_bg, position: [CENTER, 290], text: "CREDITS", is_active: false }
+      credits:     { extends: pill, parent: panel_bg, position: [CENTER, 290], text: "CREDITS" }
       exit:        { extends: pill, parent: panel_bg, position: [CENTER, 360], text: "EXIT" }
 
   player_menu:
@@ -172,3 +172,41 @@ panels:
 
       reset: { extends: pill, parent: panel_bg, position: [CENTER, 356], size: [260, 46], text_size: 26, text: "RESET TO DEFAULT" }
       back:  { extends: pill, parent: panel_bg, position: [CENTER, 414], size: [260, 46], text_size: 26, text: "BACK" }
+
+  # Scrolls its targets up through the panel, clipped to its own rect;
+  # LobbyScene.open_panel restarts it each time the page opens (content enters
+  # from below). Every asset pack in assets/SOURCES.yaml has an entry
+  # (tests/test_sources.py checks), so add one here when a pack is added there.
+  credits:
+    extends: [menu_chrome]
+    objects:
+      credits_scroller:
+        type: scrolling_panel
+        parent: panel_bg
+        position: [10, 10]
+        size: [380, 400]
+        speed: 40
+        targets:
+          - credits_h0
+          - credits_e1
+          - credits_e2
+          - credits_h3
+          - credits_e4
+          - credits_e5
+          - credits_e6
+          - credits_e7
+          - credits_h8
+          - credits_e9
+          - credits_e10
+      credits_h0: { type: text, parent: panel_bg, position: [CENTER, 0], font_size: 36, text: "CODE" }
+      credits_e1: { type: text, parent: panel_bg, position: [CENTER, 44], font_size: 26, text: "Standoff: Umutcan Ekinci (MIT)" }
+      credits_e2: { type: text, parent: panel_bg, position: [CENTER, 76], font_size: 26, text: "pygamine engine: VectorViolet (MIT)" }
+      credits_h3: { type: text, parent: panel_bg, position: [CENTER, 134], font_size: 36, text: "ASSETS" }
+      credits_e4: { type: text, parent: panel_bg, position: [CENTER, 178], font_size: 26, text: "Kenney: Top-Down Shooter (CC0)" }
+      credits_e5: { type: text, parent: panel_bg, position: [CENTER, 210], font_size: 26, text: "Kenney: Particle Pack (CC0)" }
+      credits_e6: { type: text, parent: panel_bg, position: [CENTER, 242], font_size: 26, text: "Kenney: Mobile Controls (CC0)" }
+      credits_e7: { type: text, parent: panel_bg, position: [CENTER, 274], font_size: 26, text: "Kenney: UI Pack (CC0)" }
+      credits_h8: { type: text, parent: panel_bg, position: [CENTER, 332], font_size: 36, text: "THANKS" }
+      credits_e9: { type: text, parent: panel_bg, position: [CENTER, 376], font_size: 26, text: "KidsCanCode: Tile-based game series," }
+      credits_e10: { type: text, parent: panel_bg, position: [CENTER, 408], font_size: 26, text: "where Standoff began" }
+      back: { extends: pill, parent: panel_bg, position: [CENTER, 430], text: "GO BACK" }
