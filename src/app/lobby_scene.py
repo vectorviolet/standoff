@@ -40,7 +40,7 @@ WINDOW_MODE_LABELS = {
 }
 from pygamine import AssetPath
 from pygamine import PanelManager
-from pygamine import PanelLoaderExt
+from pygamine import PanelLoader
 from pygamine import make_factory, make_slider_factory
 from pygamine import Transform
 from pygamine import StateObject
@@ -158,7 +158,7 @@ class LobbyScene(Scene):
 
     def _load_panels(self) -> None:
         self.panel_manager = PanelManager(starting_tab="main_menu")
-        loader = PanelLoaderExt(
+        loader = PanelLoader(
             self.panel_manager, Transform((0, 0), self.game.size), self.game.assets
         )
         loader.scale = self._ui_scale
@@ -437,7 +437,7 @@ class LobbyScene(Scene):
 
     def _refresh_window_mode_label(self) -> None:
         self.panel_manager["settings_menu"]["window_mode_value"].set_text(
-            WINDOW_MODE_LABELS[self.game._window_mode]
+            WINDOW_MODE_LABELS[self.game.window_mode]
         )
 
     def _refresh_window_size_label(self) -> None:

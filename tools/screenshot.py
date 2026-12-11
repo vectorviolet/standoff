@@ -107,7 +107,7 @@ def shoot_gameplay(game: Game) -> None:
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     game = Game()
-    game.minimize()  # windowed at full 1920x1080 logical res (no fullscreen grab)
+    game.set_windowed()  # windowed at full 1920x1080 logical res (no fullscreen grab)
     print(f"Rendering at {game.window.get_size()} -> {OUT.relative_to(_ROOT)}")
 
     shoot_main_menu(game)

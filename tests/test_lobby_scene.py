@@ -173,7 +173,7 @@ class FakeGame:
         self.audio = FakeAudio()
         self.size = (1920, 1080)
         self.window = pygame.Surface((100, 100))
-        self._window_mode = "windowed"
+        self.window_mode = "windowed"
         self.resolution = (1920, 1080)
         self.cycle_window_mode = Spy()
         self.cycle_resolution = Spy()
@@ -497,7 +497,7 @@ def test_bind_settings_ui_wires_slider_callbacks():
 
 def test_refresh_window_mode_and_size_labels():
     scene = make_scene()
-    scene.game._window_mode = "fullscreen"
+    scene.game.window_mode = "fullscreen"
     scene.game.resolution = (1280, 720)
 
     scene._refresh_window_mode_label()

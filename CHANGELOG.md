@@ -5,6 +5,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Experimental: the pygamine submodule is bumped from v0.24.0 to v2.0.0. `PanelLoaderExt` is now
+  `PanelLoader`, the window mode is read from `window_mode` instead of `_window_mode`, and the dev
+  tools use `set_windowed()` and `set_fullscreen()` (renamed from `minimize()` and `full_screen()`).
+
 ## [0.2.1] – 2026-10-24
 
 ### Added

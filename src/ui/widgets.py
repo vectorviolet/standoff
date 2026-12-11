@@ -2,7 +2,7 @@
 
 These are Standoff-specific widgets that plug into pygamine's panel
 loader (each `make_*_factory()` returns a `(cfg, parent) -> object` callable to
-register with PanelLoaderExt). The engine has no button/input widget — buttons
+register with PanelLoader). The engine has no button/input widget — buttons
 there are image assets — so we vector-draw the pill/triangle look the project
 already uses and register the surfaces via StateObject.add_surface().
 """
