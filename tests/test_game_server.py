@@ -485,3 +485,28 @@ def test_leaving_the_last_player_drops_the_room_navigator():
     gs.leave_room(gs._players_by_connection[host])
 
     assert gs._navigators == {}
+
+
+def test_sim_tick_after_the_room_is_deleted_is_harmless():
+    # The sim thread sleeps between ticks; the last player can leave in between.
+    gs = make_server()
+    host = _host_in_room(gs)
+    room = gs.room_list[1]
+    gs.leave_room(gs._players_by_connection[host])
+    assert gs._navigators == {}
+
+    gs.spawn_mob(room, MobInfo(1, room, (0, 0), (5, 6)))  # must not raise
+    gs._simulate_mobs(room, 0.05)  # must not raise
+
+    assert gs.mobs == {}
+
+
+def test_create_room_with_a_non_string_map_name_is_refused_not_raised():
+    gs = GameServer()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!CREATE_ROOM", "value": (5, {0: (0, 0)})})
+
+    assert gs.room_list == {}
+    reply = conn.last_with("!UPDATE_ROOM")
+    assert reply is not None and reply["value"] is False

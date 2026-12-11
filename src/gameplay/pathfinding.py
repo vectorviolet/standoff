@@ -19,6 +19,9 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import pytmx
+from xml.etree import ElementTree
+
+from util.constants import MOB_HIT_RECT
 
 # A wall as (left, top, right, bottom) in pixels.
 Box = tuple[float, float, float, float]
@@ -44,7 +47,10 @@ LINE_OF_SIGHT_TILES = 6
 # they are rebuilt whenever the target changes tile, so keeping them small matters.
 # Base fields are unbounded: a base never moves, so one search serves the whole game.
 LOCAL_FIELD_COST = 20.0
-_CACHE_SIZE = 32
+_CACHE_SIZE = 32  # player fields kept; base fields are never evicted
+# A mob is this far from its center to its box edge. Line-of-sight is checked for the
+# whole box, so a line through a diagonal wall pinch (zero gap) is not "clear".
+MOB_HALF = MOB_HIT_RECT.width / 2
 
 
 def is_wall_object(obj) -> bool:
@@ -114,14 +120,24 @@ class NavGrid:
         raise ValueError("the map has no open cell")
 
     def line_clear(self, a: Point, b: Point) -> bool:
-        """True if the segment a-b only crosses open (or off-map) cells."""
+        """True if a mob-sized box can slide along a-b without touching a wall cell.
+
+        The box is smaller than a cell, so it touches a wall cell only if one of its
+        four corners is in one; the samples are closer together than the box is wide,
+        so no cell can be skipped.
+        """
         length = math.dist(a, b)
-        steps = max(1, math.ceil(length / (self.tile / 2)))
+        steps = max(1, math.ceil(length / (MOB_HALF)))
         for i in range(steps + 1):
             t = i / steps
-            cx, cy = self.cell_of((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
-            if self.in_bounds(cx, cy) and self.blocked[cy * self.cols + cx]:
-                return False
+            x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+            for cx, cy in {
+                self.cell_of((x + sx * MOB_HALF, y + sy * MOB_HALF))
+                for sx in (-1, 1)
+                for sy in (-1, 1)
+            }:
+                if self.in_bounds(cx, cy) and self.blocked[cy * self.cols + cx]:
+                    return False
         return True
 
     def move_box(
@@ -222,18 +238,25 @@ class Navigator:
 
     def __init__(self, grid: NavGrid) -> None:
         self.grid = grid
-        self._fields: OrderedDict[tuple[int, bool], dict[int, int]] = OrderedDict()
+        # Base fields (whole map, ~50 ms each) never move, so they are kept for good.
+        # Player fields are rebuilt per tile entered, so only the recent ones are kept.
+        self._base_fields: dict[int, dict[int, int]] = {}
+        self._player_fields: OrderedDict[int, dict[int, int]] = OrderedDict()
 
     def _field(self, goal: int, chasing: bool) -> dict[int, int]:
-        key = (goal, chasing)
-        field = self._fields.get(key)
+        if not chasing:
+            field = self._base_fields.get(goal)
+            if field is None:
+                field = self._base_fields[goal] = self.grid.flow_field(goal)
+            return field
+        field = self._player_fields.get(goal)
         if field is None:
-            field = self.grid.flow_field(goal, LOCAL_FIELD_COST if chasing else None)
-            self._fields[key] = field
-            if len(self._fields) > _CACHE_SIZE:
-                self._fields.popitem(last=False)
+            field = self.grid.flow_field(goal, LOCAL_FIELD_COST)
+            self._player_fields[goal] = field
+            if len(self._player_fields) > _CACHE_SIZE:
+                self._player_fields.popitem(last=False)
         else:
-            self._fields.move_to_end(key)
+            self._player_fields.move_to_end(goal)
         return field
 
     def direction(self, position: Point, target: Point, chasing: bool) -> Point:
@@ -276,6 +299,9 @@ class Navigator:
 
 def load_map_navigator(tmx_path: str | Path) -> Navigator:
     """Build a Navigator from a .tmx file without a display or tile images."""
-    tmx = pytmx.TiledMap(str(tmx_path))
-    walls = [wall_box(obj) for obj in tmx.objects if is_wall_object(obj)]
-    return Navigator(NavGrid(tmx.width, tmx.height, tmx.tilewidth, walls))
+    try:
+        tmx = pytmx.TiledMap(str(tmx_path))
+        walls = [wall_box(obj) for obj in tmx.objects if is_wall_object(obj)]
+        return Navigator(NavGrid(tmx.width, tmx.height, tmx.tilewidth, walls))
+    except (ElementTree.ParseError, KeyError, AttributeError, TypeError) as exc:
+        raise ValueError(f"corrupt map {tmx_path}: {exc!r}") from exc

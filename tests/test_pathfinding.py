@@ -107,12 +107,12 @@ def test_flow_fields_are_cached_per_goal_and_evicted():
     nav = Navigator(make_grid())
     nav.direction(center(1, 7), center(10, 7), chasing=False)
     nav.direction(center(2, 7), center(10, 7), chasing=False)
-    assert len(nav._fields) == 1  # same goal cell: one field
+    assert len(nav._base_fields) == 1  # same goal cell: one field
 
     for cx in range(6, 12):
         for cy in range(8):
             nav.direction(center(1, 7), center(cx, cy), chasing=True)
-    assert len(nav._fields) <= 32
+    assert len(nav._player_fields) <= 32
 
 
 def test_open_point_moves_a_wall_cell_point_to_the_nearest_open_cell():
@@ -160,3 +160,53 @@ def test_load_room_navigator_rejects_a_missing_map():
 
 def test_load_room_navigator_loads_a_lobby_map():
     assert len(load_room_navigator("level2").grid.walls) == 17
+
+
+def test_line_clear_rejects_a_line_through_a_diagonal_wall_pinch():
+    # Two walls touching only at the corner (192, 64): the gap there has no width.
+    grid = make_grid([(128, 64, 192, 128), (192, 0, 256, 64)])
+
+    assert not grid.line_clear(center(2, 0), center(3, 1))
+
+
+def test_line_clear_rejects_a_line_that_grazes_a_wall_the_box_cannot_pass():
+    grid = make_grid([(0, 3 * TILE, 12 * TILE, 3 * TILE + 8)])  # thin wall, row 3
+
+    # The center line stays in row 2, but a 30 px mob would hit the wall's cell.
+    assert not grid.line_clear((100, 3 * TILE - 5), (500, 3 * TILE - 5))
+    assert grid.line_clear((100, 2 * TILE - 5), (500, 2 * TILE - 5))
+
+
+def test_direction_does_not_cut_through_a_diagonal_wall_pinch():
+    nav = Navigator(make_grid([(128, 64, 192, 128), (192, 0, 256, 64)]))
+
+    dx, dy = nav.direction(center(2, 0), center(3, 1), chasing=True)
+
+    assert abs(dx) != pytest.approx(abs(dy))  # not the straight diagonal
+
+
+def test_base_fields_survive_any_number_of_player_fields():
+    nav = Navigator(make_grid(walls=()))
+    nav.direction(center(0, 0), center(11, 7), chasing=False)
+    base = dict(nav._base_fields)
+
+    for cx in range(12):
+        for cy in range(8):
+            nav.direction(center(0, 0), center(cx, cy), chasing=True)
+
+    assert nav._base_fields == base
+    assert len(nav._player_fields) <= 32
+
+
+def test_load_map_navigator_reports_a_corrupt_map_as_value_error(tmp_path):
+    bad = tmp_path / "bad.tmx"
+    bad.write_text("<map><objectgroup", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="corrupt map"):
+        load_map_navigator(bad)
+
+
+@pytest.mark.parametrize("name", [None, 5, ["level2"], b"level2"])
+def test_load_room_navigator_rejects_a_non_string_map_name(name):
+    with pytest.raises(ValueError):
+        load_room_navigator(name)

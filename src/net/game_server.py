@@ -47,9 +47,13 @@ def load_room_navigator(map_name: str) -> Navigator:
     """The wall navigator for a lobby map name, read from assets/maps/<name>.tmx.
 
     The name arrives from a client, so only a plain file name is accepted.
-    Raises ValueError for anything else and FileNotFoundError for a missing map.
+    Raises ValueError for anything else (or a corrupt map) and FileNotFoundError for a missing one.
     """
-    if not map_name or not map_name.replace("_", "").replace("-", "").isalnum():
+    if (
+        not isinstance(map_name, str)
+        or not map_name
+        or not map_name.replace("_", "").replace("-", "").isalnum()
+    ):
         raise ValueError(f"invalid map name {map_name!r}")
     path = resource_path("assets", "maps", f"{map_name}.tmx")
     if not path.is_file():
@@ -393,7 +397,10 @@ class GameServer:
         # Locked: the id counter and the dict are also touched by other rooms'
         # sim threads and by HIT_MOB on connection threads.
         # A spawn point inside a wall cell is moved to the nearest open cell.
-        mob.position = self._navigators[room.id].grid.open_point(mob.position)
+        navigator = self._navigators.get(room.id)
+        if navigator is None:
+            return  # the room was deleted while its sim thread was between ticks
+        mob.position = navigator.grid.open_point(mob.position)
         with self._lock:
             self._next_mob_id += 1
             mob.id = self._next_mob_id
@@ -426,7 +433,9 @@ class GameServer:
         alive_bases = [_base_of(p) for p in players]  # ...and so do their bases
         dead_bases = {_base_of(p) for p in room if not p.alive}
         mobs = self._room_mobs(room)
-        navigator = self._navigators[room.id]
+        navigator = self._navigators.get(room.id)
+        if navigator is None:
+            return  # the room was deleted while its sim thread was between ticks
         half_w, half_h = MOB_HIT_RECT.width / 2, MOB_HIT_RECT.height / 2
 
         # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
