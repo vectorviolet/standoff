@@ -549,6 +549,13 @@ class GameplayScene(Scene):
             elif self.game.mode == Mode.OFFLINE:
                 self.player.shoot()
 
+    def play_sfx(self, key: str, position) -> None:
+        """Plays combat sound `key` made at `position`, quieter the farther it is
+        from the player whose view the camera shows: the local player, or the
+        one being spectated after death (config/sfx.yaml)."""
+        distance = (Vec(position) - Vec(self._view_target.position)).length()
+        self.game.combat_sfx.play(key, distance)
+
     def spawn_mob(self, mob_info) -> None:
         mob = self.mobs.add_mob(mob_info)
         # Online, the server drives mob movement and we follow; offline the mob
@@ -574,6 +581,8 @@ class GameplayScene(Scene):
     def kill_mob(self, mob_id) -> None:
         mob = self.mobs.get_mob_from_id(mob_id)
         if mob:
+            if mob.alive:  # the server's kill; offline kills sound in set_hp
+                self.play_sfx(mob.death_sound, mob.position)
             mob.kill()  # alive = False; pruned from the list next frame
 
     def _ensure_remote_player(self, player_id) -> Player | None:
@@ -618,6 +627,8 @@ class GameplayScene(Scene):
         if player and not player.is_local:
             was_alive = player.alive
             player.set_alive(alive)  # also swaps to a gray corpse / back on respawn
+            if was_alive and not alive:  # not already downed by a local hit
+                self.play_sfx(player.death_sound, player.position)
             if alive and not was_alive:
                 # Respawn edge: the owner is back at full HP, but UPDATE_PLAYER
                 # carries no HP and remotes track it from their own local hit

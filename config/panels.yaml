@@ -195,6 +195,8 @@ panels:
           - credits_e5
           - credits_e6
           - credits_e7
+          - credits_e7a
+          - credits_e7b
           - credits_h8
           - credits_e9
           - credits_e10
@@ -206,7 +208,9 @@ panels:
       credits_e5: { type: text, parent: panel_bg, position: [CENTER, 210], font_size: 26, text: "Kenney: Particle Pack (CC0)" }
       credits_e6: { type: text, parent: panel_bg, position: [CENTER, 242], font_size: 26, text: "Kenney: Mobile Controls (CC0)" }
       credits_e7: { type: text, parent: panel_bg, position: [CENTER, 274], font_size: 26, text: "Kenney: UI Pack (CC0)" }
-      credits_h8: { type: text, parent: panel_bg, position: [CENTER, 332], font_size: 36, text: "THANKS" }
-      credits_e9: { type: text, parent: panel_bg, position: [CENTER, 376], font_size: 26, text: "KidsCanCode: Tile-based game series," }
-      credits_e10: { type: text, parent: panel_bg, position: [CENTER, 408], font_size: 26, text: "where Standoff began" }
+      credits_e7a: { type: text, parent: panel_bg, position: [CENTER, 306], font_size: 26, text: "Kenney: Sci-Fi Sounds (CC0)" }
+      credits_e7b: { type: text, parent: panel_bg, position: [CENTER, 338], font_size: 26, text: "Kenney: Impact Sounds (CC0)" }
+      credits_h8: { type: text, parent: panel_bg, position: [CENTER, 396], font_size: 36, text: "THANKS" }
+      credits_e9: { type: text, parent: panel_bg, position: [CENTER, 440], font_size: 26, text: "KidsCanCode: Tile-based game series," }
+      credits_e10: { type: text, parent: panel_bg, position: [CENTER, 472], font_size: 26, text: "where Standoff began" }
       back: { extends: pill, parent: panel_bg, position: [CENTER, 430], text: "GO BACK" }

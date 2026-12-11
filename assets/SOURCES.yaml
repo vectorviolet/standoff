@@ -8,6 +8,12 @@
 # original: the file's path inside that pack. modified: what was changed.
 
 packs:
+  kenney-impact-sounds:
+    name: "Impact Sounds"
+    author: "Kenney"
+    url: https://kenney.nl/assets/impact-sounds
+    license: CC0-1.0
+    used_for: "hurt and death sounds"
   kenney-mobile-controls:
     name: "Mobile Controls"
     author: "Kenney"
@@ -20,6 +26,12 @@ packs:
     url: https://kenney.nl/assets/particle-pack
     license: CC0-1.0
     used_for: "muzzle flashes"
+  kenney-sci-fi-sounds:
+    name: "Sci-Fi Sounds"
+    author: "Kenney"
+    url: https://kenney.nl/assets/sci-fi-sounds
+    license: CC0-1.0
+    used_for: "shot and death sounds"
   kenney-top-down-shooter:
     name: "Top-Down Shooter"
     author: "Kenney"
@@ -256,3 +268,18 @@ files:
   "sounds/switch-b.ogg":
     source: kenney-ui-pack
     original: "Sounds/switch-b.ogg"
+  "sounds/mob_death.ogg":
+    source: kenney-impact-sounds
+    original: "Audio/impactSoft_heavy_001.ogg"
+  "sounds/mob_hurt.ogg":
+    source: kenney-impact-sounds
+    original: "Audio/impactSoft_medium_000.ogg"
+  "sounds/player_death.ogg":
+    source: kenney-sci-fi-sounds
+    original: "Audio/explosionCrunch_000.ogg"
+  "sounds/player_hurt.ogg":
+    source: kenney-impact-sounds
+    original: "Audio/impactPunch_medium_000.ogg"
+  "sounds/shoot.ogg":
+    source: kenney-sci-fi-sounds
+    original: "Audio/laserRetro_000.ogg"
