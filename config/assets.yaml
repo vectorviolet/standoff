@@ -42,7 +42,7 @@ sounds:
   switch_ready:   {name: switch-a}
   switch_unready: {name: switch-b}
 
-  # ── Combat (Kenney Sci-Fi Sounds, Impact Sounds); candidates in art/sfx-candidates ──
+  # ── Combat (Kenney Sci-Fi Sounds, Impact Sounds) ──
   shoot:        {name: shoot}
   player_hurt:  {name: player_hurt}
   player_death: {name: player_death}

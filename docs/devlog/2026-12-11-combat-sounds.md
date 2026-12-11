@@ -13,7 +13,8 @@ screenshots: the change is audio.
 ## Options
 
 Candidates per sound, all unmodified Kenney files (Sci-Fi Sounds, Impact Sounds; CC0). The wired
-choice is first and marked. Files are in `art/sfx-candidates/<sound>/`.
+choice is first and marked. The candidates stay in the asset library
+(`kenney/sci-fi-sounds/extracted/Audio/` and `kenney/impact-sounds/extracted/Audio/`), not in the repo.
 
 | Sound | Candidates |
 |---|---|
@@ -51,6 +52,6 @@ Merged in PR #32.
 
 ## Revisit if
 
-- The owner picks other candidates (copy the file over `assets/sounds/<sound>.ogg`, update
-  `assets/SOURCES.yaml`, delete `art/sfx-candidates/`).
+- The owner picks other candidates (copy the file from the asset library over `assets/sounds/<sound>.ogg`, update
+  `assets/SOURCES.yaml`).
 - The falloff feels too wide or too narrow in a real match.
