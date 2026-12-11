@@ -113,6 +113,8 @@ def make_game(**overrides):
     game.mode = None
     game.player_info = None
     game.server = None
+    game.display = SimpleNamespace(window=object())
+    game.version_label = SimpleNamespace(draw=Spy())
     game._debug_text = ""
     game._message_handlers = {
         Command.SET_PLAYER_COUNT: lambda v: game.lobby.update_player_count(v),
@@ -549,10 +551,12 @@ def test_on_canvas_resized_before_lobby_exists_is_a_no_op():
 
 def test_on_canvas_resized_reflows_the_lobby():
     game = make_game()
+    game._sync_version_label = Spy()
 
     game.on_canvas_resized((800, 600))
 
     assert ("reflow",) in game.lobby.calls
+    assert len(game._sync_version_label.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -624,6 +628,20 @@ def test_handle_event_update_draw_dispatch_to_the_active_scene():
     assert scene.handle_event.calls == [((event,), {})]
     assert len(scene.update.calls) == 1
     assert len(scene.draw.calls) == 1
+    assert game.version_label.draw.calls == [
+        ((game.window,), {})
+    ]  # a menu: label drawn
+
+
+def test_draw_leaves_the_version_label_off_the_board():
+    game = make_game()
+    game.gameplay = SimpleNamespace(draw=Spy())
+    game.active_scene = game.gameplay
+
+    game.draw()
+
+    assert len(game.gameplay.draw.calls) == 1
+    assert game.version_label.draw.calls == []
 
 
 # ── exit ─────────────────────────────────────────────────────────────────────

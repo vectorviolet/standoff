@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import pygame
 import pytest
 
-from pygamine import AssetManager
+from pygamine import AssetManager, SaveStore
 
 pygame.init()
 # Entity/Player/Mob load images via convert_alpha(), which raises without a
@@ -47,3 +47,9 @@ def free_port() -> int:
     port = sock.getsockname()[1]
     sock.close()
     return port
+
+
+@pytest.fixture(autouse=True)
+def saves_in_tmp(tmp_path, monkeypatch):
+    """Every test's SaveStore defaults to a temporary folder, never the repo's real saves/."""
+    monkeypatch.setattr(SaveStore.__init__, "__defaults__", (str(tmp_path / "saves"),))

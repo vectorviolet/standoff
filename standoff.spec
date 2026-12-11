@@ -37,6 +37,9 @@ datas = [
     # Attribution and license texts travel with every build: CREDITS.md,
     # LICENSE and the asset packs' own license texts (licenses/assets/).
     (str(ROOT / "CREDITS.md"), "."),
+    # The version label reads the game's version from here (pygamine's
+    # game_version()), so the file must be in the bundle root.
+    (str(ROOT / "pyproject.toml"), "."),
     (str(ROOT / "LICENSE"), "."),
     (str(ROOT / "licenses"), "licenses"),
 ]

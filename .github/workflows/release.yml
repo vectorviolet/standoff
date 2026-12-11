@@ -1,11 +1,13 @@
 name: release-desktop
 
-# Build per-OS desktop client bundles and publish them to a GitHub Release.
+# A v* tag builds the desktop bundles and the Windows installer once, creates the GitHub
+# release with every file, then calls deploy-itch.yml to push those same files to itch.io.
 # Cut a release by pushing a tag:  git tag v0.1.0 && git push origin v0.1.0
 # Use "Run workflow" (workflow_dispatch) to build without releasing.
 #
 # This builds the desktop client only (see standoff.spec). The Android APK is
-# built separately by android.yml.
+# built by android.yml (called last, after the release exists), which attaches it to the
+# release and pushes it to itch.io's android channel.
 on:
   push:
     tags: ["v*"]
@@ -76,72 +78,89 @@ jobs:
           if-no-files-found: error
           retention-days: 7  # the GitHub Release keeps the builds; artifacts only hand them to the release job
 
+  # The Windows installer needs only the Windows zip. Its artifact is not named
+  # standoff-*, so nothing that globs the zips picks it up.
+  installer:
+    name: Build the Windows installer (Inno Setup)
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the Windows build
+        uses: actions/download-artifact@v8
+        with:
+          name: standoff-windows.zip
+          path: artifacts
+
+      - name: Unpack it to dist/ (what the installer script packs)
+        shell: pwsh
+        run: Expand-Archive artifacts/standoff-windows.zip -DestinationPath dist
+
+      # Inno Setup is preinstalled on the Windows runners; install it only if it is missing.
+      # The version is the tag's (without the "v") on a release, pyproject.toml's on a manual run.
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          $candidates = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe"
+          $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --version 6.7.1 -y --no-progress
+            $iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw "ISCC.exe not found (looked in: $($candidates -join ', '))" }
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $version = $env:GITHUB_REF_NAME.Substring(1)
+          } else {
+            $version = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          }
+          & $iscc "/DAppVersion=$version" packaging/standoff.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-installer
+          path: installer-out/standoff-windows-setup.exe
+          if-no-files-found: error
+          retention-days: 7  # the GitHub Release keeps the installer; the artifact only hands it to the release job
+
   release:
     name: Publish GitHub Release
-    needs: build
+    needs: [build, installer]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/v')
     steps:
-      - name: Download all build artifacts
+      - name: Download the build artifacts
         uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
-      - name: Create release and attach bundles
+      - name: Create release and attach every file
         uses: softprops/action-gh-release@v3
         with:
-          files: artifacts/*.zip
+          files: |
+            artifacts/*.zip
+            artifacts/standoff-windows-setup.exe
           generate_release_notes: true
           fail_on_unmatched_files: true
 
-  publish-itch:
-    name: Publish to itch.io
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    steps:
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v8
-        with:
-          path: artifacts
-          merge-multiple: true
+  # The release is made with GITHUB_TOKEN, which does not trigger a `release: published`
+  # workflow, so this calls the deploy workflow directly. It deploys the files just attached.
+  deploy-itch:
+    name: Deploy to itch.io
+    needs: release
+    uses: ./.github/workflows/deploy-itch.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
 
-      # butler diffs/patches at the file level, so unpack each zip rather than
-      # pushing it as a single opaque file.
-      - name: Unpack per-OS bundles
-        run: |
-          mkdir -p itch/windows itch/linux itch/osx
-          unzip -q artifacts/standoff-windows.zip -d itch/windows
-          unzip -q artifacts/standoff-linux.zip -d itch/linux
-          unzip -q artifacts/standoff-macos.zip -d itch/osx
-
-      - name: Push Windows build
-        uses: yeslayla/butler-publish-itchio-action@v1.2.0
-        env:
-          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
-          ITCH_USER: umutcanekinci
-          ITCH_GAME: standoff
-          CHANNEL: windows
-          VERSION: ${{ github.ref_name }}
-          PACKAGE: itch/windows
-
-      - name: Push Linux build
-        uses: yeslayla/butler-publish-itchio-action@v1.2.0
-        env:
-          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
-          ITCH_USER: umutcanekinci
-          ITCH_GAME: standoff
-          CHANNEL: linux
-          VERSION: ${{ github.ref_name }}
-          PACKAGE: itch/linux
-
-      - name: Push macOS build
-        uses: yeslayla/butler-publish-itchio-action@v1.2.0
-        env:
-          BUTLER_CREDENTIALS: ${{ secrets.BUTLER_API_KEY }}
-          ITCH_USER: umutcanekinci
-          ITCH_GAME: standoff
-          CHANNEL: osx
-          VERSION: ${{ github.ref_name }}
-          PACKAGE: itch/osx
+  # The Android APK is attached to the release and pushed to itch.io's android channel after
+  # the release exists, so the release keeps its generated notes.
+  android:
+    name: Android APK
+    needs: release
+    uses: ./.github/workflows/android.yml
+    secrets: inherit

@@ -71,7 +71,7 @@ Grab a ready-to-play desktop build for your OS from [itch.io](https://umutcaneki
 >
 > Windows SmartScreen: the app is unsigned, so the first launch shows **"Windows protected your PC."** Click **More info → Run anyway**. This is Microsoft's download-reputation check, not a virus warning — brand-new unsigned executables always trigger it.
 
-An Android debug APK is also built on every release — see [`.github/workflows/android.yml`](.github/workflows/android.yml) — but it's a CI artifact only, not yet attached to Releases or itch.io.
+An Android debug APK is also built on every release — see [`.github/workflows/android.yml`](.github/workflows/android.yml) — and attached to the GitHub release and the itch.io `android` channel.
 
 ## Requirements (from source)
 
@@ -112,7 +112,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-The desktop workflow also pushes each OS build to its [itch.io](https://umutcanekinci.itch.io/standoff) channel via [Butler](https://itch.io/docs/butler/). The same tag also triggers [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK as a separate CI artifact (not attached to the Release or to itch.io). Use either workflow's **Run workflow** button to test a build without publishing.
+The tag also builds the Windows installer (`standoff-windows-setup.exe`, from `packaging/standoff.iss`) and attaches it with the zips. Once the release exists, `release.yml` calls [`.github/workflows/deploy-itch.yml`](.github/workflows/deploy-itch.yml), which pushes the Windows, Linux and macOS builds to the [itch.io](https://umutcanekinci.itch.io/standoff) channels via [Butler](https://itch.io/docs/butler/), and [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK, attaches it to the Release and pushes it to the `android` channel. Both itch.io pushes run in the `itch-io` environment and wait for the owner's approval. Use `release.yml`'s **Run workflow** button to test the builds without publishing, or `deploy-itch.yml`'s with a tag to redeploy a release.
 
 ## Project layout and architecture
 
