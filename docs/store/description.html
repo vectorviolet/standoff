@@ -1,0 +1,52 @@
+<h2>Survive the swarm</h2>
+<p>Standoff is a 2D networked multiplayer top-down shooter. Pick one of 8 characters, host or join a room over the network (or play offline), then move, aim and shoot your way through endless waves of zombies on a Tiled-authored map.</p>
+<p><img src="https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/screenshots/03_gameplay.png" alt="Zombies swarming a player on the Standoff map"></p>
+
+<h2>How to play</h2>
+<ul>
+  <li><strong>New Game:</strong> play offline on your own.</li>
+  <li><strong>Create Room:</strong> host an online room others can join (up to 4 players).</li>
+  <li><strong>Connect:</strong> join an existing room by its room ID.</li>
+</ul>
+<p>Players and zombies start with 100 HP. Zombies home in on the nearest player (and fall back to your base when out of range). Shooting kicks back and emits a muzzle flash.</p>
+
+<h2>Features</h2>
+<ul>
+  <li><strong>8 playable characters</strong>, twin-stick style: WASD plus mouse aim, hold to auto-fire.</li>
+  <li><strong>Online multiplayer</strong> for up to 4 players, with a room browser and join-in-progress.</li>
+  <li><strong>Endless zombies</strong> that path around walls and swarm the nearest player.</li>
+  <li><strong>Offline mode</strong> for solo play, no server needed.</li>
+  <li><strong>Android build</strong> with on-screen touch controls.</li>
+</ul>
+
+<h2>Controls</h2>
+<ul>
+  <li><strong>Move:</strong> <code>W</code> <code>A</code> <code>S</code> <code>D</code> or the arrow keys.</li>
+  <li><strong>Aim:</strong> the mouse.</li>
+  <li><strong>Shoot:</strong> left click (hold to auto-fire).</li>
+  <li><strong>Back or menu:</strong> <code>Esc</code>. <strong>Fullscreen:</strong> <code>F11</code>.</li>
+</ul>
+
+<h2>Multiplayer</h2>
+<p>One player hosts a room in the game (Create Room) and the others connect with the room ID. On the same network, clients connect directly to the host's IP. For play over the internet, the host's server port must be reachable from outside, for example through a mesh VPN such as <a href="https://tailscale.com/">Tailscale</a>, a tunnel such as <a href="https://playit.gg/">playit.gg</a>, or router port forwarding. A dedicated server window is available from source (<code>server.py</code>, see the GitHub readme).</p>
+
+<h2>Installing</h2>
+<p>Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, <code>standoff-windows-setup.exe</code>, from the <a href="https://github.com/vectorviolet/standoff/releases/latest">GitHub releases</a>. On Android, install the APK.</p>
+<ul>
+  <li><strong>Windows:</strong> run <code>standoff.exe</code>. The game isn't code-signed, so the first launch may show "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+  <li><strong>macOS:</strong> open <code>Standoff.app</code>. The app isn't signed, so the first launch needs <strong>right-click, then Open</strong>.</li>
+  <li><strong>Linux:</strong> run <code>./standoff/standoff</code>.</li>
+  <li><strong>Android:</strong> download <code>standoff-android-debug.apk</code>, allow installing from unknown sources and install it.</li>
+</ul>
+
+<h2>Credits</h2>
+<p>Character and tile art from <a href="https://www.kenney.nl/assets/top-down-shooter">Kenney</a> (CC0). The full list with licenses is in <a href="https://github.com/vectorviolet/standoff/blob/main/CREDITS.md">CREDITS.md</a>. The game began as KidsCanCode's tile-based game series.</p>
+
+<h2>Source code</h2>
+<p>Standoff is open source (MIT) and built with Python and <a href="https://github.com/pygame-community/pygame-ce">pygame-ce</a>. The code, devlog and changelog are on <a href="https://github.com/vectorviolet/standoff">GitHub</a>; bug reports and ideas are welcome in its issues.</p>
+
+<h2>Author</h2>
+<p>Made by <a href="https://www.linkedin.com/in/umutcanekinci/">Umutcan Ekinci</a>. Built with Claude Code as a coding assistant; game design, playtesting and review by me.</p>
+
+<h2>Support</h2>
+<p>The game is free. If you enjoyed it, you can <a href="https://buymeacoffee.com/umutcanekinci">buy me a coffee</a>. Thank you for playing!</p>

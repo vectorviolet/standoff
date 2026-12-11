@@ -20,6 +20,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   release and attached to the GitHub release next to the zips.
 - The menus show the game's version bottom right (`v0.2.1` in a release, `v0.2.1-dev` from source).
   It is never drawn during a match.
+- The itch.io page's settings are data now: `docs/store/store.yaml` generates `description.html` and
+  `CHECKLIST.md` (pygamine's store tool), with store tests and a weekly workflow that opens an issue when
+  the live page differs. It replaces `docs/itch-page.md`.
 
 ### Changed
 
