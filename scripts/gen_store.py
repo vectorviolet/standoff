@@ -33,7 +33,23 @@ def expected_with_android(data: dict[str, Any], version: str) -> dict[str, Any]:
 
 
 _expected = store_drift.expected
+_parse_page = store_drift.parse_page
+
+
+def parse_page_without_ai_statement(page: str, uses_ai: bool = True) -> dict[str, Any]:
+    """The live page has no AI disclosure statement yet, and the tool refuses to read a page
+    without one when store.yaml declares AI use (exit 2, no issue). Read it anyway: the missing
+    statement then shows up as a differing `ai_statement` in the issue, with the other fields.
+    Remove this (and its use in `run`) once the owner has pasted the statement."""
+    return _parse_page(page, uses_ai=False)
+
+
+def run(argv: list[str] | None = None) -> int:
+    """The store tool's command line, with the two known gaps of `drift` applied."""
+    store_drift.expected = expected_with_android
+    store_drift.parse_page = parse_page_without_ai_statement
+    return main(argv, config=CONFIG)
+
 
 if __name__ == "__main__":
-    store_drift.expected = expected_with_android
-    raise SystemExit(main(config=CONFIG))
+    raise SystemExit(run())

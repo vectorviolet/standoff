@@ -55,6 +55,19 @@ class TestStoreDrift(StoreDriftChecks):
         with_android["platforms"].append("Web")
         assert "platforms" in fields(with_android)
 
+    def test_the_script_reads_the_saved_page_that_has_no_ai_statement(
+        self, monkeypatch, capsys
+    ):
+        """The weekly run must report the real differences (exit 1), not fail with exit 2
+        because the live page has no AI disclosure statement yet."""
+        monkeypatch.setattr(store_drift, "expected", store_drift.expected)
+        monkeypatch.setattr(store_drift, "parse_page", store_drift.parse_page)
+        code = STORE_SCRIPT.run(["drift", "--html", str(self.SAVED_PAGE)])
+        report = capsys.readouterr().out
+        assert code == 1
+        assert "**ai_statement**" in report
+        assert "**platforms**" not in report
+
     @staticmethod
     def test_the_script_applies_the_android_difference_only_when_run(data, version):
         """Importing the script leaves the tool alone (the shared tests compare a page

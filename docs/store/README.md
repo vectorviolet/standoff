@@ -32,8 +32,10 @@ no API for editing a game page. What goes into it lives in data, not prose:
   remove `EXTRA_PLATFORMS` there when pygamine supports it. Tick Android and set the APK's platform by hand.
 - **Icon, banner, social preview:** not made yet (Standoff #33), so their `media` entries are null and
   CHECKLIST.md shows them as `None`.
-- **AI disclosure statement:** the live page has none yet, so the drift tests don't parse the saved
-  page with it. After pasting, refresh the saved page and set `fixture` in `tests/test_store_drift.py`.
+- **AI disclosure statement:** the live page has none yet. The tool refuses to read a page without
+  one, so `scripts/gen_store.py drift` reads the page without it and reports the missing statement as
+  a difference. After pasting the statement, remove `parse_page_without_ai_statement` there, refresh
+  the saved page and set `fixture` in `tests/test_store_drift.py`.
 
 ## Why these values
 
