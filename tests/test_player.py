@@ -23,6 +23,10 @@ class FakeWorld:
         self.bullets = []
         self.effects = []
         self.gun_flashes = [assets.image_path("muzzle_1")]
+        self.sfx = []  # (key, position) of each sound the player asked for
+
+    def play_sfx(self, key, position):
+        self.sfx.append((key, Vec(position)))
 
 
 def make_player(assets, *, position=(500, 500)):
@@ -273,3 +277,33 @@ def test_players_add_player_uses_the_spawn_point_for_its_base(assets):
     assert player.position == Vec(200, 200)  # spawn_points[1]
     assert players.get_player_with_id(3) is player
     assert players.get_player_with_id(999) is None
+
+
+def test_shoot_plays_the_shoot_sound_at_the_player(assets, monkeypatch):
+    player, world = make_player(assets, position=(500, 400))
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 100_000)
+
+    player.shoot()
+
+    assert world.sfx == [("shoot", Vec(player.position))]
+
+
+def test_a_shot_on_cooldown_makes_no_sound(assets, monkeypatch):
+    player, world = make_player(assets)
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 1000)
+    player.shoot()
+    world.sfx.clear()
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 1000 + SHOOT_RATE - 1)
+
+    player.shoot()
+
+    assert world.sfx == []
+
+
+def test_player_and_mob_use_their_own_hurt_and_death_sounds(assets):
+    player, world = make_player(assets)
+
+    player.lose_hp(10)
+    player.lose_hp(player.hp)
+
+    assert [key for key, _ in world.sfx] == ["player_hurt", "player_death"]

@@ -70,7 +70,8 @@ class FakePlayer:
         self.delta = None
         self.knockback = None
         self.controls = None
-        self.position = (0, 0)
+        self.position = Vec(0, 0)
+        self.death_sound = "player_death"
         self.update_calls = 0
         self.shoot_calls = 0
         self.aim_calls = 0
@@ -105,6 +106,8 @@ class FakeMob:
         self.rect = pygame.Rect(0, 0, 10, 10)
         self.target_position = None
         self.hp = 100
+        self.position = Vec(0, 0)
+        self.death_sound = "mob_death"
         self.velocity = None
         self.is_network = None
         self.update_calls = 0
@@ -178,6 +181,7 @@ class FakeGame:
         self._is_in_debug_mode = False
         self.start = Spy()
         self.leave_match = Spy()
+        self.combat_sfx = SimpleNamespace(play=Spy())
 
 
 def make_scene(**overrides):
@@ -852,3 +856,66 @@ def test_remove_player_drops_from_players_roster_and_alive_map():
 def test_remove_player_unknown_id_is_a_no_op():
     scene = make_scene()
     scene.remove_player(999)  # must not raise
+
+
+# ── combat sounds ───────────────────────────────────────────────────────────
+
+
+def played(scene):
+    return [args for args, _ in scene.game.combat_sfx.play.calls]
+
+
+def test_play_sfx_passes_the_distance_from_the_local_player():
+    scene = make_scene()
+    scene.player.position = Vec(100, 100)
+
+    scene.play_sfx("shoot", Vec(103, 104))
+    scene.play_sfx("shoot", (100, 100))
+
+    assert played(scene) == [("shoot", 5.0), ("shoot", 0.0)]
+
+
+def test_play_sfx_measures_from_the_player_being_spectated():
+    scene = make_scene()
+    scene.player.position = Vec(0, 0)  # our corpse
+    scene._view_target = FakePlayer(2)
+    scene._view_target.position = Vec(1000, 0)
+
+    scene.play_sfx("mob_hurt", Vec(1000, 30))
+
+    assert played(scene) == [("mob_hurt", 30.0)]
+
+
+def test_a_server_kill_plays_the_mob_death_sound_where_the_mob_stood():
+    scene = make_scene()
+    scene.player.position = Vec(0, 0)
+    mob = FakeMob(1)
+    mob.position = Vec(30, 40)
+    scene.mobs.append(mob)
+
+    scene.kill_mob(1)
+    scene.kill_mob(1)  # a repeated kill message stays silent
+
+    assert played(scene) == [("mob_death", 50.0)]
+
+
+def test_a_remote_player_going_down_plays_the_death_sound_once():
+    scene = make_scene()
+    mate = FakePlayer(2, alive=True, is_local=False)
+    mate.position = Vec(0, 300)
+    scene.players.append(mate)
+
+    scene.set_player_alive(2, False)
+    scene.set_player_alive(2, False)
+
+    assert played(scene) == [("player_death", 300.0)]
+
+
+def test_a_remote_player_already_downed_by_a_local_hit_stays_silent():
+    scene = make_scene()
+    mate = FakePlayer(2, alive=False, is_local=False)  # set_hp already killed it
+    scene.players.append(mate)
+
+    scene.set_player_alive(2, False)
+
+    assert played(scene) == []

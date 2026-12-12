@@ -9,6 +9,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Combat sounds: a shot (yours and other players'), player hurt, player death, mob hurt and mob death.
+  They play through the SFX pool, so the SFX volume slider covers them; a sound is dropped when every
+  channel is busy. Other players' and mobs' sounds fade out with distance from you and are silent
+  beyond about one screen (`config/sfx.yaml`). The sounds are CC0 from Kenney's Sci-Fi Sounds and
+  Impact Sounds.
+
 - The main menu's CREDITS button is enabled. It opens a scrolling CREDITS page: the code and the
   pygamine engine, every asset pack with its author and license, and the thanks to KidsCanCode, with a
   GO BACK button.

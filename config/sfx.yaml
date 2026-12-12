@@ -1,0 +1,7 @@
+# Combat sound falloff (src/app/combat_sfx.py). Distances are in world pixels,
+# measured from the local player. A sound is at full volume up to full_distance,
+# fades linearly to silent at silent_distance, and is dropped beyond it.
+# The camera shows 1920 x 1080 pixels of the map, so 1000 is about one screen.
+falloff:
+  full_distance: 150
+  silent_distance: 1000

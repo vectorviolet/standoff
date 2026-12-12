@@ -28,6 +28,7 @@ from pygamine import GameAudio
 from pygamine import BaseClient
 from net.game_server import GameServer
 from net.wire import make_protocol
+from app.combat_sfx import CombatSfx, Falloff
 from app.lobby_scene import LobbyScene
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
@@ -94,6 +95,8 @@ class Game(Application):
                 # a missing/disabled audio asset degrades to silence, never a crash.
                 self.debug_log(f"[AUDIO] sound '{key}' unavailable: {error}")
         ShapeButton.set_click_sound(self.sounds.get("click"))
+        # Shoot, hurt and death sounds (distance falloff from config/sfx.yaml).
+        self.combat_sfx = CombatSfx(self.assets, Falloff.load(), self.debug_log)
 
         # Session state shared across scenes.
         self.mode: Mode | None = None

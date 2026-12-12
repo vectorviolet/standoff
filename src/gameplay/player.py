@@ -24,6 +24,9 @@ from random import uniform
 
 
 class Player(Entity):
+    hurt_sound = "player_hurt"
+    death_sound = "player_death"
+
     def __init__(
         self, entity_id, name, name_color, character, position, size, world
     ) -> None:
@@ -186,6 +189,7 @@ class Player(Entity):
             self.velocity = Vec(-KICKBACK, 0).rotate(-self.angle)
 
             self.last_shoot_time = now
+            self.world.play_sfx("shoot", self.position)
 
     def update(self) -> None:
         self.rotate(self.angle)
