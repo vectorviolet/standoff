@@ -49,7 +49,7 @@ Only on the [GitHub release](https://github.com/vectorviolet/standoff/releases/l
 - Size: 960 x 540
 - Fullscreen button: on
 - Mobile friendly: off
-- Why: Not used. Standoff is a downloadable game and has no browser build (issue
+- Why: Not used. Standoff is a downloadable game and has no browser build (issue #10 is in Someday).
 
 ## AI disclosure
 

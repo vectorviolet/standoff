@@ -71,7 +71,7 @@ browser_embed:
   height: 540
   fullscreen_button: true
   mobile_friendly: false
-  note: Not used. Standoff is a downloadable game and has no browser build (issue #10 is in Someday).
+  note: "Not used. Standoff is a downloadable game and has no browser build (issue #10 is in Someday)."
 
 ai_disclosure:
   uses_ai: true
