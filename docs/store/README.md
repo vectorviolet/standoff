@@ -34,16 +34,13 @@ no API for editing a game page. What goes into it lives in data, not prose:
   remove `EXTRA_PLATFORMS` there when pygamine supports it. Tick Android and set the APK's platform by hand.
 - **Icon, banner, social preview:** not made yet (Standoff #33), so their `media` entries are null and
   CHECKLIST.md shows them as `None`.
-- **AI disclosure statement:** the live page has none yet. The tool refuses to read a page without
-  one, so `scripts/gen_store.py drift` reads the page without it and reports the missing statement as
-  a difference. After pasting the statement, remove `parse_page_without_ai_statement` there, refresh
-  the saved page and set `fixture` in `tests/test_store_drift.py`.
 
 ## Why these values
 
 The values come from the old paste-ready kit (`docs/itch-page.md`, replaced by this folder) and the README.
 
 - **Tagline:** it does not repeat the title.
-- **Genre:** Shooter and Action. **Tags:** at most 10, not repeating the genre or the platforms.
+- **Genre:** Shooter and Action. **Tags:** 9, not repeating the genre or the platforms: itch.io allows 10, and the
+  second genre (Action) is entered as a tag there.
 - **Pricing:** $0 or donate, suggested $2.00, like every VectorViolet game.
 - **Theme colors:** a dark slate that matches the cover's mood; the owner can change them in the theme editor.

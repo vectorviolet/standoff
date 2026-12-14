@@ -28,7 +28,8 @@ release_status: Released # the version comes from pyproject.toml (checked agains
 # Android (android.yml's `android` channel, which the tool can't check yet: pygamine#124).
 platforms: [Windows, macOS, Linux]
 genre: [Shooter, Action]
-# Max 10. itch.io says not to repeat the genre or the platforms; don't tag the game's own name.
+# Max 10 on itch.io, where the second genre takes one of the slots, so 9 here. itch.io says not to
+# repeat the genre or the platforms; don't tag the game's own name.
 tags:
   - Multiplayer
   - Co-op
@@ -36,7 +37,6 @@ tags:
   - Zombies
   - Endless
   - Arcade
-  - LAN
   - 2D
   - Singleplayer
   - Open Source
