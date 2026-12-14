@@ -1115,3 +1115,16 @@ def test_a_new_connection_listens_again_after_a_deliberate_disconnect(monkeypatc
     game.update()
 
     assert ("show_room_list", [ROOM]) in game.lobby.calls
+
+
+def test_a_second_start_game_does_not_restart_the_running_match(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.start = Spy()
+
+    game.client.on_message({"command": Command.START_GAME})
+    game.update()
+
+    assert game.start.calls == []
+    assert game.gameplay is scene

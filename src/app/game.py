@@ -399,6 +399,10 @@ class Game(Application):
             # The server sent this before it saw us leave the room; it has no
             # match for us (the START_GAME message carries no room to check).
             return
+        if self.is_game_started:
+            # A guest's JOIN_GAME that reaches the server after the ruler's
+            # START_GAME is answered with a second START_GAME; the match is on.
+            return
         self.start()
 
     def _on_leave_room(self, _value) -> None:
