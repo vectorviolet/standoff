@@ -1043,3 +1043,32 @@ def test_the_pause_button_is_not_outlined_while_paused():
     scene.draw_debug_borders()
 
     assert scene.game.window.get_at(scene._pause_rect.topleft)[:3] == (0, 0, 0)
+
+
+def test_an_offline_match_adds_zombies_only_from_the_main_loop(monkeypatch):
+    """The spawner used to also run once on a thread of its own, adding zombies
+    while the main loop updated the scene (#37). Building the scene starts none."""
+    import threading
+
+    from app.game import Game
+    from net.player_info import PlayerInfo
+
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    started = []
+    monkeypatch.setattr(
+        threading.Thread, "start", lambda self: started.append(self.name)
+    )
+    game = Game()
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 10**6)  # a wave is due
+    game.mode = Mode.OFFLINE
+    game.player_info = PlayerInfo(name="Tester", character_name="robot")
+    # The client's connect thread is the game's own; the scene must add none.
+    before = len(started)
+
+    game.lobby.create_room("level2")
+
+    assert game.gameplay is not None
+    assert len(started) == before
+    assert len(game.gameplay.mobs) == 0
+    game.gameplay.update()  # the spawner runs here, on the calling thread
+    assert len(game.gameplay.mobs) >= 1

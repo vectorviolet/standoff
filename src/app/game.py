@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import queue
 import threading
 import time
-from typing import override
+from typing import Any, NamedTuple, override
 
 import pygame
 
@@ -39,6 +40,14 @@ from ui.widgets import ShapeButton
 
 # The version label sits on the light blue menu background: dark text, faded but readable.
 VERSION_LABEL_OPACITY = 200
+
+
+class _NetworkEvent(NamedTuple):
+    """One thing a network client's thread reports, queued for the main loop."""
+
+    client: BaseClient  # who reported it: events of a replaced client are dropped
+    kind: str  # "message", "status" or "lost"
+    payload: Any = None
 
 
 class Game(Application):
@@ -106,6 +115,14 @@ class Game(Application):
         # remote client, so it's never privileged. None when we're a pure client.
         self.server: GameServer | None = None
 
+        # What the network client's thread reports waits here until the main loop
+        # handles it (_handle_network_events), so game state only ever changes on
+        # the main thread.
+        self._network_events: queue.SimpleQueue[_NetworkEvent] = queue.SimpleQueue()
+        # True from our LEAVE_ROOM until the server answers it: a START_GAME that
+        # arrives meanwhile was sent before the server saw us leave.
+        self._leave_room_pending = False
+
         # Game owns the active scene and forwards the loop to it. The lobby is
         # persistent (kept across a play session so we can return to it); the
         # gameplay scene is created on start() and dropped on back-to-menu.
@@ -116,7 +133,8 @@ class Game(Application):
         # Incoming server message -> handler. Mirrors the server's _handlers dict;
         # both dispatch on the shared net.commands.Command names. Lobby-phase
         # messages go to self.lobby; gameplay-phase ones are routed to
-        # self.gameplay (and safely no-op when not in-world).
+        # self.gameplay (and no-op when not in-world). They run on the main
+        # loop, from _handle_network_events.
         self._message_handlers = {
             Command.SET_PLAYER_COUNT: self.lobby.update_player_count,
             Command.LIST_ROOMS: self._on_list_rooms,
@@ -243,9 +261,9 @@ class Game(Application):
         """Leave the current server from the lobby (the DISCONNECT button).
 
         Politely tell the server we're going, drop our socket, then tear down the
-        embedded server if we were the host. stop_hosting() runs last so that
-        while the socket closes self.server is still set — that makes
-        _on_server_lost treat it as our own teardown and ignore it.
+        embedded server if we were the host. The connection-lost event our own
+        disconnect queues is handled next frame from the lobby, where it only
+        logs.
         """
         if self.client.is_connected:
             self.client.send(Command.DISCONNECT)
@@ -253,28 +271,49 @@ class Game(Application):
         self.stop_hosting()
 
     def _connect(self, address) -> None:
-        # The transport client is game-unaware: it just pumps decoded messages
-        # to get_data and connection status to debug_log. Connect off-thread so a
-        # slow/refused connect never blocks the game loop. The codec comes from
-        # net.wire so client and server can never drift apart.
+        # The transport client is game-unaware: it pumps decoded messages,
+        # connection status and the connection loss to callbacks on ITS thread.
+        # They only queue an event (tagged with this client, so the events of a
+        # client we've already replaced can be dropped); the main loop handles it
+        # in _handle_network_events. Connect off-thread so a slow/refused connect
+        # never blocks the game loop. The codec comes from net.wire so client and
+        # server can never drift apart.
+        events = self._network_events
         client = BaseClient(
-            on_message=self.get_data,
-            # Bind the handler to THIS client so a stale disconnect from a client
-            # we've already replaced (reconnect) can be ignored.
-            on_disconnect=lambda: self._on_server_lost(client),
-            on_status=self.debug_log,
+            on_message=lambda data: events.put(_NetworkEvent(client, "message", data)),
+            on_disconnect=lambda: events.put(_NetworkEvent(client, "lost")),
+            on_status=lambda text: events.put(_NetworkEvent(client, "status", text)),
             protocol=make_protocol(),
         )
         self.client = client
+        self._leave_room_pending = False  # a new connection has no earlier leave
         threading.Thread(target=client.connect, args=(address,), daemon=True).start()
 
-    def _on_server_lost(self, client) -> None:
+    def _handle_network_events(self) -> None:
+        """Handle what the network thread queued, in arrival order, once per
+        frame before the scene updates (so movement lags by at most one frame).
+
+        Handles the events queued when the frame started; whatever arrives
+        meanwhile waits for the next frame, so a burst can't hold a frame up
+        forever. Nothing is merged or skipped: a pile of old position updates
+        (a dragged window, a long load) is replayed in order. This is the only
+        consumer, so every counted event is there to get. An event of a client
+        we've since replaced is dropped. An exception in a handler is not caught (it
+        is a bug, like one in a scene's update); the events after it stay queued.
+        """
+        for _ in range(self._network_events.qsize()):
+            event = self._network_events.get_nowait()
+            if event.client is not self.client:
+                continue  # e.g. the SERVER menu reconnected elsewhere
+            if event.kind == "message":
+                self.get_data(event.payload)
+            elif event.kind == "status":
+                self.debug_log(event.payload)
+            else:
+                self._on_server_lost()
+
+    def _on_server_lost(self) -> None:
         self.debug_log("[CLIENT] connection lost")
-        # Ignore the disconnect of a client we've already swapped out (e.g. when
-        # the SERVER menu reconnects elsewhere), and don't react to our own host
-        # teardown — exit() is already bringing the whole app down.
-        if client is not self.client or self.server is not None:
-            return
         # The server vanished mid-match (e.g. a listen-server host quit). Without
         # this the remote players just froze in a dead world; bail out. We're no
         # longer connected, so leave_match lands on the main menu.
@@ -294,16 +333,20 @@ class Game(Application):
         self.gameplay = None
         self.active_scene = self.lobby
         if online and self.client.is_connected:
-            self.client.send(Command.LEAVE_ROOM)
+            self.request_leave_room()
             if to_lobby:
                 # Still on the server, just out of the room -> the server lobby.
                 self.lobby.open_panel("server_lobby_menu")
                 return
         self.lobby.open_panel("main_menu")
 
+    def request_leave_room(self) -> None:
+        """Ask the server to take us out of our room (the lobby's Leave Room
+        button, and quitting a match)."""
+        self._leave_room_pending = True
+        self.client.send(Command.LEAVE_ROOM)
+
     def start(self) -> None:
-        # Building the scene fully before swapping it in keeps the loop thread
-        # safe: it only ever sees the old lobby or the finished gameplay scene.
         self.gameplay = GameplayScene(self)
         self.active_scene = self.gameplay
 
@@ -325,9 +368,14 @@ class Game(Application):
             self.lobby.update_room()
 
     def _on_start_game(self, _value) -> None:
+        if self._leave_room_pending:
+            # The server sent this before it saw us leave the room; it has no
+            # match for us (the START_GAME message carries no room to check).
+            return
         self.start()
 
     def _on_leave_room(self, _value) -> None:
+        self._leave_room_pending = False  # the server has seen us leave
         # The lobby "Leave Room" button lives on room_menu and wants the hub next.
         # When LEAVE_ROOM was instead part of quitting a match (leave_match), we've
         # already chosen our destination, so don't let this async reply override it.
@@ -403,9 +451,7 @@ class Game(Application):
         return scene.debug_panel_manager()
 
     def _match_scene(self) -> GameplayScene | None:
-        """The running match, read once: `_on_server_lost` can end it from the
-        network thread at any time, so callers use this local, never
-        `self.gameplay` twice."""
+        """The running match, or None."""
         scene = self.gameplay
         if scene is not None and self.active_scene is scene:
             return scene
@@ -424,6 +470,9 @@ class Game(Application):
 
     @override
     def update(self) -> None:
+        # Runs every frame, in the menus, a match and while paused (the pause is
+        # inside the scene's update).
+        self._handle_network_events()
         self.active_scene.update()
 
     @override

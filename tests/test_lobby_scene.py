@@ -249,6 +249,7 @@ class FakeGame:
         self.connect_to_server = Spy()
         self.disconnect_from_server = Spy()
         self.start = Spy()
+        self.request_leave_room = Spy()
 
 
 def make_scene(**overrides):
@@ -1052,8 +1053,8 @@ def test_room_menu_leave_room_button():
 
     scene._handle_room_menu(click_up())
 
-    (command,), _ = scene.game.client.send.calls[0]
-    assert command == Command.LEAVE_ROOM
+    assert len(scene.game.request_leave_room.calls) == 1
+    assert scene.game.client.send.calls == []
 
 
 # ── lobby actions ────────────────────────────────────────────────────────────

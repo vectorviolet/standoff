@@ -702,7 +702,7 @@ class LobbyScene(Scene):
             if sound is not None:
                 pygame.mixer.Channel(SFX_CHANNEL).play(sound)
         if self._clicked(panel["leave_room"], event):
-            self.game.client.send(Command.LEAVE_ROOM)
+            self.game.request_leave_room()
 
     # Lobby actions (button-triggered; orchestrate session + network)
 

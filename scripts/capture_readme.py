@@ -11,7 +11,7 @@ The game runs headless (dummy SDL drivers) and is driven by calling its own meth
 the key presses would. Nothing here touches a real save: the settings store opens in a
 temporary folder (what tests/conftest.py does) and the game is never asked to exit. The random
 numbers are seeded, the clock is a fake one that advances 1000 / FPS ms per frame, the zombies
-are placed by hand (the timed spawner never runs and its thread is not started), and the player
+are placed by hand (the timed spawner never fires), and the player
 is steered by a script, so two runs write the same pictures.
 """
 
@@ -180,27 +180,11 @@ def character_select(studio: Studio) -> Image.Image:
 
 
 def start_match(studio: Studio) -> GameplayScene:
-    """An offline match on level2 (what PLAY OFFLINE builds), without the spawner thread."""
-    import app.gameplay_scene as gameplay_scene
-
+    """An offline match on level2 (what PLAY OFFLINE builds)."""
     game = studio.game
     game.mode = Mode.OFFLINE
     game.player_info = PlayerInfo(name=PLAYER_NAME, character_name=CHARACTER)
-    real_thread = gameplay_scene.threading.Thread
-
-    class NoThread:
-        def __init__(self, *args, **kwargs) -> None:
-            pass
-
-        @staticmethod
-        def start() -> None:
-            pass
-
-    gameplay_scene.threading.Thread = NoThread  # type: ignore[misc]
-    try:
-        game.lobby.create_room("level2")
-    finally:
-        gameplay_scene.threading.Thread = real_thread  # type: ignore[misc]
+    game.lobby.create_room("level2")
     scene = game.gameplay
     assert scene is not None and game.player_info.room is not None
     game.player_info.room.last_spawn = 10**12  # the timed spawner never fires

@@ -12,7 +12,6 @@ lives on Game and is read through self.game.
 
 from __future__ import annotations
 
-import threading
 from typing import TYPE_CHECKING
 
 from util.constants import (
@@ -114,11 +113,6 @@ class GameplayScene(Scene):
             for player in self._room:
                 if player.id != self.player.id:
                     self.players.add_player(player, Yellow)
-
-        elif game.mode == Mode.OFFLINE:
-            threading.Thread(
-                target=self._room.handle_spawner, args=(self.spawn_mob,)
-            ).start()
 
         # Death/spectator state. _was_alive tracks the alive->dead transition;
         # _view_target is whose view the camera shows (self while alive, a living
