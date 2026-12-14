@@ -7,6 +7,7 @@ import pytest
 
 from net.commands import Command
 from net.player_info import MobInfo, PlayerInfo
+from net.room import Room
 from net.validate import check_from_client, check_from_server, split_envelope
 from test_game_app import FakeGameplay, connected_game, in_match
 from test_game_server import _connect, _host_in_room, make_server
@@ -56,6 +57,17 @@ BAD_FROM_CLIENT = [
     (Command.UPDATE_PLAYER, [7, (0,), 0, True]),
     (Command.UPDATE_PLAYER, [7, (math.inf, 0), 0, True]),
     (Command.UPDATE_PLAYER, [7, (0, 0), math.nan, True]),
+    (Command.UPDATE_PLAYER, [7, (10**400, 0), 0, True]),  # no OverflowError
+    (Command.UPDATE_PLAYER, [7, (1e300, 900), 0, True]),
+    (Command.UPDATE_PLAYER, [7, (0, 0), 1e300, True]),
+    (Command.UPDATE_PLAYER, [7, (0, 0), 10**400, True]),
+    (Command.UPDATE_PLAYER, [10**400, (0, 0), 0, True]),
+    (Command.SET_PLAYER, ["x" * 10_000, "robot"]),
+    (Command.JOIN_ROOM, 10**400),
+    (Command.HIT_MOB, (4, 1e300)),
+    (Command.HIT_MOB, (10**400, 5)),
+    (Command.CREATE_ROOM, ("level2", {"9" * 5000: (0, 0)})),
+    (Command.CREATE_ROOM, ("level2", {0: (1e300, 0)})),
     (Command.UPDATE_PLAYER, [7, (0, 0), 0, "yes"]),
     (Command.UPDATE_PLAYER, [7, (0, 0), 0, True, 1]),
     (Command.UPDATE_PLAYER, 7),
@@ -164,6 +176,12 @@ BAD_FROM_SERVER = [
     (Command.UPDATE_MOBS, None),
     (Command.UPDATE_PLAYER, [2, [0, 0]]),
     (Command.UPDATE_PLAYER, [2, [0, 0], "x", True]),
+    (Command.UPDATE_PLAYER, [2, [10**400, 0], 0, True]),
+    (Command.UPDATE_PLAYER, [2, [1e300, 900], 0, True]),
+    (Command.UPDATE_PLAYER, [2, [0, 0], 1e300, True]),
+    (Command.UPDATE_MOBS, [[1, [1e300, 0], 50]]),
+    (Command.UPDATE_MOBS, [[1, [0, 0], 10**400]]),
+    (Command.SHOOT, 10**400),
     (Command.SHOOT, None),
     (Command.KILL_MOB, [1]),
     (Command.DISCONNECT, "2"),
@@ -204,3 +222,75 @@ def test_the_client_drops_a_message_that_is_not_an_object(monkeypatch, data):
     game.get_data(data)  # must not raise
 
     assert game._debug_text.startswith("[CLIENT] dropped a malformed message")
+
+
+# -- the decoders share the same limits ------------------------------------------
+
+
+def test_a_decoded_name_is_cleaned():
+    player = PlayerInfo.from_dict(
+        {"id": 2, "name": "a\0b\n\u202e" + "x" * 100, "character_name": "robot"}
+    )
+
+    assert "\0" not in player.name and "\n" not in player.name
+    assert "\u202e" not in player.name
+    assert 0 < len(player.name) <= 32
+
+
+def test_a_decoded_name_that_is_not_text_gets_the_default():
+    assert PlayerInfo.from_dict({"id": 7, "name": 5}).name == "Player 7"
+    assert PlayerInfo.from_dict({"id": 7, "name": " \0 "}).name == "Player 7"
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"id": "2"},
+        {"id": 10**400},
+        {"id": 2, "size": "big"},
+        {"id": 2, "size": 10**400},
+        {"id": 2, "base_number": "a"},
+        {"id": 2, "position": [math.nan, 0]},
+        {"id": 2, "position": [1e300, 0]},
+        {"id": 2, "position": [10**400, 0]},
+        {"id": 2, "base_point": [0, math.inf]},
+    ],
+)
+def test_a_malformed_player_object_fails_to_decode_with_a_value_error(data):
+    with pytest.raises(ValueError):
+        PlayerInfo.from_dict(data)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"id": "5", "position": [1, 2]},
+        {"id": 5, "position": [math.nan, 2]},
+        {"id": 5, "position": [1, 2], "size": "x"},
+        {"id": 5, "position": [1, 2], "size": 10**400},
+        {"id": 5, "position": [1, 2], "hp": "lots"},
+        {"id": 5, "position": [1, 2], "hp": 1e300},
+        {"id": 5, "position": [1, 2], "target_base": [1e300, 0]},
+    ],
+)
+def test_a_malformed_mob_object_fails_to_decode_with_a_value_error(data):
+    with pytest.raises(ValueError):
+        MobInfo.from_dict(data)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"id": "r", "map_name": "level2"},
+        {"id": 1, "map_name": "../../etc"},
+        {"id": 1, "map_name": 5},
+        {"id": 1, "map_name": "level2", "players": "x"},
+        {"id": 1, "map_name": "level2", "base_points": "x"},
+        {"id": 1, "map_name": "level2", "base_points": [["a", [0, 0]]]},
+        {"id": 1, "map_name": "level2", "base_points": [[1, [0, 1e300]]]},
+        {"id": 1, "map_name": "level2", "base_points": [[1, [0, 0]]] * 500},
+    ],
+)
+def test_a_malformed_room_object_fails_to_decode_with_a_value_error(data):
+    with pytest.raises(ValueError):
+        Room.from_dict(data)

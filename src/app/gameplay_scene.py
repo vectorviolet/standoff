@@ -582,6 +582,14 @@ class GameplayScene(Scene):
         self.game.combat_sfx.play(key, distance)
 
     def spawn_mob(self, mob_info) -> None:
+        # The server answers every JOIN_GAME for a running match with one SPAWN
+        # per live mob, so a mob we already have is refreshed, not added twice
+        # (a copy would outlive its KILL_MOB).
+        known = self.mobs.get_mob_from_id(mob_info.id)
+        if known is not None:
+            known.target_position = Vec(mob_info.position)
+            known.set_hp(mob_info.hp)
+            return
         mob = self.mobs.add_mob(mob_info)
         # Online, the server drives mob movement and we follow; offline the mob
         # runs its own AI.

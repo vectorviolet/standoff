@@ -882,10 +882,16 @@ def test_create_room_online_sends_create_room(assets):
 def test_create_room_offline_starts_a_local_match(assets):
     scene = make_scene()
     scene.game.mode = Mode.OFFLINE
-    scene.game.player_info = PlayerInfo(name="Solo", character_name="hitman")
+    scene.game.profile = ("Solo", "hitman")
+    # After hosting, player_info is the server's blank default (#40 review).
+    scene.game.player_info = PlayerInfo(name="Player 1", character_name="robot")
 
     scene.create_room("level2")
 
+    assert (scene.game.player_info.name, scene.game.player_info.character_name) == (
+        "Solo",
+        "hitman",
+    )
     assert len(scene.game.start.calls) == 1
     assert scene.game.player_info.room is not None
     assert scene.game.player_info.is_ruler is True

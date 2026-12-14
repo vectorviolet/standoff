@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import queue
 import threading
 import time
@@ -53,6 +54,10 @@ class _NetworkEvent(NamedTuple):
 
 class Game(Application):
     client: BaseClient  # created in start_client(), which __init__ calls
+    # Whether an exception in a message's handler ends the connection (False,
+    # what the player gets) or propagates like any bug (True: the tests set it, so
+    # our own bugs fail them instead of being logged away).
+    reraise_handler_errors = False
 
     def __init__(self) -> None:
         super().__init__(WINDOW_SIZE, WINDOW_TITLE, FPS, render_scale=RENDER_SCALE)
@@ -321,19 +326,40 @@ class Game(Application):
         forever. Nothing is merged or skipped: a pile of old position updates
         (a dragged window, a long load) is replayed in order. This is the only
         consumer, so every counted event is there to get. An event of a client
-        we've since replaced is dropped. An exception in a handler is not caught (it
-        is a bug, like one in a scene's update); the events after it stay queued.
+        we've since replaced is dropped. An exception in a message's handler (not
+        in anything else here) is logged and ends the connection, as it did before
+        the queue; `reraise_handler_errors` lets the tests see it.
         """
         for _ in range(self._network_events.qsize()):
             event = self._network_events.get_nowait()
             if event.client is not self._listening:
                 continue  # replaced by a reconnect, or left on purpose
             if event.kind == "message":
-                self.get_data(event.payload)
+                try:
+                    self.get_data(event.payload)
+                except Exception:
+                    if self.reraise_handler_errors:
+                        raise
+                    logging.exception("Handling a network message failed")
+                    self._abandon_connection(
+                        "Connection closed: bad data from the server"
+                    )
             elif event.kind == "status":
                 self.debug_log(event.payload)
             else:
                 self._on_server_lost()
+
+    def _abandon_connection(self, reason: str) -> None:
+        """A message could not be handled: leave the server, go to the main menu
+        and say why (the safety net of _handle_network_events). The rest of the
+        queue is of the connection we just left and is dropped."""
+        in_match = self.is_game_started
+        self.disconnect_from_server()
+        if in_match:
+            self.leave_match(to_lobby=False)  # not connected: the main menu
+        else:
+            self.lobby.open_panel("main_menu")
+        self.notice.show("connection_closed", reason)
 
     def _on_server_lost(self) -> None:
         self.debug_log("[CLIENT] connection lost")
@@ -395,6 +421,11 @@ class Game(Application):
             self.lobby.update_room()
 
     def _on_start_game(self, _value) -> None:
+        if self.player_info is None or self.player_info.room is None:
+            # No room to play in (the server's player has none until we create or
+            # join one): there is no match to build.
+            self.debug_log("[CLIENT] START_GAME without a room, dropped")
+            return
         if self._leave_room_pending:
             # The server sent this before it saw us leave the room; it has no
             # match for us (the START_GAME message carries no room to check).

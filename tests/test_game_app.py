@@ -162,6 +162,7 @@ def make_game(**overrides):
     game._network_events = queue.SimpleQueue()
     game._leave_room_pending = False
     game._listening = game.client
+    game.notice = SimpleNamespace(show=Spy())
     game._is_in_debug_mode = False
     game._message_handlers = {
         Command.SET_PLAYER_COUNT: lambda v: game.lobby.update_player_count(v),
@@ -449,8 +450,13 @@ def test_on_update_room_ignores_a_falsy_value():
     assert game.lobby.calls == []
 
 
+def in_room(game):
+    game.player_info = SimpleNamespace(id=1, room=object())
+
+
 def test_on_start_game_calls_start(monkeypatch):
     game = make_game()
+    in_room(game)
     game.start = Spy()
 
     game._on_start_game(None)
@@ -1023,6 +1029,7 @@ def test_a_start_game_that_crosses_our_leave_room_does_not_start_a_match(monkeyp
 
 def test_start_game_after_the_leave_was_answered_starts_a_match(monkeypatch):
     game = connected_game(monkeypatch)
+    in_room(game)
     game.start = Spy()
     game.request_leave_room()
     game.client.on_message({"command": Command.LEAVE_ROOM, "value": None})
@@ -1034,6 +1041,7 @@ def test_start_game_after_the_leave_was_answered_starts_a_match(monkeypatch):
 
 def test_a_reconnect_forgets_a_leave_that_was_never_answered(monkeypatch):
     game = connected_game(monkeypatch)
+    in_room(game)
     game.start = Spy()
     game.request_leave_room()
 
@@ -1128,3 +1136,63 @@ def test_a_second_start_game_does_not_restart_the_running_match(monkeypatch):
 
     assert game.start.calls == []
     assert game.gameplay is scene
+
+
+# -- the safety net around a message's handler (second review of #39) ------------
+
+
+def boom_game(monkeypatch, in_a_match):
+    game = connected_game(monkeypatch)
+    monkeypatch.setattr(Game, "reraise_handler_errors", False)
+    game.notice = SimpleNamespace(show=Spy())
+
+    def boom(_value):
+        raise RuntimeError("a handler failed")
+
+    game._message_handlers["!BOOM"] = boom
+    if in_a_match:
+        scene = FakeGameplay()
+        in_match(game, scene)
+        game.mode = Mode.ONLINE
+    return game
+
+
+@pytest.mark.parametrize("in_a_match", [False, True])
+def test_a_failing_handler_ends_the_connection_and_shows_the_main_menu(
+    monkeypatch, in_a_match
+):
+    game = boom_game(monkeypatch, in_a_match)
+    client = game.client
+    client.on_message({"command": "!BOOM"})
+    client.on_message(move())  # of the connection we leave: dropped
+
+    game.update()  # must not raise
+
+    assert client.is_connected is False
+    assert game.gameplay is None
+    assert game.lobby.panel_manager.current_panel == "main_menu"
+    ((key, text), _) = game.notice.show.calls[0]
+    assert "bad data" in text
+    game.update()
+    assert len(game.notice.show.calls) == 1
+
+
+def test_a_failing_handler_still_fails_the_tests(monkeypatch):
+    game = connected_game(monkeypatch)  # the fixture's reraise_handler_errors=True
+    game._message_handlers["!BOOM"] = lambda _v: 1 / 0
+    game.client.on_message({"command": "!BOOM"})
+
+    with pytest.raises(ZeroDivisionError):
+        game.update()
+
+
+def test_a_start_game_without_a_room_builds_no_scene(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.player_info = SimpleNamespace(id=1, room=None)  # right after connecting
+    game.start = Spy()
+
+    game.client.on_message({"command": Command.START_GAME})
+    game.update()
+
+    assert game.start.calls == []
+    assert "without a room" in game._debug_text

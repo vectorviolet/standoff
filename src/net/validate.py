@@ -9,38 +9,30 @@ what is wrong in a ValueError. Only shapes are checked, never wrapped in a broad
 
 Compatible with 0.2.1: the fourth UPDATE_PLAYER value (alive) is optional, and
 blank names or characters pass (the server replaces them, see GameServer).
+The primitives (ranges, names) are in `net.fields`, shared with the decoders.
 """
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 from net.commands import Command
+from net.fields import (
+    MAX_BASES,
+    MAX_HP,
+    MAX_ID,
+    is_angle,
+    is_int,
+    is_number,
+    is_point,
+)
 from net.player_info import MobInfo, PlayerInfo
 
-# A room has at most this many bases (the shipped maps have a handful).
-MAX_BASES = 32
-
-
-def _is_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
-
-
-def _is_point(value: Any) -> bool:
-    return (
-        isinstance(value, (list, tuple))
-        and len(value) == 2
-        and all(_is_number(n) for n in value)
-    )
+# Raw text a client may send in SET_PLAYER (the server cleans and cuts it after).
+MAX_RAW_TEXT = 256
+# Rooms in a LIST_ROOMS reply, mobs in an UPDATE_MOBS tick.
+MAX_ROOMS = 1000
+MAX_MOBS = 10_000
 
 
 def _need(ok: bool, what: str) -> None:
@@ -60,10 +52,20 @@ def _player_update(value: Any) -> None:
     # [id, position, angle] or [id, position, angle, alive]
     _need(isinstance(value, (list, tuple)), "UPDATE_PLAYER is not a list")
     _need(len(value) in (3, 4), "UPDATE_PLAYER needs [id, position, angle(, alive)]")
-    _need(_is_int(value[0]), "player id is not an integer")
-    _need(_is_point(value[1]), "position is not two finite numbers")
-    _need(_is_number(value[2]), "angle is not a finite number")
+    _need(is_int(value[0]), "player id is not an integer")
+    _need(is_point(value[1]), "position is not two numbers inside the world")
+    _need(is_angle(value[2]), "angle is not a number in range")
     _need(len(value) == 3 or isinstance(value[3], bool), "alive is not a boolean")
+
+
+def base_number(key: Any) -> int | None:
+    """A base number as sent: an int, or the digits of one (JSON turns the int
+    keys of the base table into strings); None for anything else."""
+    if is_int(key, 0, MAX_BASES):
+        return key
+    if isinstance(key, str) and key.isascii() and key.isdecimal() and len(key) <= 3:
+        return int(key) if int(key) <= MAX_BASES else None
+    return None
 
 
 def check_from_client(command: str, value: Any, sender_id: int) -> None:
@@ -73,11 +75,11 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
         _need(
             isinstance(value, (list, tuple))
             and len(value) == 2
-            and all(isinstance(s, str) for s in value),
-            "SET_PLAYER needs [name, character]",
+            and all(isinstance(s, str) and len(s) <= MAX_RAW_TEXT for s in value),
+            "SET_PLAYER needs [name, character] as short text",
         )
     elif command == Command.JOIN_ROOM:
-        _need(_is_int(value), "room id is not an integer")
+        _need(is_int(value), "room id is not an integer")
     elif command == Command.CREATE_ROOM:
         _need(
             isinstance(value, (list, tuple))
@@ -85,20 +87,18 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             and (len(value) == 2 or isinstance(value[2], bool)),
             "CREATE_ROOM needs (map name, base points(, is public))",
         )
-        # The map name is checked (and refused with a reply) by GameServer.create_room.
+        # The map name and the base numbers are checked against the map (and
+        # refused with a reply) by GameServer.create_room.
         bases = value[1]
         _need(
             isinstance(bases, dict) and 0 < len(bases) <= MAX_BASES,
             "base points are not a small, non-empty table",
         )
         for number, point in bases.items():
-            _need(
-                _is_int(number) or (isinstance(number, str) and number.isdecimal()),
-                "a base number is not an integer",
-            )
-            _need(_is_point(point), "a base point is not two finite numbers")
+            _need(base_number(number) is not None, "a base number is not valid")
+            _need(is_point(point), "a base point is not two numbers inside the world")
     elif command == Command.SHOOT:
-        _need(value == sender_id and _is_int(value), "SHOOT names another player")
+        _need(is_int(value) and value == sender_id, "SHOOT names another player")
     elif command == Command.UPDATE_PLAYER:
         _player_update(value)
         _need(value[0] == sender_id, "UPDATE_PLAYER names another player")
@@ -106,25 +106,30 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
         _need(
             isinstance(value, (list, tuple))
             and len(value) == 2
-            and _is_int(value[0])
-            and _is_number(value[1])
+            and is_int(value[0])
+            and is_number(value[1], MAX_HP)
             and value[1] > 0,
             "HIT_MOB needs (mob id, positive damage)",
         )
 
 
 def check_from_server(command: str, value: Any) -> None:
-    """Raise ValueError if `value` is not what the server sends with `command`."""
+    """Raise ValueError if `value` is not what the server sends with `command`.
+    Objects (PlayerInfo, MobInfo, Room) were checked field by field when they
+    were decoded (`net.player_info`, `net.room`)."""
     if command == Command.SET_PLAYER_COUNT:
-        _need(_is_int(value) and value >= 0, "player count is not a count")
+        _need(is_int(value), "player count is not a count")
     elif command == Command.LIST_ROOMS:
-        _need(isinstance(value, list), "room list is not a list")
+        _need(
+            isinstance(value, list) and len(value) <= MAX_ROOMS,
+            "room list is not a short list",
+        )
         for room in value:
             _need(
                 isinstance(room, dict)
-                and _is_int(room.get("id"))
-                and _is_int(room.get("players"))
-                and _is_int(room.get("size"))
+                and is_int(room.get("id"))
+                and is_int(room.get("players"), 0, MAX_BASES)
+                and is_int(room.get("size"), 0, MAX_BASES)
                 and isinstance(room.get("started"), bool),
                 "a listed room needs id, players, size and started",
             )
@@ -136,17 +141,20 @@ def check_from_server(command: str, value: Any) -> None:
     elif command == Command.SPAWN:
         _need(isinstance(value, MobInfo), "SPAWN is not a mob")
     elif command == Command.UPDATE_MOBS:
-        _need(isinstance(value, list), "UPDATE_MOBS is not a list")
+        _need(
+            isinstance(value, list) and len(value) <= MAX_MOBS,
+            "UPDATE_MOBS is not a list",
+        )
         for mob in value:
             _need(
                 isinstance(mob, (list, tuple))
                 and len(mob) == 3
-                and _is_int(mob[0])
-                and _is_point(mob[1])
-                and _is_number(mob[2]),
+                and is_int(mob[0])
+                and is_point(mob[1])
+                and is_number(mob[2], MAX_HP),
                 "a mob update needs (id, position, hp)",
             )
     elif command == Command.UPDATE_PLAYER:
         _player_update(value)
     elif command in (Command.SHOOT, Command.KILL_MOB, Command.DISCONNECT):
-        _need(_is_int(value), f"{command} does not carry an id")
+        _need(is_int(value, 0, MAX_ID), f"{command} does not carry an id")

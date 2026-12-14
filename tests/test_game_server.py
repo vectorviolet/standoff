@@ -14,11 +14,12 @@ from util.constants import CHARACTER_LIST, RANGE_RADIUS
 from _util import FakeConnection
 
 
-def make_server(walls=()) -> GameServer:
+def make_server(walls=(), bases=None) -> GameServer:
     """A server whose rooms all get the same small map with the given walls, so
     tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom)."""
     return GameServer(
-        navigator_loader=lambda _name: Navigator(NavGrid(100, 100, 64, walls))
+        navigator_loader=lambda _name: Navigator(NavGrid(100, 100, 64, walls)),
+        bases_loader=lambda _name: bases or {i: (i * 10, i * 10) for i in range(33)},
     )
 
 
@@ -318,7 +319,7 @@ def test_simulate_mobs_out_of_range_returns_to_base():
 
 
 def test_simulate_mobs_redirects_from_dead_players_base():
-    gs = make_server()
+    gs = make_server(bases={0: (0, 0), 1: (100, 0)})
     host = _host_in_room(gs, base_points={0: (0, 0), 1: (100, 0)})
     joiner = _connect(gs)
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
@@ -550,3 +551,117 @@ def test_set_player_keeps_a_valid_name_with_a_blank_character():
 
     player = gs._players_by_connection[conn]
     assert (player.name, player.character_name) == ("Alice", CHARACTER_LIST[0])
+
+
+# -- untrusted values (second review of #39) ------------------------------------
+
+
+def test_a_name_with_a_null_character_is_cleaned_before_it_reaches_the_room():
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["a\0b\n", "robot"]})
+
+    assert gs._players_by_connection[conn].name == "ab"
+
+
+def test_a_long_name_is_cut():
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["n" * 200, "robot"]})
+
+    assert gs._players_by_connection[conn].name == "n" * 32
+
+
+def test_a_room_with_base_numbers_the_map_does_not_have_is_refused():
+    gs = make_server(bases={1: (5, 5), 2: (6, 6)})
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!CREATE_ROOM", "value": ("level2", {0: (0, 0)})})
+
+    assert gs.room_list == {}
+    assert conn.last_with("!UPDATE_ROOM")["value"] is False
+
+
+def test_a_room_takes_its_base_points_from_the_map():
+    gs = make_server(bases={1: (5, 5), 2: (6, 6)})
+    conn = _connect(gs)
+
+    gs._on_message(
+        conn, {"command": "!CREATE_ROOM", "value": ("level2", {1: (900, 900)})}
+    )
+
+    assert gs.room_list[1].base_points == {1: (5, 5)}
+
+
+def test_create_room_with_a_real_map_uses_its_bases():
+    gs = GameServer()
+    conn = _connect(gs)
+
+    gs._on_message(
+        conn, {"command": "!CREATE_ROOM", "value": ("level2", {"0": [0, 0]})}
+    )
+    assert gs.room_list == {}  # level2 has bases 1 to 4
+
+    gs._on_message(
+        conn, {"command": "!CREATE_ROOM", "value": ("level2", {"1": [0, 0]})}
+    )
+    assert gs.room_list[1].base_points == {1: (1568.0, 1568.0)}
+
+
+def test_start_game_outside_a_room_is_logged_and_dropped():
+    logged = []
+    gs = GameServer(on_status=logged.append)
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!START_GAME"})
+
+    assert any("START_GAME outside a room" in line for line in logged)
+
+
+def test_a_failing_handler_does_not_end_the_connection_thread(monkeypatch):
+    gs = make_server()
+    monkeypatch.setattr(GameServer, "reraise_handler_errors", False)
+    conn = _connect(gs)
+
+    def broken(*_args):
+        raise RuntimeError("a bug of ours")
+
+    gs._handlers["!GET_READY"] = broken
+
+    gs._on_message(conn, {"command": "!GET_READY"})  # logged, not raised
+
+
+def test_our_own_handler_bug_still_fails_the_tests():
+    gs = make_server()
+    conn = _connect(gs)
+
+    def broken(*_args):
+        raise RuntimeError("a bug of ours")
+
+    gs._handlers["!GET_READY"] = broken
+
+    with pytest.raises(RuntimeError):
+        gs._on_message(conn, {"command": "!GET_READY"})
+
+
+def test_a_failing_tick_does_not_end_the_rooms_simulation(monkeypatch):
+    gs = make_server()
+    monkeypatch.setattr(GameServer, "reraise_handler_errors", False)
+    _host_in_room(gs)
+    room = gs.room_list[1]
+    ticks = []
+
+    def tick(_room, _dt):
+        ticks.append(1)
+        if len(ticks) == 1:
+            raise OverflowError("a bad value")
+        gs.room_list.clear()  # the room goes away: the loop ends
+
+    gs._simulate_mobs = tick
+    monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
+
+    gs.handle_room(room)
+
+    assert len(ticks) == 2  # it carried on after the first tick failed

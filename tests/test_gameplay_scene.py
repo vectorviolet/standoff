@@ -1051,7 +1051,6 @@ def test_an_offline_match_adds_zombies_only_from_the_main_loop(monkeypatch):
     import threading
 
     from app.game import Game
-    from net.player_info import PlayerInfo
 
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     started = []
@@ -1061,7 +1060,7 @@ def test_an_offline_match_adds_zombies_only_from_the_main_loop(monkeypatch):
     game = Game()
     monkeypatch.setattr(pygame.time, "get_ticks", lambda: 10**6)  # a wave is due
     game.mode = Mode.OFFLINE
-    game.player_info = PlayerInfo(name="Tester", character_name="robot")
+    game.lobby.set_player("Tester", "robot")
     # The client's connect thread is the game's own; the scene must add none.
     before = len(started)
 
@@ -1072,3 +1071,30 @@ def test_an_offline_match_adds_zombies_only_from_the_main_loop(monkeypatch):
     assert len(game.gameplay.mobs) == 0
     game.gameplay.update()  # the spawner runs here, on the calling thread
     assert len(game.gameplay.mobs) >= 1
+
+
+def test_a_second_spawn_of_the_same_mob_refreshes_it_instead_of_adding_a_copy(
+    monkeypatch,
+):
+    """JOIN_GAME for a running match is answered with a SPAWN per live mob, which
+    can cross the START_GAME we already acted on (second review of #39)."""
+    from app.game import Game
+    from net.player_info import MobInfo
+
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 0)
+    game = Game()
+    game.mode = Mode.OFFLINE
+    game.lobby.set_player("Tester", "robot")
+    game.lobby.create_room("level2")
+    scene = game.gameplay
+    assert scene is not None
+    room = game.player_info.room
+
+    scene.spawn_mob(MobInfo(5, room, (100, 100), (200, 200)))
+    scene.spawn_mob(MobInfo(5, room, (100, 100), (300, 300)))
+
+    assert [mob.id for mob in scene.mobs] == [5]
+    assert tuple(scene.mobs.get_mob_from_id(5).target_position) == (300, 300)
+    scene.kill_mob(5)
+    assert len(scene.mobs) == 0 or not any(m.alive for m in scene.mobs)

@@ -9,7 +9,7 @@ BASE_POINTS = {1: (100, 100), 2: (200, 200), 3: (300, 300), 4: (400, 400)}
 
 
 def make_room(**overrides):
-    kwargs = dict(room_id="r1", map_name="level1", base_points=dict(BASE_POINTS))
+    kwargs = dict(room_id=1, map_name="level1", base_points=dict(BASE_POINTS))
     kwargs.update(overrides)
     return Room(**kwargs)
 
@@ -135,14 +135,12 @@ def test_to_dict_from_dict_round_trips_roster_and_base_points():
 
 def test_from_dict_rejects_a_malformed_base_points_entry():
     with pytest.raises(ValueError):
-        Room.from_dict(
-            {"id": "r1", "map_name": "level1", "base_points": [["not-a-pair"]]}
-        )
+        Room.from_dict({"id": 1, "map_name": "level1", "base_points": [["not-a-pair"]]})
 
 
 def test_from_dict_rejects_players_that_are_not_already_decoded():
     data = {
-        "id": "r1",
+        "id": 1,
         "map_name": "level1",
         "base_points": [],
         "players": [

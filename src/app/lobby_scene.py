@@ -730,7 +730,11 @@ class LobbyScene(Scene):
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
         elif self.game.mode == Mode.OFFLINE:
-            assert self.game.player_info is not None, "set_player runs first"
+            # A fresh player from the chosen name and character: after hosting or
+            # connecting, game.player_info is the server's (and may be blank).
+            assert self.game.profile is not None, "set_player runs first"
+            name, character = self.game.profile
+            self.game.player_info = PlayerInfo(name=name, character_name=character)
             Room(1, map_name, base_points, False).add_player(
                 self.game.player_info, True
             )

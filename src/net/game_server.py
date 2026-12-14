@@ -15,12 +15,13 @@ pickle allowed — this file is unaffected by the codec choice.
 
 from __future__ import annotations
 
+import logging
 import math
 import threading
 import time
 from typing import Any, Callable, Iterable
 
-from gameplay.pathfinding import Navigator, load_map_navigator
+from gameplay.pathfinding import Navigator, load_map_bases, load_map_navigator
 from util.constants import (
     MOB_HIT_RECT,
     MOB_SPEEDS,
@@ -29,10 +30,11 @@ from util.constants import (
     MOB_SEPARATION,
 )
 from net.commands import Command
+from net.fields import clean_name, is_map_name
 from net.player_info import PlayerInfo, known_character
 from util.constants import CHARACTER_LIST
 from net.room import Room
-from net.validate import check_from_client, split_envelope
+from net.validate import base_number, check_from_client, split_envelope
 from net.wire import make_protocol
 from util.paths import resource_path
 from pygamine import BaseServer, Connection
@@ -51,16 +53,22 @@ def load_room_navigator(map_name: str) -> Navigator:
     The name arrives from a client, so only a plain file name is accepted.
     Raises ValueError for anything else (or a corrupt map) and FileNotFoundError for a missing one.
     """
-    if (
-        not isinstance(map_name, str)
-        or not map_name
-        or not map_name.replace("_", "").replace("-", "").isalnum()
-    ):
+    if not is_map_name(map_name):
         raise ValueError(f"invalid map name {map_name!r}")
     path = resource_path("assets", "maps", f"{map_name}.tmx")
     if not path.is_file():
         raise FileNotFoundError(f"no such map: {map_name!r}")
     return load_map_navigator(path)
+
+
+def load_room_bases(map_name: str) -> dict[int, tuple[float, float]]:
+    """The bases of a lobby map (see `load_room_navigator` for the name rules)."""
+    if not is_map_name(map_name):
+        raise ValueError(f"invalid map name {map_name!r}")
+    path = resource_path("assets", "maps", f"{map_name}.tmx")
+    if not path.is_file():
+        raise FileNotFoundError(f"no such map: {map_name!r}")
+    return load_map_bases(path)
 
 
 def _base_of(player: PlayerInfo) -> tuple:
@@ -70,14 +78,20 @@ def _base_of(player: PlayerInfo) -> tuple:
 
 
 class GameServer:
+    # See Game.reraise_handler_errors.
+    reraise_handler_errors = False
+
     def __init__(
         self,
         on_status: Callable[[str], None] | None = None,
         navigator_loader: Callable[[str], Navigator] = load_room_navigator,
+        bases_loader: Callable[[str], dict[int, tuple[float, float]]] = load_room_bases,
     ) -> None:
         self._log = on_status or (lambda _msg: None)
         # Builds a room's wall navigator from its map name (swapped out in tests).
         self._load_navigator = navigator_loader
+        # The map's own bases, which a room's base numbers must be taken from.
+        self._load_bases = bases_loader
         self._navigators: dict[int, Navigator] = {}  # room_id : its map's walls
 
         # Identity maps. A Connection is the network handle; PlayerInfo is the
@@ -222,7 +236,15 @@ class GameServer:
         if handler is None:
             self._log(f"Unknown command from {player.name}: {command!r}")
             return
-        handler(player, value, connection)
+        try:
+            handler(player, value, connection)
+        except Exception:
+            # One bad message must not end the connection thread (and with it the
+            # player's session); the tests re-raise to see our own bugs.
+            if self.reraise_handler_errors:
+                raise
+            logging.exception("Handling %s from %s failed", command, player.name)
+            self._log(f"Dropped {command} from {player.name} ({player.id}): it failed.")
 
     # Command handlers. All share the (player, value, connection) signature so
     # _on_message can dispatch them uniformly; each ignores the args it doesn't need.
@@ -230,10 +252,9 @@ class GameServer:
     def _cmd_set_player(self, player: PlayerInfo, value, _connection) -> None:
         player_name, character_name = value
         # Old clients (0.2.1) announce blanks; never hold an empty name or an
-        # unknown character, as the match is built from them on every client.
-        if not isinstance(player_name, str) or not player_name.strip():
-            player_name = f"Player {player.id}"
-        player.set_name(player_name)
+        # unknown character, as the match is built from them on every client. The
+        # name is shown to the whole room: no control characters, a sane length.
+        player.set_name(clean_name(player_name, f"Player {player.id}"))
         player.set_character_name(known_character(character_name))
         self._log(f"{player.name} ({player.id}) entered the lobby.")
 
@@ -286,6 +307,7 @@ class GameServer:
     def _cmd_start_game(self, player: PlayerInfo, _value, _connection) -> None:
         room = player.room
         if room is None:
+            self._log(f"{player.name} ({player.id}) sent START_GAME outside a room.")
             return
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
         self._send(room, Command.START_GAME)
@@ -363,14 +385,17 @@ class GameServer:
 
     def create_room(self, map_name, base_points, is_public=True) -> None:
         # base_points arrives from the client as {base_number: (x, y)}, but JSON
-        # turns the int keys into strings and the points into lists. Normalize back
-        # so base numbers stay ints (used to index spawn points) and points stay
-        # hashable tuples (used in dead-base sets in the mob sim).
-        base_points = {
-            int(number): tuple(point) for number, point in base_points.items()
-        }
-        # Load the map's walls first: a bad map name must leave no half-made room.
+        # turns the int keys into strings. The numbers must be the map's own (a
+        # match looks its spawn point up by base number), and the points are the
+        # map's, not the client's: a room needs hashable tuples (dead-base sets in
+        # the mob sim) at the places the map says.
+        # Load the map first: a bad map name or base must leave no half-made room.
         navigator = self._load_navigator(map_name)
+        map_bases = self._load_bases(map_name)
+        numbers = [base_number(key) for key in base_points]
+        if None in numbers or not set(numbers) <= set(map_bases):
+            raise ValueError(f"base numbers do not match the map {map_name!r}")
+        base_points = {number: tuple(map_bases[number]) for number in numbers}
         with self._lock:
             self._next_room_id += 1
             room_id = self._next_room_id
@@ -433,9 +458,16 @@ class GameServer:
             time.sleep(MOB_SYNC_INTERVAL)
             now = time.time()
             dt, last = now - last, now
-            room.update(self.spawn_mob)
-            self._simulate_mobs(room, dt)
-            self._broadcast_mobs(room)
+            try:
+                room.update(self.spawn_mob)
+                self._simulate_mobs(room, dt)
+                self._broadcast_mobs(room)
+            except Exception:
+                # One failing tick must not end the room's simulation (the
+                # mobs would freeze for everyone in it); the tests re-raise.
+                if self.reraise_handler_errors:
+                    raise
+                logging.exception("Simulating room %s failed", room.id)
 
     def _room_mobs(self, room: Room) -> list:
         # Snapshot under the lock: HIT_MOB can `del` from self.mobs on another
