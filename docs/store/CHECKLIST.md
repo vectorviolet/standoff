@@ -54,11 +54,11 @@ Only on the [GitHub release](https://github.com/vectorviolet/standoff/releases/l
 ## AI disclosure
 
 - Uses AI: yes
-- Kinds: Code
-- Code: Claude Code as a coding assistant. Not Graphics: the art is Kenney's CC0 packs. The cover is made from that art.
+- Kinds: Graphics, Text & Dialog, Code
+- Graphics: only the cover (generated with Google Gemini). Text & Dialog: the store text and the README (drafted with Claude, reviewed by the owner). Code: Claude Code as a coding assistant. Not Sounds: the sound effects are Kenney's CC0 packs.
 - Statement of AI usage (shown publicly):
 
-> Built with Claude Code as a coding assistant; game design, playtesting and review by the developer. The art is Kenney's CC0 packs.
+> Built with Claude Code as a coding assistant; game design, playtesting and review by the developer. The cover was generated with Google Gemini. The in-game art and sound effects are Kenney's CC0 packs; the maps are the developer's own.
 
 ## Download and install instructions
 

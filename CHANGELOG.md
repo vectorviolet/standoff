@@ -30,6 +30,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   multiplayer, download with the installer and APK, where the settings are); the developer material moved to
   `CONTRIBUTING.md`. `scripts/capture_readme.py` makes `docs/preview.gif` and the three screenshots headless
   (it replaces `tools/screenshot.py`).
+- CREDITS.md and the README credit the itch.io cover as generated with Google Gemini.
 - The itch.io page's settings are data now: `docs/store/store.yaml` generates `description.html` and
   `CHECKLIST.md` (pygamine's store tool), with store tests and a weekly workflow that opens an issue when
   the live page differs. It replaces `docs/itch-page.md`.

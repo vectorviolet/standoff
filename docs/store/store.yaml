@@ -75,13 +75,16 @@ browser_embed:
 
 ai_disclosure:
   uses_ai: true
-  kinds: [Code]
+  # Edit-page labels. The live page shows "Text & Dialog" as "Text".
+  kinds: [Graphics, Text & Dialog, Code]
   kinds_note: >-
-    Code: Claude Code as a coding assistant. Not Graphics: the art is Kenney's CC0 packs. The
-    cover is made from that art.
+    Graphics: only the cover (generated with Google Gemini). Text & Dialog: the store text and the
+    README (drafted with Claude, reviewed by the owner). Code: Claude Code as a coding assistant. Not
+    Sounds: the sound effects are Kenney's CC0 packs.
   statement: >-
     Built with Claude Code as a coding assistant; game design, playtesting and review by the
-    developer. The art is Kenney's CC0 packs.
+    developer. The cover was generated with Google Gemini. The in-game art and sound effects are
+    Kenney's CC0 packs; the maps are the developer's own.
 
 app_store_links: none
 custom_noun: leave blank (default "game")
@@ -178,13 +181,13 @@ description:
       - p: "Your window mode, window size and volumes are kept in your user-data folder."
   - heading: Credits
     blocks:
-      - p: "Character and tile art, UI sounds and the shot, hit and death sounds are from [Kenney](https://www.kenney.nl/) (CC0). The full list with licenses is in [CREDITS.md]({{repo}}/blob/main/CREDITS.md). Standoff began as a project following KidsCanCode's tile-based game series."
+      - p: "Character and tile art, UI sounds and the shot, hit and death sounds are from [Kenney](https://www.kenney.nl/) (CC0). The cover was generated with Google Gemini. The full list with licenses is in [CREDITS.md]({{repo}}/blob/main/CREDITS.md). Standoff began as a project following KidsCanCode's tile-based game series."
   - heading: Source code
     blocks:
       - p: "Standoff is open source (MIT) and built with Python and [pygame-ce](https://github.com/pygame-community/pygame-ce). The code, devlog and changelog are on [GitHub]({{repo}}); bug reports and ideas are welcome in its issues."
   - heading: Author
     blocks:
-      - p: "Made by [{{author.name}}]({{author.url}}). Built with Claude Code as a coding assistant; game design, playtesting and review by me."
+      - p: "Made by [{{author.name}}]({{author.url}}). Built with Claude Code as a coding assistant; the cover was generated with Google Gemini; game design, playtesting and review by me."
   - heading: Support
     blocks:
       - p: "The game is free. If you enjoyed it, you can [buy me a coffee](https://buymeacoffee.com/umutcanekinci). Thank you for playing!"
