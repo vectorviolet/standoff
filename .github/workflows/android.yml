@@ -81,9 +81,8 @@ jobs:
           retention-days: 7  # tag runs attach the APK to the GitHub Release; a manual test run's APK lasts 7 days
 
   # Mirrors release.yml's publish-itch job (windows/linux/osx channels) for the
-  # `android` channel — see docs/itch-page.md, which previously described this
-  # as a manual `butler push` step. Only runs on real tag pushes, not
-  # workflow_dispatch test runs, same as release.yml.
+  # `android` channel; no manual `butler push` is needed. Only runs on real tag
+  # pushes, not workflow_dispatch test runs, same as release.yml.
   publish-itch:
     name: Publish to itch.io
     needs: apk

@@ -715,7 +715,7 @@ class LobbyScene(Scene):
         # its world's .walls as a side effect, but no gameplay scene exists yet,
         # so give it a throwaway sink to collect (and discard) them.
         sink = SimpleNamespace(walls=[])
-        base_points = Map(sink, AssetPath(map_name, "maps", "tmx"), 2).base_points
+        base_points = Map(sink, AssetPath(map_name, "maps", "tmx")).base_points
 
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))

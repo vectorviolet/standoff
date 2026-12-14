@@ -26,14 +26,23 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   release and attached to the GitHub release next to the zips.
 - The menus show the game's version bottom right (`v0.2.1` in a release, `v0.2.1-dev` from source).
   It is never drawn during a match.
+- The README is player-facing like the other games' (cover header, preview GIF, features, controls,
+  multiplayer, download with the installer and APK, where the settings are); the developer material moved to
+  `CONTRIBUTING.md`. `scripts/capture_readme.py` makes `docs/preview.gif` and the three screenshots headless
+  (it replaces `tools/screenshot.py`).
+- CREDITS.md and the README credit the itch.io cover as generated with Google Gemini.
+- The itch.io page's settings are data now: `docs/store/store.yaml` generates `description.html` and
+  `CHECKLIST.md` (pygamine's store tool), with store tests and a weekly workflow that opens an issue when
+  the live page differs. It replaces `docs/itch-page.md`.
 
 ### Changed
 
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a
   match, object counts) and F2 shows only the borders, like the other games: the menus' buttons and
   panels (also on the pause and death screens), and in a match the players, zombies, bullets, walls and
-  the pause button. F11 shows the window mode on a
-  label. Esc and closing the window still go back one step.
+  the pause button. F11 shows the window mode on a label. Esc and closing the window still go back one
+  step.
+- The map no longer draws gray grid lines over its tiles (see the devlog).
 - A packaged build keeps its settings (window mode, volumes) in the user data folder
   (`%APPDATA%\VectorViolet\standoff\saves` on Windows) instead of `saves/` next to the game.
   Settings saved by an older packaged build are not migrated: they are only the window mode and the

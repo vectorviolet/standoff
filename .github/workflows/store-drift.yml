@@ -1,0 +1,29 @@
+name: Store drift
+
+# Compares the public itch.io page with docs/store/store.yaml once a week (and on demand)
+# and keeps ONE issue open while they differ: it lists the fields, and closes when the page
+# matches again. The job is pygamine's reusable workflow (ADR 0009); this file is the
+# schedule, the permissions and the pin. Read-only for the page: itch.io has no API for
+# editing one, so the owner pastes docs/store/description.html and sets the fields in
+# docs/store/CHECKLIST.md by hand.
+on:
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# No `concurrency:` here: the called workflow has its own group, and a caller's group of
+# the same name would deadlock it.
+
+jobs:
+  drift:
+    # The same ref after the @ and in pygamine-ref, so the workflow and the tools are one
+    # version. Bump both together with the submodule (tests/test_store_drift.py checks it).
+    uses: vectorviolet/pygamine/.github/workflows/store-drift.yml@124dd7acc80a494806cbe3f76163512e279e088a
+    with:
+      pygamine-ref: 124dd7acc80a494806cbe3f76163512e279e088a
+      # Highrise's config (generator name), not the module's default one.
+      script: scripts/gen_store.py

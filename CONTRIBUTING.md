@@ -36,6 +36,34 @@ uv run --group dev codespell                              # typos, American Engl
 (`SDL_VIDEODRIVER=dummy ...` is bash syntax; in PowerShell set `$env:SDL_VIDEODRIVER = "dummy"`
 and `$env:SDL_AUDIODRIVER = "dummy"` first.)
 
+Tests are organized as a pyramid over the networking stack:
+
+- **Unit** (`test_wire.py`, `test_game_server.py` and the rest) — no sockets. Wire-format edge cases and
+  game-server command dispatch via fakes. Fast.
+- **Integration** (marked `integration`) — real `BaseClient`/`BaseServer` over loopback; the transport
+  tests are in pygamine's own suite (`src/pygamine/tests`).
+- **End-to-end** (`test_e2e.py`, marked `e2e`) — full `GameServer` + clients.
+
+```bash
+uv run --group dev pytest -m "not integration and not e2e"   # fast unit tests only
+```
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs the **full** suite, plus ruff, mypy, codespell and
+the smoke test, on every push to `main` and on PRs into it.
+
+### Performance benchmark
+
+`bench/bench_mobs.py` is a headless capacity benchmark — how many zombies the simulation sustains
+before missing the 60 FPS frame budget. It times the per-frame update (AI/physics) and draw separately
+for increasing mob counts:
+
+```bash
+uv run python bench/bench_mobs.py
+```
+
+Numbers are machine-relative — use them to compare before/after an optimization on the same machine,
+not as an absolute FPS promise.
+
 ### Code style
 
 - **Formatting:** Black-compatible, enforced by `ruff format` (line length 88, double quotes).
@@ -81,8 +109,67 @@ license allows bundling them in a distributed game (CC0, CC BY or OFL).
    [CHANGELOG.md](CHANGELOG.md) for what players see.
 5. `main` is protected: changes land through a pull request whose required checks pass.
 
-## Building a standalone bundle
+## README media
 
-See the README's [desktop bundle](README.md#building-a-standalone-desktop-bundle) section.
-A release goes through a "Release x.y.z" PR (version and changelog), then the owner tags the
-merged commit `vx.y.z`; the tag triggers `.github/workflows/release.yml`.
+`docs/preview.gif` and `docs/screenshots/01_main_menu.png`, `02_character_select.png` and
+`03_gameplay.png` come from the current game with:
+
+```bash
+uv run --group dev python scripts/capture_readme.py
+```
+
+It runs the game headless with a seeded random generator and a temporary settings folder (never the
+real one). The fight in the GIF is staged: the zombies are placed by hand on level2 and the player is
+steered by a script. A PR that changes how the game looks reruns it and commits the changed pictures.
+The pictures stay at full 1920x1080.
+
+## Store page
+
+The itch.io page's settings are `docs/store/store.yaml`; `docs/store/description.html` and
+`CHECKLIST.md` are generated from it with `uv run python scripts/gen_store.py gen`, and the page is
+edited by hand from them. See [docs/store/README.md](docs/store/README.md).
+
+## Dedicated server
+
+The host normally runs the room from the game itself (HOST). To run a server without playing, start the
+dedicated server window:
+
+```bash
+uv run python server.py     # or: scripts/server.bat
+```
+
+Clients connect to it by IP and port (5050) as usual.
+
+## Building a standalone desktop bundle
+
+Desktop builds are produced by [PyInstaller](https://pyinstaller.org/) from `standoff.spec`, which bundles
+`assets/` and `config/` alongside the executable (onedir) and excludes the tkinter-based server. To build
+locally for your current OS:
+
+```bash
+uv sync --group build
+uv run pyinstaller standoff.spec --noconfirm
+```
+
+The result lands in `dist/standoff/` (`dist/Standoff.app` on macOS).
+
+### Cutting a release
+
+A release goes through a "Release x.y.z" PR (version and changelog), then the owner tags the merged
+commit `vx.y.z`:
+
+```bash
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+Per-OS bundles for Windows, macOS and Linux are built and published automatically by
+[`.github/workflows/release.yml`](.github/workflows/release.yml) when a version tag is pushed. The tag
+also builds the Windows installer (`standoff-windows-setup.exe`, from `packaging/standoff.iss`) and
+attaches it with the zips. The workflow also pushes each OS build to its
+[itch.io](https://umutcanekinci.itch.io/standoff) channel via [Butler](https://itch.io/docs/butler/).
+Once the release exists, `release.yml` calls
+[`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK, attaches it
+to the Release and pushes it to the `android` channel. Use `release.yml`'s **Run workflow** button to
+test the builds without publishing. The Android build itself is described in
+[docs/android.md](docs/android.md).

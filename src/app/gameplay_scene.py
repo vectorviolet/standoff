@@ -72,7 +72,7 @@ class GameplayScene(Scene):
 
         # walls must exist before Map builds Obstacles into it.
         self.walls: list[Obstacle] = []
-        self.map = Map(self, AssetPath(self._room.map_name, "maps", "tmx"), 2)
+        self.map = Map(self, AssetPath(self._room.map_name, "maps", "tmx"))
         self.map.render()
         # Walls are static, so grid them once. Mobs query this for collision.
         # of_static buckets each wall into every cell it overlaps (walls can be
