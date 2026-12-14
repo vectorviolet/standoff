@@ -94,6 +94,7 @@ TO_CLIENT = {
             "size": 2,
             "is_online": True,
             "is_public": True,
+            "started": False,
             "base_points": [[1, [100, 100]], [2, [200, 200]]],
             "players": [PLAYER],
         },

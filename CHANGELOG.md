@@ -74,6 +74,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   map doesn't have, a huge number) is dropped and logged, on the server and on the client, instead of closing
   every player's game. If a message still can't be handled, you leave the server with a notice instead of the
   game closing. Names are cut to 32 characters. The server keeps simulating a room after a failed tick.
+- A guest's button on the room page is READY / UNREADY again until the match starts, and JOIN GAME only when
+  the match is already running. It always said JOIN GAME, and a ready guest could not take it back.
 - PLAY OFFLINE after hosting or connecting uses the name and character you chose, and a zombie sent twice
   is not added twice. Esc and Leave Room on the room page leave the server when the connection is
   closed.

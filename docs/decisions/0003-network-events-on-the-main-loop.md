@@ -126,7 +126,7 @@ question (not a shape one) that only the safety net covers.
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |
 | `UPDATE_ROOM` | to client | player | `player_info`, room page, roster, match build | a `PlayerInfo` or `False`; id integer, name cleaned, character known, sizes 1 to 64, points inside the world, room a `Room` |
-| | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players. A base number the client's own map lacks is a game-data question: net |
+| | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players, optional bool `started` (0.2.1 omits it). A base number the client's own map lacks is a game-data question: net |
 | `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000; a known id refreshes the mob |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
 | `KILL_MOB` | to client | mob id | lookup | integer |

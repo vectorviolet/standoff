@@ -98,7 +98,7 @@ class LobbyScene(Scene):
         self._recompute_ui_scale()
 
         self.selected_character = 0
-        self.room_action: str | None = None  # 'start' | 'ready' | 'unready'
+        self.room_action: str | None = None  # 'start' | 'join' | 'ready' | 'unready'
 
         self._load_panels()
         self._build_dynamic_objects()
@@ -291,7 +291,7 @@ class LobbyScene(Scene):
             hover_color=Red,
             text="",
         )
-        # This button is a contextual toggle (start / ready / unready); its sound
+        # This button is a contextual toggle (start / join / ready / unready); its sound
         # is chosen per action in _handle_room_menu, so skip the generic click.
         self.room_action_button.plays_click = False
         pm.add_object("room_menu", "action_button", self.room_action_button)
@@ -696,7 +696,9 @@ class LobbyScene(Scene):
             command, sound_key = {
                 "start": (Command.START_GAME, "click"),
                 "join": (Command.JOIN_GAME, "switch_ready"),
-                "ready": (Command.GET_READY, "switch_ready"),
+                # JOIN_GAME, not GET_READY: the server readies us, or drops us in
+                # if the match started meanwhile (or a 0.2.1 server didn't say so).
+                "ready": (Command.JOIN_GAME, "switch_ready"),
                 "unready": (Command.GET_UNREADY, "switch_unready"),
             }[self.room_action]
             self.game.client.send(command)
@@ -791,8 +793,13 @@ class LobbyScene(Scene):
             self.room_action_button.set_label("START GAME")
             self.room_action_button.set_enabled(all_ready)
         else:
-            # One button for guests: ready up before the match, or drop into a
-            # match already in progress. The server picks which, per room.started.
-            self.room_action = "join"
-            self.room_action_button.set_label("JOIN GAME")
+            # Guests: drop into a match already in progress, or toggle ready
+            # while the room waits for the ruler to start.
+            if room.started:
+                self.room_action, label = "join", "JOIN GAME"
+            elif me.is_ready:
+                self.room_action, label = "unready", "UNREADY"
+            else:
+                self.room_action, label = "ready", "READY"
+            self.room_action_button.set_label(label)
             self.room_action_button.set_enabled(True)

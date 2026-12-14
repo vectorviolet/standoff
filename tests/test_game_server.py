@@ -386,6 +386,20 @@ def test_join_game_in_progress_sends_start_and_live_mobs():
     assert len(spawns) == 2  # seeded with both live mobs they'd missed
 
 
+def test_the_room_tells_a_guest_whether_the_match_runs():
+    gs = make_server()
+    host = _host_in_room(gs)
+    early = _connect(gs)
+    gs._on_message(early, {"command": "!JOIN_ROOM", "value": 1})
+    assert early.last_with("!UPDATE_ROOM")["value"].room.started is False
+    gs._on_message(early, {"command": "!LEAVE_ROOM"})  # the room has two places
+
+    gs._on_message(host, {"command": "!START_GAME"})
+    late = _connect(gs)
+    gs._on_message(late, {"command": "!JOIN_ROOM", "value": 1})
+    assert late.last_with("!UPDATE_ROOM")["value"].room.started is True
+
+
 def test_join_game_before_start_just_readies_player():
     gs = make_server()
     _host_in_room(gs)

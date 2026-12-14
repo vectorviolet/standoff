@@ -8,6 +8,13 @@ from net.fields import MAX_BASES, is_int, is_map_name
 from net.player_info import PlayerInfo, MobInfo, _require, _as_point
 
 
+def _as_started(value) -> bool:
+    """The wire's ``started`` flag (a 0.2.1 server does not send it)."""
+    if not isinstance(value, bool):
+        raise ValueError(f"started must be a boolean, got {value!r}")
+    return value
+
+
 class Room(list[PlayerInfo]):
     def __init__(
         self,
@@ -33,7 +40,8 @@ class Room(list[PlayerInfo]):
         self.is_public = is_public
         # True once the match has started, so a player who joins (or readies up)
         # afterwards can be dropped straight into the game in progress instead of
-        # being stranded in the lobby. Server-authoritative; not serialized.
+        # being stranded in the lobby. Server-authoritative; sent to the clients,
+        # whose room button depends on it (ready/unready or join game).
         self.started = False
 
         # Mob spawner
@@ -106,6 +114,7 @@ class Room(list[PlayerInfo]):
             "size": self.size,
             "is_online": self.is_online,
             "is_public": self.is_public,
+            "started": self.started,
             "base_points": [
                 [number, list(point)] for number, point in self.base_points.items()
             ],
@@ -145,6 +154,7 @@ class Room(list[PlayerInfo]):
             data.get("is_online", True),
             data.get("is_public", True),
         )
+        room.started = _as_started(data.get("started", False))
         for player in players:  # already PlayerInfo (object_hook)
             if not isinstance(player, PlayerInfo):
                 raise ValueError(

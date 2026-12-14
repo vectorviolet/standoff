@@ -47,6 +47,10 @@ the match fails on the old code with `'NoneType' object has no attribute 'update
 - The startup connection (`start_client()`) can still be dialing when the player hosts; `connect_to_server()`'s
   `disconnect()` can't stop a connect that has not finished, so the dial closes itself when it finishes and
   finds it was replaced.
+- The owner's play-test found the guest's room button always saying JOIN GAME, since join-in-progress merged
+  the two actions: the client didn't know whether the match ran. The room now carries `started`, so the button
+  is READY / UNREADY before the match and JOIN GAME while it runs. From a 0.2.1 server, which doesn't send it,
+  the button stays READY / UNREADY; READY sends `JOIN_GAME`, which also drops into a running match.
 
 ## Rejected alternatives
 

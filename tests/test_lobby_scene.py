@@ -16,6 +16,7 @@ from app.lobby_scene import BROWSER_ROWS, LobbyScene
 from net.commands import Command
 from net.fields import NAME_MAX
 from net.player_info import PlayerInfo
+from net.room import Room
 from net.validate import check_from_client
 from ui.widgets import InputObject
 from util.constants import (
@@ -1044,15 +1045,26 @@ def test_show_room_list_does_not_auto_join_a_full_room():
 # ── room menu ────────────────────────────────────────────────────────────────
 
 
-def test_room_menu_action_button_sends_the_command_for_the_current_action():
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        ("start", Command.START_GAME),
+        ("join", Command.JOIN_GAME),
+        ("ready", Command.JOIN_GAME),  # readies, or drops into a running match
+        ("unready", Command.GET_UNREADY),
+    ],
+)
+def test_room_menu_action_button_sends_the_command_for_the_current_action(
+    action, expected
+):
     scene = make_scene()
-    scene.room_action = "ready"
+    scene.room_action = action
     scene.panel_manager["room_menu"]["action_button"].clicked = True
 
     scene._handle_room_menu(click_up())
 
     (command,), _ = scene.game.client.send.calls[0]
-    assert command == Command.GET_READY
+    assert command == expected
 
 
 def test_room_menu_action_button_does_nothing_without_a_pending_action():
@@ -1186,6 +1198,13 @@ def test_update_room_is_a_no_op_without_a_room():
     assert scene.panel_manager.current_panel == "main_menu"
 
 
+def _room_of(*players, started=False):
+    room = Room(1, "level1", {1: (0, 0), 2: (1, 1), 3: (2, 2)})
+    room.extend(players)
+    room.started = started
+    return room
+
+
 def test_update_players_in_room_labels_ruler_ready_and_pending():
     scene = make_scene()
     ruler = PlayerInfo(1, name="Ruler")
@@ -1193,8 +1212,8 @@ def test_update_players_in_room_labels_ruler_ready_and_pending():
     ready = PlayerInfo(2, name="Ready")
     ready.is_ready = True
     pending = PlayerInfo(3, name="Pending")
-    room = [ruler, ready, pending]
-    scene.game.player_info = pending  # a guest -> "join" action
+    room = _room_of(ruler, ready, pending)
+    scene.game.player_info = pending
 
     scene.update_players_in_room(room)
 
@@ -1208,7 +1227,32 @@ def test_update_players_in_room_labels_ruler_ready_and_pending():
     )
     assert (scene.room_slots[2].text, scene.room_slots[2].color) == ("Pending", White)
     assert scene.room_slots[3].active is False
-    assert scene.room_action == "join"
+    assert scene.room_action_button.enabled is True
+
+
+@pytest.mark.parametrize(
+    ("started", "is_ready", "action", "label"),
+    [
+        (False, False, "ready", "READY"),
+        (False, True, "unready", "UNREADY"),
+        (True, False, "join", "JOIN GAME"),
+        (True, True, "join", "JOIN GAME"),
+    ],
+)
+def test_guest_button_toggles_ready_until_the_match_runs(
+    started, is_ready, action, label
+):
+    scene = make_scene()
+    ruler = PlayerInfo(1, name="Ruler")
+    ruler.is_ruler = True
+    guest = PlayerInfo(2, name="Guest")
+    guest.is_ready = is_ready
+    scene.game.player_info = guest
+
+    scene.update_players_in_room(_room_of(ruler, guest, started=started))
+
+    assert scene.room_action == action
+    assert scene.room_action_button.label == label
     assert scene.room_action_button.enabled is True
 
 
