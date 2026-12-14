@@ -35,6 +35,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `CHECKLIST.md` (pygamine's store tool), with store tests and a weekly workflow that opens an issue when
   the live page differs. It replaces `docs/itch-page.md`.
 
+- A GitHub social preview image (`docs/design/social-preview.png`), cropped from the cover by
+  `scripts/make_social_preview.py`.
+
 ### Changed
 
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a

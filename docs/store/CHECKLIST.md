@@ -28,7 +28,7 @@ run `uv run python scripts/gen_store.py gen`, then paste. The reasoning behind t
 | Cover image | `docs/store/cover_itchio.png` |
 | Banner | none |
 | Icon | `None` |
-| GitHub social preview | `None` (repository Settings, by hand) |
+| GitHub social preview | `docs/design/social-preview.png` (repository Settings, by hand) |
 
 ## Uploads
 
