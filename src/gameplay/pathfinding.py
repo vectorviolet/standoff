@@ -309,7 +309,7 @@ def load_map_navigator(tmx_path: str | Path) -> Navigator:
 
 def load_map_bases(tmx_path: str | Path) -> dict[int, tuple[float, float]]:
     """The bases of a .tmx map, {number: (x, y)}, as `gameplay.map.Map` reads them
-    (the object's tile centre). Only numbers that also have a spawn point are
+    (the object's tile center). Only numbers that also have a spawn point are
     listed: a match indexes the map's spawn points by base number."""
     try:
         tmx = pytmx.TiledMap(str(tmx_path))

@@ -392,10 +392,13 @@ class GameServer:
         # Load the map first: a bad map name or base must leave no half-made room.
         navigator = self._load_navigator(map_name)
         map_bases = self._load_bases(map_name)
-        numbers = [base_number(key) for key in base_points]
-        if None in numbers or not set(numbers) <= set(map_bases):
+        numbers = {base_number(key) for key in base_points}
+        if None in numbers or not numbers <= set(map_bases):
             raise ValueError(f"base numbers do not match the map {map_name!r}")
-        base_points = {number: tuple(map_bases[number]) for number in numbers}
+        base_points = {
+            number: tuple(map_bases[number])
+            for number in sorted(n for n in numbers if n is not None)
+        }
         with self._lock:
             self._next_room_id += 1
             room_id = self._next_room_id
