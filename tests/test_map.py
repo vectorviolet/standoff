@@ -2,7 +2,7 @@ import pygame
 
 from gameplay.map import Map
 from gameplay.tiles import Obstacle
-from util.constants import TILE_WIDTH, TILE_HEIGHT
+from util.constants import TILE_WIDTH, TILE_HEIGHT, WALL_BORDER_COLOR
 
 MAP_PATH = "assets/maps/level2.tmx"
 
@@ -73,3 +73,4 @@ def test_obstacle_draw_rect_applies_the_camera_transform():
     obstacle.draw_rect(surface)
 
     assert calls == [obstacle.rect]
+    assert surface.get_at((0, 0))[:3] == WALL_BORDER_COLOR

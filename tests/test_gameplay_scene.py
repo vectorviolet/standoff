@@ -15,7 +15,13 @@ from pygame.math import Vector2 as Vec
 
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
-from util.constants import FPS, MAX_DELTA_TIME, RESPAWN_DELAY, Mode
+from util.constants import (
+    BULLET_BORDER_COLOR,
+    FPS,
+    MAX_DELTA_TIME,
+    RESPAWN_DELAY,
+    Mode,
+)
 
 
 class Spy:
@@ -919,3 +925,68 @@ def test_a_remote_player_already_downed_by_a_local_hit_stays_silent():
     scene.set_player_alive(2, False)
 
     assert played(scene) == []
+
+
+# ── debug keys: F1 lines, F2 borders ─────────────────────────────────────────
+
+
+class OutlineCamera(FakeCamera):
+    @staticmethod
+    def apply(rect):
+        return rect
+
+
+def outlined_scene():
+    """A scene with one of each sprite that F2 outlines, all spying on it."""
+    mob, player = FakeMob(1), FakePlayer(1, is_local=True)
+    for sprite in (mob, player):
+        sprite.draw_rects = Spy()
+        sprite.draw_name = Spy()
+        sprite.draw_health_bar = Spy()
+    wall = SimpleNamespace(draw_rect=Spy())
+    bullet = SimpleNamespace(rect=pygame.Rect(40, 40, 10, 10))
+    players = FakePlayers()
+    players.append(player)
+    scene = make_scene(
+        mobs=FakeMobs([mob]),
+        players=players,
+        walls=[wall],
+        bullets=[bullet],
+        camera=OutlineCamera(),
+        player=player,
+    )
+    return scene, mob, player, wall
+
+
+def test_debug_borders_outline_every_kind_of_sprite():
+    scene, mob, player, wall = outlined_scene()
+    scene.game.window.fill((0, 0, 0))
+
+    scene.draw_debug_borders()
+
+    assert len(mob.draw_rects.calls) == 1
+    assert len(player.draw_rects.calls) == 1
+    assert len(wall.draw_rect.calls) == 1
+    # the bullet's outline is drawn right on the window
+    assert scene.game.window.get_at((40, 40))[:3] == BULLET_BORDER_COLOR
+
+
+def test_a_normal_draw_outlines_nothing():
+    scene, mob, player, wall = outlined_scene()
+    scene.game.window.fill((0, 0, 0))
+
+    scene.draw()
+
+    assert mob.draw_rects.calls == []
+    assert player.draw_rects.calls == []
+    assert wall.draw_rect.calls == []
+    assert scene.game.window.get_at((40, 40))[:3] == (0, 0, 0)
+
+
+def test_debug_lines_count_what_the_match_holds():
+    scene, *_ = outlined_scene()
+
+    assert scene.debug_lines() == [
+        "Players: 1, zombies: 1",
+        "Bullets: 1, walls: 1",
+    ]

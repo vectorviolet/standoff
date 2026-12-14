@@ -11,10 +11,11 @@ from util.constants import (
     Green,
     Yellow,
     Red,
-    Blue,
+    HIT_RECT_BORDER_COLOR,
 )
 from gameplay.game_sprite import GameSprite
 from gameplay.collision import collide
+from pygamine import Debug
 from pygamine import load_image
 from pygamine import TextObject
 from pygamine import Transform
@@ -164,8 +165,8 @@ class Entity(GameSprite):
         camera.draw(surface, self.name_text)
 
     def draw_rects(self, surface, camera) -> None:
-        pygame.draw.rect(surface, Red, camera.apply(self.rect), 2)
-        pygame.draw.rect(surface, Blue, camera.apply(self.hit_rect), 2)
+        Debug.draw_rect(surface, camera.apply(self.rect))
+        Debug.draw_rect(surface, camera.apply(self.hit_rect), HIT_RECT_BORDER_COLOR)
 
     def draw_health_bar(self, surface, camera) -> None:
         if self.hp != self.max_hp:

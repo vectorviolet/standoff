@@ -132,6 +132,11 @@ KNOCKBACK_DECAY = 0.8  # per-frame falloff of the knockback impulse (0..1)
 
 # Sprite layers
 WALL_LAYER = 1
+
+# F2 outlines in a match (the sprite's own box is pygamine's green).
+HIT_RECT_BORDER_COLOR = (0, 200, 255)  # the box the walls and zombies collide with
+WALL_BORDER_COLOR = (255, 0, 255)
+BULLET_BORDER_COLOR = (255, 70, 50)
 ENTITY_LAYER = 2
 BULLET_LAYER = 3
 EFFECT_LAYER = 4

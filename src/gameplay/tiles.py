@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-import pygame
-
-from util.constants import WALL_LAYER, Yellow
+from util.constants import WALL_BORDER_COLOR, WALL_LAYER
+from pygamine import Debug
 from gameplay.game_sprite import GameSprite
 
 
@@ -15,4 +14,4 @@ class Obstacle(GameSprite):
         world.walls.append(self)
 
     def draw_rect(self, surface) -> None:
-        pygame.draw.rect(surface, Yellow, self.world.camera.apply(self.rect), 2)
+        Debug.draw_rect(surface, self.world.camera.apply(self.rect), WALL_BORDER_COLOR)

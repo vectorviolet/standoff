@@ -16,6 +16,7 @@ import threading
 from typing import TYPE_CHECKING
 
 from util.constants import (
+    BULLET_BORDER_COLOR,
     FPS,
     MAX_DELTA_TIME,
     TILE_WIDTH,
@@ -33,6 +34,7 @@ import pygame
 from pygame.math import Vector2 as Vec
 
 from pygamine import AssetManager
+from pygamine import Debug
 from pygamine import AssetPath
 from pygamine import SpatialGrid
 from pygamine import PanelManager
@@ -385,9 +387,28 @@ class GameplayScene(Scene):
         elif self.game.mode == Mode.OFFLINE:
             self._room.update(self.spawn_mob)
 
+    def debug_lines(self) -> list[str]:
+        """F1: what the match holds."""
+        return [
+            f"Players: {len(self.players)}, zombies: {len(self.mobs)}",
+            f"Bullets: {len(self.bullets)}, walls: {len(self.walls)}",
+        ]
+
+    def draw_debug_borders(self) -> None:
+        """F2: outlines the match's sprites (the engine can't find them: they are
+        drawn through the camera). Called only while F2 is on."""
+        window, camera = self.game.window, self.camera
+        for wall in self.walls:
+            wall.draw_rect(window)
+        for mob in self.mobs:
+            mob.draw_rects(window, camera)
+        for player in self.players:
+            player.draw_rects(window, camera)
+        for bullet in self.bullets:
+            Debug.draw_rect(window, camera.apply(bullet.rect), BULLET_BORDER_COLOR)
+
     def draw(self) -> None:
         window, camera = self.game.window, self.camera
-        debug = self.game._is_in_debug_mode
 
         camera.draw(window, [self.map])
         camera.draw(window, self.mobs)
@@ -398,18 +419,10 @@ class GameplayScene(Scene):
         for mob in self.mobs:
             mob.draw_name(window, camera)
             mob.draw_health_bar(window, camera)
-            if debug:
-                mob.draw_rects(window, camera)
 
         for player in self.players:
             player.draw_name(window, camera)
             player.draw_health_bar(window, camera)
-            if debug:
-                player.draw_rects(window, camera)
-
-        if debug:
-            for wall in self.walls:
-                wall.draw_rect(window)
 
         if self._paused:
             self._draw_pause_ui(window)
