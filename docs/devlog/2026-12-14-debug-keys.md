@@ -28,8 +28,9 @@ so F2 did nothing, and F1 turned on the info text and, in a match, the borders t
   "Under mouse" lines work there too. In a match `Game.draw_debug_borders()` asks
   `GameplayScene.draw_debug_borders()` for the sprites: walls (magenta), zombies and players (their box in
   green, the box they collide with in cyan), bullets (red) and the pause button.
-- Both hooks and `panel_manager` read the running match once into a local variable:
-  `_on_server_lost` can end it from the network thread at any moment.
+- Both hooks and `panel_manager` read the running match once into a local variable
+  (`_match_scene()`): at the time `_on_server_lost` could end it from the network thread at any moment.
+  Network events now run on the main loop (see the [network thread entry](2026-12-14-network-thread.md)).
 - `GameplayScene.draw()` no longer looks at a debug flag. The engine calls the hooks only while a key is
   on, so nothing is built or drawn otherwise.
 

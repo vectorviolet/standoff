@@ -61,6 +61,24 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Online play no longer changes the game from the network's thread. Messages from the server (and a lost
+  connection) wait in a queue and are handled once per frame on the main loop, in the order they arrived, so
+  leaving a match, a host quitting or a late start message can't crash or half-change the game. A start
+  message that crosses your Leave Room is ignored. The offline zombie spawner no longer adds zombies from a
+  second thread.
+- Hosting a game through the menus keeps the name and character you chose (the server's first message used to
+  blank them, and the match then failed to start). The server gives a blank name or an unknown character a
+  default, so players on 0.2.1 can join without breaking the match for the others. The startup connection
+  can no longer join your own server as a second player.
+- A malformed or hostile message (a bad position, a name with control characters, a room with base numbers the
+  map doesn't have, a huge number) is dropped and logged, on the server and on the client, instead of closing
+  every player's game. If a message still can't be handled, you leave the server with a notice instead of the
+  game closing. Names are cut to 32 characters. The server keeps simulating a room after a failed tick.
+- A guest's button on the room page is READY / UNREADY again until the match starts, and JOIN GAME only when
+  the match is already running. It always said JOIN GAME, and a ready guest could not take it back.
+- PLAY OFFLINE after hosting or connecting uses the name and character you chose, and a zombie sent twice
+  is not added twice. Esc and Leave Room on the room page leave the server when the connection is
+  closed.
 - Mobs no longer walk through walls online or get stuck on them offline. They now steer
   around walls to their target with one flow-field pathfinder that the server and the offline AI
   share (`src/gameplay/pathfinding.py`, see `docs/decisions/0002-mob-pathfinding.md`), and the

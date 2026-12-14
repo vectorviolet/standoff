@@ -14,7 +14,10 @@ import pytest
 
 from app.lobby_scene import BROWSER_ROWS, LobbyScene
 from net.commands import Command
+from net.fields import NAME_MAX
 from net.player_info import PlayerInfo
+from net.room import Room
+from net.validate import check_from_client
 from ui.widgets import InputObject
 from util.constants import (
     CHARACTER_LIST,
@@ -235,6 +238,7 @@ class FakeGame:
         self.sounds = {}
         self.mode = None
         self.player_info = None
+        self.profile = None
         self.audio = FakeAudio()
         self.size = (1920, 1080)
         self.window = pygame.Surface((100, 100))
@@ -249,6 +253,7 @@ class FakeGame:
         self.connect_to_server = Spy()
         self.disconnect_from_server = Spy()
         self.start = Spy()
+        self.request_leave_room = Spy()
 
 
 def make_scene(**overrides):
@@ -367,21 +372,15 @@ def test_handle_event_dispatches_to_the_current_panels_handler():
     assert scene.panel_manager.current_panel == "player_menu"
 
 
-def test_update_polls_connection_only_on_server_or_mode_menu():
+def test_update_polls_the_connection_on_any_page():
     scene = make_scene()
     scene._poll_connection = Spy()
 
-    scene.panel_manager.current_panel = "main_menu"
-    scene.update()
-    assert scene._poll_connection.calls == []
+    for page in ("main_menu", "server_menu", "mode_menu"):
+        scene.panel_manager.current_panel = page
+        scene.update()
 
-    scene.panel_manager.current_panel = "server_menu"
-    scene.update()
-    assert len(scene._poll_connection.calls) == 1
-
-    scene.panel_manager.current_panel = "mode_menu"
-    scene.update()
-    assert len(scene._poll_connection.calls) == 2
+    assert len(scene._poll_connection.calls) == 3
 
 
 def test_sync_soft_keyboard_starts_and_stops_text_input(monkeypatch):
@@ -804,7 +803,9 @@ def test_poll_connection_success_announces_player_and_opens_lobby(monkeypatch):
     scene = make_scene()
     scene._connecting = True
     scene.game.client.is_connected = True
-    scene.game.player_info = PlayerInfo(name="Bob", character_name="hitman")
+    scene.panel_manager.current_panel = "mode_menu"
+    scene.game.profile = ("Bob", "hitman")
+    scene.game.player_info = PlayerInfo()  # what the server's first UPDATE_ROOM left
 
     scene._poll_connection()
 
@@ -813,6 +814,19 @@ def test_poll_connection_success_announces_player_and_opens_lobby(monkeypatch):
     assert command == Command.SET_PLAYER
     assert value == ["Bob", "hitman"]
     assert scene.panel_manager.current_panel == "server_lobby_menu"
+
+
+def test_poll_connection_announces_but_stays_put_when_the_player_went_back():
+    scene = make_scene()
+    scene._connecting = True
+    scene.game.client.is_connected = True
+    scene.game.profile = ("Bob", "hitman")
+    scene.panel_manager.current_panel = "main_menu"
+
+    scene._poll_connection()
+
+    assert scene.game.client.send.calls[0][0] == (Command.SET_PLAYER, ["Bob", "hitman"])
+    assert scene.panel_manager.current_panel == "main_menu"
 
 
 def test_poll_connection_times_out(monkeypatch):
@@ -871,10 +885,16 @@ def test_create_room_online_sends_create_room(assets):
 def test_create_room_offline_starts_a_local_match(assets):
     scene = make_scene()
     scene.game.mode = Mode.OFFLINE
-    scene.game.player_info = PlayerInfo(name="Solo", character_name="hitman")
+    scene.game.profile = ("Solo", "hitman")
+    # After hosting, player_info is the server's blank default (#40 review).
+    scene.game.player_info = PlayerInfo(name="Player 1", character_name="robot")
 
     scene.create_room("level2")
 
+    assert (scene.game.player_info.name, scene.game.player_info.character_name) == (
+        "Solo",
+        "hitman",
+    )
     assert len(scene.game.start.calls) == 1
     assert scene.game.player_info.room is not None
     assert scene.game.player_info.is_ruler is True
@@ -1025,15 +1045,26 @@ def test_show_room_list_does_not_auto_join_a_full_room():
 # ── room menu ────────────────────────────────────────────────────────────────
 
 
-def test_room_menu_action_button_sends_the_command_for_the_current_action():
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        ("start", Command.START_GAME),
+        ("join", Command.JOIN_GAME),
+        ("ready", Command.JOIN_GAME),  # readies, or drops into a running match
+        ("unready", Command.GET_UNREADY),
+    ],
+)
+def test_room_menu_action_button_sends_the_command_for_the_current_action(
+    action, expected
+):
     scene = make_scene()
-    scene.room_action = "ready"
+    scene.room_action = action
     scene.panel_manager["room_menu"]["action_button"].clicked = True
 
     scene._handle_room_menu(click_up())
 
     (command,), _ = scene.game.client.send.calls[0]
-    assert command == Command.GET_READY
+    assert command == expected
 
 
 def test_room_menu_action_button_does_nothing_without_a_pending_action():
@@ -1048,12 +1079,42 @@ def test_room_menu_action_button_does_nothing_without_a_pending_action():
 
 def test_room_menu_leave_room_button():
     scene = make_scene()
+    scene.game.client.is_connected = True
     scene.panel_manager["room_menu"]["leave_room"].clicked = True
 
     scene._handle_room_menu(click_up())
 
-    (command,), _ = scene.game.client.send.calls[0]
-    assert command == Command.LEAVE_ROOM
+    assert len(scene.game.request_leave_room.calls) == 1
+    assert scene.game.client.send.calls == []
+
+
+def test_room_menu_leave_room_with_a_closed_connection_goes_back_to_the_menu():
+    scene = make_scene()
+    scene.game.client.is_connected = False
+    scene.panel_manager.current_panel = "room_menu"
+    scene.panel_manager["room_menu"]["leave_room"].clicked = True
+
+    scene._handle_room_menu(click_up())
+
+    assert scene.game.request_leave_room.calls == []  # no answer would come
+    assert len(scene.game.disconnect_from_server.calls) == 1
+    assert scene.panel_manager.current_panel == "mode_menu"
+
+
+@pytest.mark.parametrize("connected", [True, False])
+def test_escape_on_the_room_page_always_leaves(connected):
+    scene = make_scene()
+    scene.game.client.is_connected = connected
+    scene.panel_manager.current_panel = "room_menu"
+
+    scene.handle_back()
+
+    if connected:
+        assert len(scene.game.request_leave_room.calls) == 1
+        assert scene.panel_manager.current_panel == "room_menu"  # the answer moves us
+    else:
+        assert len(scene.game.disconnect_from_server.calls) == 1
+        assert scene.panel_manager.current_panel == "mode_menu"
 
 
 # ── lobby actions ────────────────────────────────────────────────────────────
@@ -1069,6 +1130,18 @@ def test_set_player_stores_info_and_announces_it():
     (command, value), _ = scene.game.client.send.calls[0]
     assert command == Command.SET_PLAYER
     assert value == ["Alice", "robot"]
+
+
+def test_set_player_cuts_a_name_the_server_would_refuse():
+    """The server drops a SET_PLAYER with a very long name, and the character with it."""
+    scene = make_scene()
+
+    scene.set_player("a" * 300, "robot")
+
+    (command, value), _ = scene.game.client.send.calls[0]
+    check_from_client(command, value, sender_id=1)
+    assert value == ["a" * NAME_MAX, "robot"]
+    assert scene.game.profile == ("a" * NAME_MAX, "robot")
 
 
 def test_join_room_only_sends_online():
@@ -1125,6 +1198,13 @@ def test_update_room_is_a_no_op_without_a_room():
     assert scene.panel_manager.current_panel == "main_menu"
 
 
+def _room_of(*players, started=False):
+    room = Room(1, "level1", {1: (0, 0), 2: (1, 1), 3: (2, 2)})
+    room.extend(players)
+    room.started = started
+    return room
+
+
 def test_update_players_in_room_labels_ruler_ready_and_pending():
     scene = make_scene()
     ruler = PlayerInfo(1, name="Ruler")
@@ -1132,8 +1212,8 @@ def test_update_players_in_room_labels_ruler_ready_and_pending():
     ready = PlayerInfo(2, name="Ready")
     ready.is_ready = True
     pending = PlayerInfo(3, name="Pending")
-    room = [ruler, ready, pending]
-    scene.game.player_info = pending  # a guest -> "join" action
+    room = _room_of(ruler, ready, pending)
+    scene.game.player_info = pending
 
     scene.update_players_in_room(room)
 
@@ -1147,7 +1227,32 @@ def test_update_players_in_room_labels_ruler_ready_and_pending():
     )
     assert (scene.room_slots[2].text, scene.room_slots[2].color) == ("Pending", White)
     assert scene.room_slots[3].active is False
-    assert scene.room_action == "join"
+    assert scene.room_action_button.enabled is True
+
+
+@pytest.mark.parametrize(
+    ("started", "is_ready", "action", "label"),
+    [
+        (False, False, "ready", "READY"),
+        (False, True, "unready", "UNREADY"),
+        (True, False, "join", "JOIN GAME"),
+        (True, True, "join", "JOIN GAME"),
+    ],
+)
+def test_guest_button_toggles_ready_until_the_match_runs(
+    started, is_ready, action, label
+):
+    scene = make_scene()
+    ruler = PlayerInfo(1, name="Ruler")
+    ruler.is_ruler = True
+    guest = PlayerInfo(2, name="Guest")
+    guest.is_ready = is_ready
+    scene.game.player_info = guest
+
+    scene.update_players_in_room(_room_of(ruler, guest, started=started))
+
+    assert scene.room_action == action
+    assert scene.room_action_button.label == label
     assert scene.room_action_button.enabled is True
 
 

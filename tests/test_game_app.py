@@ -5,6 +5,7 @@ instance via object.__new__(Game), which skips __init__ entirely, then
 attach only what the method under test touches.
 """
 
+import queue
 from types import SimpleNamespace
 
 import pygame
@@ -59,6 +60,9 @@ class FakeLobby:
     def reflow(self):
         self.calls.append(("reflow",))
 
+    def update(self):
+        self.calls.append(("update",))
+
     def handle_back(self):
         self.calls.append(("handle_back",))
 
@@ -101,6 +105,9 @@ class FakeGameplay:
     def draw_debug_borders(self):
         self.calls.append(("draw_debug_borders",))
 
+    def update(self):
+        self.calls.append(("update",))
+
     @staticmethod
     def debug_lines():
         return ["scene line"]
@@ -115,6 +122,31 @@ class FakeGameplay:
         )
 
 
+class FakeBaseClient:
+    """Stands in for BaseClient in `_connect`: keeps the callbacks the game gave it."""
+
+    def __init__(self, on_message, on_disconnect=None, on_status=None, protocol=None):
+        self.on_message = on_message
+        self.on_disconnect = on_disconnect
+        self.on_status = on_status
+        self.is_connected = True
+        self.sent = []
+        self.addresses = []
+
+    def connect(self, address):
+        self.addresses.append(address)
+        return True
+
+    def send(self, command, value=None):
+        self.sent.append((command, value))
+
+    def disconnect(self):
+        self.is_connected = False
+
+
+ROOM = {"id": 1, "map_name": "level2", "players": 1, "size": 2, "started": False}
+
+
 def make_game(**overrides):
     game = object.__new__(Game)
     game.client = FakeClient()
@@ -127,6 +159,10 @@ def make_game(**overrides):
     game.display = SimpleNamespace(window=object())
     game.version_label = SimpleNamespace(draw=Spy())
     game._debug_text = ""
+    game._network_events = queue.SimpleQueue()
+    game._leave_room_pending = False
+    game._listening = game.client
+    game.notice = SimpleNamespace(show=Spy())
     game._is_in_debug_mode = False
     game._message_handlers = {
         Command.SET_PLAYER_COUNT: lambda v: game.lobby.update_player_count(v),
@@ -279,24 +315,6 @@ def test_disconnect_from_server_skips_the_message_when_not_connected():
 # ── server-lost handling ─────────────────────────────────────────────────────
 
 
-def test_on_server_lost_ignores_a_stale_client():
-    game = make_game()
-    other_client = FakeClient()
-
-    game._on_server_lost(other_client)  # not game.client -- ignored
-
-    assert game.lobby.calls == []
-
-
-def test_on_server_lost_ignores_our_own_host_teardown():
-    game = make_game()
-    game.server = SimpleNamespace()  # we're still "hosting" -- this is our own exit()
-
-    game._on_server_lost(game.client)
-
-    assert game.lobby.calls == []
-
-
 def test_on_server_lost_leaves_the_match_when_mid_game():
     game = make_game()
     gameplay = FakeGameplay()
@@ -304,7 +322,7 @@ def test_on_server_lost_leaves_the_match_when_mid_game():
     game.active_scene = gameplay
     game.leave_match = Spy()
 
-    game._on_server_lost(game.client)
+    game._on_server_lost()
 
     assert game.leave_match.calls == [((), {"to_lobby": True})]
 
@@ -313,7 +331,7 @@ def test_on_server_lost_does_nothing_from_the_lobby():
     game = make_game()
     game.leave_match = Spy()
 
-    game._on_server_lost(game.client)
+    game._on_server_lost()
 
     assert game.leave_match.calls == []
 
@@ -396,9 +414,9 @@ def test_get_data_ignores_falsy_payloads():
 def test_get_data_dispatches_to_the_matching_handler():
     game = make_game()
 
-    game.get_data({"command": Command.LIST_ROOMS, "value": ["room1"]})
+    game.get_data({"command": Command.LIST_ROOMS, "value": [ROOM]})
 
-    assert ("show_room_list", ["room1"]) in game.lobby.calls
+    assert ("show_room_list", [ROOM]) in game.lobby.calls
 
 
 def test_get_data_unknown_command_is_ignored():
@@ -432,8 +450,13 @@ def test_on_update_room_ignores_a_falsy_value():
     assert game.lobby.calls == []
 
 
+def in_room(game):
+    game.player_info = SimpleNamespace(id=1, room=object())
+
+
 def test_on_start_game_calls_start(monkeypatch):
     game = make_game()
+    in_room(game)
     game.start = Spy()
 
     game._on_start_game(None)
@@ -653,54 +676,6 @@ def test_no_panel_is_exposed_when_the_match_shows_none():
     assert game.panel_manager is None
 
 
-class MatchEndedByTheNetworkThread(Game):
-    """`gameplay` reads as the scene once, then as None: `_on_server_lost` ends
-    the match from another thread between two reads."""
-
-    def __init__(self, scene):
-        self._reads = 0
-        self._scene = scene
-
-    @property
-    def gameplay(self):
-        self._reads += 1
-        return self._scene if self._reads == 1 else None
-
-    @gameplay.setter
-    def gameplay(self, value):
-        pass
-
-
-def racing_game():
-    scene = FakeGameplay()
-    game = MatchEndedByTheNetworkThread(scene)
-    for name, value in vars(make_game(mouse=SimpleNamespace(position=(0, 0)))).items():
-        if name not in ("_reads", "_scene"):
-            setattr(game, name, value)
-    game.active_scene = scene
-    return game, scene
-
-
-def test_the_debug_lines_read_the_match_once():
-    game, _ = racing_game()
-
-    assert "scene line" in game.debug_lines()
-
-
-def test_the_borders_read_the_match_once():
-    game, scene = racing_game()
-
-    game.draw_debug_borders()
-
-    assert ("draw_debug_borders",) in scene.calls
-
-
-def test_the_panels_read_the_match_once():
-    game, scene = racing_game()
-
-    assert game.panel_manager is scene.panels
-
-
 def test_borders_in_a_match_are_the_gameplay_scenes():
     game = make_game()
     gameplay = FakeGameplay()
@@ -822,3 +797,402 @@ def test_exit_skips_the_disconnect_message_when_not_connected(monkeypatch):
 
     assert game.client.sent == []
     assert game.client.disconnect_calls == 1
+
+
+# -- network messages are handled on the main loop (#37) ----------------------
+
+
+class MatchEndsMidHandler(FakeGameplay):
+    """What the old code could hit: the main thread leaves the match between a
+    handler's `if self.gameplay:` and its next use of `self.gameplay`."""
+
+    def __init__(self, game):
+        super().__init__()
+        self.game = game
+
+    def update_player_position(self, *args):
+        super().update_player_position(*args)
+        self.game.leave_match(to_lobby=False)
+
+
+def connected_game(monkeypatch):
+    """A game whose `_connect` built a FakeBaseClient; calling its callbacks
+    stands in for the network thread."""
+    monkeypatch.setattr("app.game.BaseClient", FakeBaseClient)
+    monkeypatch.setattr("app.game.make_protocol", lambda: None)
+    game = make_game()
+    game._connect(("127.0.0.1", 1))
+    return game
+
+
+def in_match(game, scene):
+    game.gameplay, game.active_scene = scene, scene
+    game.mode = Mode.OFFLINE
+
+
+def move(position=(1, 2)):
+    return {"command": Command.UPDATE_PLAYER, "value": [1, position, 0, True]}
+
+
+def test_the_network_thread_only_queues_a_message(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = MatchEndsMidHandler(game)
+    in_match(game, scene)
+
+    game.client.on_message(move())  # runs on the network thread
+
+    assert scene.calls == []  # nothing ran there
+    assert game.gameplay is scene  # and the match is untouched
+
+
+def test_a_message_that_arrives_after_leaving_the_match_does_nothing(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.client.on_message(move())
+
+    game.leave_match(to_lobby=False)
+    game.update()  # must not raise
+
+    assert scene.calls == []
+    assert game.active_scene is game.lobby
+
+
+def test_the_main_loop_handles_queued_messages_before_the_scene_update(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.client.on_message(move((1, 1)))
+    game.client.on_message(move((2, 2)))
+    game.client.on_message(move((3, 3)))
+
+    game.update()
+
+    assert [call for call in scene.calls if call[0] == "update_player_position"] == [
+        ("update_player_position", (1, (1, 1))),
+        ("update_player_position", (1, (2, 2))),
+        ("update_player_position", (1, (3, 3))),
+    ]
+    assert scene.calls[-1] == ("update",)  # all handled first, in arrival order
+
+
+def test_messages_and_the_lost_connection_keep_their_order(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.mode = Mode.ONLINE
+    game.client.is_connected = False
+    game.client.on_message(move())
+    game.client.on_disconnect()
+
+    game.update()
+
+    assert ("update_player_position", (1, (1, 2))) in scene.calls  # before the loss
+    assert game.gameplay is None  # the match ended on this frame, not on the thread
+    assert ("open_panel", "main_menu") in game.lobby.calls
+
+
+def test_a_lost_connection_waits_for_the_main_loop(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.mode = Mode.ONLINE
+    game.client.is_connected = False
+
+    game.client.on_disconnect()
+
+    assert game.gameplay is scene  # still in the match until the next frame
+    game.update()
+    assert game.gameplay is None
+    assert ("open_panel", "main_menu") in game.lobby.calls
+
+
+def test_items_of_a_replaced_client_are_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    old_client = game.client
+    game._connect(("127.0.0.1", 2))  # the SERVER menu points us elsewhere
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.mode = Mode.ONLINE
+
+    old_client.on_message(move())
+    old_client.on_disconnect()
+    old_client.on_status("old status")
+    game.update()
+
+    assert scene.calls == [("update",)]  # only the scene's own update ran
+    assert game.gameplay is scene
+    assert game._debug_text != "old status"
+
+
+def test_the_client_status_reaches_the_log_on_the_main_loop(monkeypatch):
+    game = connected_game(monkeypatch)
+
+    game.client.on_status("[CLIENT] connected")
+    assert game._debug_text == ""
+    game.update()
+
+    assert game._debug_text == "[CLIENT] connected"
+
+
+def test_only_what_is_queued_at_the_frame_start_is_handled(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    handled = []
+
+    def feed(_value):  # a message whose handler makes the network thread add more
+        handled.append("feed")
+        game.client.on_message({"command": "!FEED"})
+
+    game._message_handlers["!FEED"] = feed
+    game.client.on_message({"command": "!FEED"})
+
+    game.update()
+    assert handled == ["feed"]  # the one queued at the start, not the one it added
+    game.update()
+    assert handled == ["feed", "feed"]
+
+
+def test_a_burst_of_stale_positions_is_all_handled_in_order(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    for i in range(5000):
+        game.client.on_message(move((i, i)))
+
+    game.update()
+
+    positions = [c[1][1] for c in scene.calls if c[0] == "update_player_position"]
+    assert positions == [(i, i) for i in range(5000)]
+
+
+def test_the_menus_get_their_messages_too(monkeypatch):
+    game = connected_game(monkeypatch)
+
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
+    assert game.lobby.calls == []
+    game.update()
+
+    assert ("show_room_list", [ROOM]) in game.lobby.calls
+
+
+def test_a_message_that_raises_does_not_drop_the_rest(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+
+    def boom(_value):
+        raise ValueError("bad payload")
+
+    game._message_handlers["!BOOM"] = boom
+    game.client.on_message({"command": "!BOOM"})
+    game.client.on_message(move())
+
+    with pytest.raises(ValueError):
+        game.update()
+    game.update()  # the next frame carries on with the queue
+
+    assert ("update_player_position", (1, (1, 2))) in scene.calls
+
+
+def test_exit_requested_by_the_server_runs_on_the_main_loop(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.player_info = SimpleNamespace(id=7)
+    game.exit = Spy()
+    client = game.client
+
+    client.on_message({"command": Command.DISCONNECT, "value": 7})
+    assert game.exit.calls == []
+    game.update()
+
+    assert len(game.exit.calls) == 1
+    assert client.is_connected is False
+
+
+# A late START_GAME after the player left the room must not start a match.
+
+
+def test_a_start_game_that_crosses_our_leave_room_does_not_start_a_match(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.start = Spy()
+    game.request_leave_room()  # the player clicked Leave Room ...
+    assert (Command.LEAVE_ROOM, None) in game.client.sent
+
+    # ... while the server's START_GAME was already on its way, ahead of its answer.
+    game.client.on_message({"command": Command.START_GAME})
+    game.client.on_message({"command": Command.LEAVE_ROOM, "value": None})
+    game.update()
+
+    assert game.start.calls == []
+
+
+def test_start_game_after_the_leave_was_answered_starts_a_match(monkeypatch):
+    game = connected_game(monkeypatch)
+    in_room(game)
+    game.start = Spy()
+    game.request_leave_room()
+    game.client.on_message({"command": Command.LEAVE_ROOM, "value": None})
+    game.client.on_message({"command": Command.START_GAME})  # joined another room
+    game.update()
+
+    assert len(game.start.calls) == 1
+
+
+def test_a_reconnect_forgets_a_leave_that_was_never_answered(monkeypatch):
+    game = connected_game(monkeypatch)
+    in_room(game)
+    game.start = Spy()
+    game.request_leave_room()
+
+    game._connect(("127.0.0.1", 2))
+    game.client.on_message({"command": Command.START_GAME})
+    game.update()
+
+    assert len(game.start.calls) == 1
+
+
+# -- a dial still pending when the client is replaced (#40) --------------------
+
+
+def test_a_dial_that_finishes_after_the_client_was_replaced_is_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    old_client = game.client
+    game._connect(("127.0.0.1", 2))  # hosting replaces the startup client
+
+    game._dial(old_client, ("127.0.0.1", 1))  # the old connect finishes now
+
+    assert old_client.is_connected is False  # it must not join the new server
+
+
+def test_a_dial_of_the_current_client_stays_connected(monkeypatch):
+    game = connected_game(monkeypatch)
+
+    game._dial(game.client, ("127.0.0.1", 1))
+
+    assert game.client.is_connected is True
+
+
+# -- leaving a server on purpose (#39 review) ----------------------------------
+
+
+def test_events_queued_before_a_deliberate_disconnect_are_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
+    game.client.on_message({"command": Command.SET_PLAYER_COUNT, "value": 2})
+    game.client.on_status("[CLIENT] something")
+
+    game.disconnect_from_server()
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})  # late
+    game.client.on_disconnect()  # its own teardown
+    game.update()
+
+    assert game.lobby.calls == [("update",)]
+    assert game._debug_text == ""
+
+
+def test_the_teardown_of_a_deliberate_disconnect_still_runs(monkeypatch):
+    game = connected_game(monkeypatch)
+    client = game.client
+    game.server = SimpleNamespace(close=Spy())
+
+    game.disconnect_from_server()
+
+    assert (Command.DISCONNECT, None) in client.sent
+    assert client.is_connected is False
+    assert game.server is None
+
+
+def test_a_dial_that_finishes_after_a_deliberate_disconnect_is_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    client = game.client
+    client.is_connected = False  # still dialing
+    game.disconnect_from_server()
+
+    game._dial(client, ("127.0.0.1", 1))  # connects now
+
+    assert client.is_connected is False
+
+
+def test_a_new_connection_listens_again_after_a_deliberate_disconnect(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.disconnect_from_server()
+
+    game._connect(("127.0.0.1", 2))
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
+    game.update()
+
+    assert ("show_room_list", [ROOM]) in game.lobby.calls
+
+
+def test_a_second_start_game_does_not_restart_the_running_match(monkeypatch):
+    game = connected_game(monkeypatch)
+    scene = FakeGameplay()
+    in_match(game, scene)
+    game.start = Spy()
+
+    game.client.on_message({"command": Command.START_GAME})
+    game.update()
+
+    assert game.start.calls == []
+    assert game.gameplay is scene
+
+
+# -- the safety net around a message's handler (second review of #39) ------------
+
+
+def boom_game(monkeypatch, in_a_match):
+    game = connected_game(monkeypatch)
+    monkeypatch.setattr(Game, "reraise_handler_errors", False)
+    game.notice = SimpleNamespace(show=Spy())
+
+    def boom(_value):
+        raise RuntimeError("a handler failed")
+
+    game._message_handlers["!BOOM"] = boom
+    if in_a_match:
+        scene = FakeGameplay()
+        in_match(game, scene)
+        game.mode = Mode.ONLINE
+    return game
+
+
+@pytest.mark.parametrize("in_a_match", [False, True])
+def test_a_failing_handler_ends_the_connection_and_shows_the_main_menu(
+    monkeypatch, in_a_match
+):
+    game = boom_game(monkeypatch, in_a_match)
+    client = game.client
+    client.on_message({"command": "!BOOM"})
+    client.on_message(move())  # of the connection we leave: dropped
+
+    game.update()  # must not raise
+
+    assert client.is_connected is False
+    assert game.gameplay is None
+    assert game.lobby.panel_manager.current_panel == "main_menu"
+    ((key, text), _) = game.notice.show.calls[0]
+    assert "bad data" in text
+    game.update()
+    assert len(game.notice.show.calls) == 1
+
+
+def test_a_failing_handler_still_fails_the_tests(monkeypatch):
+    game = connected_game(monkeypatch)  # the fixture's reraise_handler_errors=True
+    game._message_handlers["!BOOM"] = lambda _v: 1 / 0
+    game.client.on_message({"command": "!BOOM"})
+
+    with pytest.raises(ZeroDivisionError):
+        game.update()
+
+
+def test_a_start_game_without_a_room_builds_no_scene(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.player_info = SimpleNamespace(id=1, room=None)  # right after connecting
+    game.start = Spy()
+
+    game.client.on_message({"command": Command.START_GAME})
+    game.update()
+
+    assert game.start.calls == []
+    assert "without a room" in game._debug_text

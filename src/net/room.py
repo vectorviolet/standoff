@@ -4,7 +4,15 @@ import pygame
 import random
 
 from util.constants import MAX_ROOM_SIZE, SPAWN_RATE, TILE_WIDTH, TILE_HEIGHT
+from net.fields import MAX_BASES, is_int, is_map_name
 from net.player_info import PlayerInfo, MobInfo, _require, _as_point
+
+
+def _as_started(value) -> bool:
+    """The wire's ``started`` flag (a 0.2.1 server does not send it)."""
+    if not isinstance(value, bool):
+        raise ValueError(f"started must be a boolean, got {value!r}")
+    return value
 
 
 class Room(list[PlayerInfo]):
@@ -32,7 +40,8 @@ class Room(list[PlayerInfo]):
         self.is_public = is_public
         # True once the match has started, so a player who joins (or readies up)
         # afterwards can be dropped straight into the game in progress instead of
-        # being stranded in the lobby. Server-authoritative; not serialized.
+        # being stranded in the lobby. Server-authoritative; sent to the clients,
+        # whose room button depends on it (ready/unready or join game).
         self.started = False
 
         # Mob spawner
@@ -105,6 +114,7 @@ class Room(list[PlayerInfo]):
             "size": self.size,
             "is_online": self.is_online,
             "is_public": self.is_public,
+            "started": self.started,
             "base_points": [
                 [number, list(point)] for number, point in self.base_points.items()
             ],
@@ -116,23 +126,36 @@ class Room(list[PlayerInfo]):
         # Decodes bytes from a possibly hostile peer: every malformed shape must
         # degrade to ValueError (a dropped message), never KeyError/TypeError
         # (a crashed decode thread). See the guards in player_info.py.
+        entries = data.get("base_points", [])
+        if not isinstance(entries, list) or len(entries) > MAX_BASES:
+            raise ValueError("base_points must be a short list")
         base_points = {}
-        for entry in data.get("base_points", []):
-            try:
-                number, point = entry
-                number = int(number)
-            except (TypeError, ValueError) as exc:
-                raise ValueError(f"malformed base_points entry {entry!r}") from exc
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+                raise ValueError(f"malformed base_points entry {entry!r}")
+            number, point = entry
+            if not is_int(number):
+                raise ValueError(f"base number must be an integer, got {number!r}")
             base_points[number] = _as_point(point)
 
+        room_id = _require(data, "id")
+        map_name = _require(data, "map_name")
+        if not is_int(room_id):
+            raise ValueError(f"room id must be an integer, got {room_id!r}")
+        if not is_map_name(map_name):
+            raise ValueError(f"not a map name: {map_name!r}")
+        players = data.get("players", [])
+        if not isinstance(players, list):
+            raise ValueError("room players must be a list")
         room = cls(
-            _require(data, "id"),
-            _require(data, "map_name"),
+            room_id,
+            map_name,
             base_points,
             data.get("is_online", True),
             data.get("is_public", True),
         )
-        for player in data.get("players", []):  # already PlayerInfo (object_hook)
+        room.started = _as_started(data.get("started", False))
+        for player in players:  # already PlayerInfo (object_hook)
             if not isinstance(player, PlayerInfo):
                 raise ValueError(
                     f"room players must be PlayerInfo, got {type(player).__name__}"

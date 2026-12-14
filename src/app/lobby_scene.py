@@ -61,6 +61,7 @@ from app.scene import Scene
 from gameplay.controls import is_android
 from gameplay.map import Map
 from net.commands import Command
+from net.fields import clean_name
 from net.player_info import PlayerInfo
 from net.room import Room
 from ui.widgets import (
@@ -97,7 +98,7 @@ class LobbyScene(Scene):
         self._recompute_ui_scale()
 
         self.selected_character = 0
-        self.room_action: str | None = None  # 'start' | 'ready' | 'unready'
+        self.room_action: str | None = None  # 'start' | 'join' | 'ready' | 'unready'
 
         self._load_panels()
         self._build_dynamic_objects()
@@ -290,7 +291,7 @@ class LobbyScene(Scene):
             hover_color=Red,
             text="",
         )
-        # This button is a contextual toggle (start / ready / unready); its sound
+        # This button is a contextual toggle (start / join / ready / unready); its sound
         # is chosen per action in _handle_room_menu, so skip the generic click.
         self.room_action_button.plays_click = False
         pm.add_object("room_menu", "action_button", self.room_action_button)
@@ -363,8 +364,7 @@ class LobbyScene(Scene):
         self._sync_soft_keyboard()
         # Both the CONNECT menu (remote dial) and the HOST flow (loopback dial,
         # which leaves us on mode_menu) wait on an async connect.
-        if self.panel_manager.current_panel in ("server_menu", "mode_menu"):
-            self._poll_connection()
+        self._poll_connection()
 
     def _sync_soft_keyboard(self) -> None:
         # Raise the on-screen keyboard (Android) only while a text field is focused,
@@ -401,6 +401,8 @@ class LobbyScene(Scene):
         elif current == "server_lobby_menu":
             # Leaving the server lobby means leaving the server.
             self._disconnect_and_return()
+        elif current == "room_menu":
+            self._leave_room_page()
         elif current == "connect_menu":
             self.open_panel("server_lobby_menu")
         elif current == "create_room_menu":
@@ -600,13 +602,13 @@ class LobbyScene(Scene):
             return
         if self.game.client.is_connected:
             self._connecting = False
-            if self.game.player_info is not None:
-                self.game.client.send(
-                    Command.SET_PLAYER,
-                    [self.game.player_info.name, self.game.player_info.character_name],
-                )
+            assert self.game.profile is not None, "set_player runs before connecting"
+            self.game.client.send(Command.SET_PLAYER, list(self.game.profile))
             self._set_server_status("Connected!", Green)
-            self.open_panel("server_lobby_menu")
+            # Only from the page that dialed: someone who went back meanwhile
+            # stays where they are (but is announced, and so connected).
+            if self.panel_manager.current_panel in ("server_menu", "mode_menu"):
+                self.open_panel("server_lobby_menu")
         elif pygame.time.get_ticks() > self._connect_deadline:
             self._connecting = False
             self._set_server_status("Could not connect", Red)
@@ -694,7 +696,9 @@ class LobbyScene(Scene):
             command, sound_key = {
                 "start": (Command.START_GAME, "click"),
                 "join": (Command.JOIN_GAME, "switch_ready"),
-                "ready": (Command.GET_READY, "switch_ready"),
+                # JOIN_GAME, not GET_READY: the server readies us, or drops us in
+                # if the match started meanwhile (or a 0.2.1 server didn't say so).
+                "ready": (Command.JOIN_GAME, "switch_ready"),
                 "unready": (Command.GET_UNREADY, "switch_unready"),
             }[self.room_action]
             self.game.client.send(command)
@@ -702,11 +706,23 @@ class LobbyScene(Scene):
             if sound is not None:
                 pygame.mixer.Channel(SFX_CHANNEL).play(sound)
         if self._clicked(panel["leave_room"], event):
-            self.game.client.send(Command.LEAVE_ROOM)
+            self._leave_room_page()
+
+    def _leave_room_page(self) -> None:
+        """Leave Room (button or Esc). The server's answer brings us to the hub;
+        with the connection closed no answer comes, so leave the server."""
+        if self.game.client.is_connected:
+            self.game.request_leave_room()
+        else:
+            self._disconnect_and_return()
 
     # Lobby actions (button-triggered; orchestrate session + network)
 
     def set_player(self, name, character_name) -> None:
+        # The name field has no limit; the server cleans names the same way, but
+        # drops a message with a very long one, and the character with it.
+        name = clean_name(name, "")
+        self.game.profile = (name, character_name)
         self.game.player_info = PlayerInfo(name=name, character_name=character_name)
         self.game.client.send(Command.SET_PLAYER, [name, character_name])
 
@@ -720,7 +736,11 @@ class LobbyScene(Scene):
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
         elif self.game.mode == Mode.OFFLINE:
-            assert self.game.player_info is not None, "set_player runs first"
+            # A fresh player from the chosen name and character: after hosting or
+            # connecting, game.player_info is the server's (and may be blank).
+            assert self.game.profile is not None, "set_player runs first"
+            name, character = self.game.profile
+            self.game.player_info = PlayerInfo(name=name, character_name=character)
             Room(1, map_name, base_points, False).add_player(
                 self.game.player_info, True
             )
@@ -773,8 +793,13 @@ class LobbyScene(Scene):
             self.room_action_button.set_label("START GAME")
             self.room_action_button.set_enabled(all_ready)
         else:
-            # One button for guests: ready up before the match, or drop into a
-            # match already in progress. The server picks which, per room.started.
-            self.room_action = "join"
-            self.room_action_button.set_label("JOIN GAME")
+            # Guests: drop into a match already in progress, or toggle ready
+            # while the room waits for the ruler to start.
+            if room.started:
+                self.room_action, label = "join", "JOIN GAME"
+            elif me.is_ready:
+                self.room_action, label = "unready", "UNREADY"
+            else:
+                self.room_action, label = "ready", "READY"
+            self.room_action_button.set_label(label)
             self.room_action_button.set_enabled(True)

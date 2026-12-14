@@ -19,6 +19,7 @@ import pytest
 from net.wire import make_protocol, WIRE_TYPES
 from net.player_info import PlayerInfo, MobInfo
 from net.room import Room
+from util.constants import CHARACTER_LIST
 from pygamine import ProtocolError
 from _util import FakeSocket
 
@@ -52,13 +53,13 @@ def test_wire_types_registered():
 def test_player_without_room_round_trips():
     """A bare PlayerInfo (no room) comes back as a PlayerInfo with room None and
     its tuples (position) restored — base_point None stays None, not ()."""
-    player = PlayerInfo(3, name="carol", character_name="green")
+    player = PlayerInfo(3, name="carol", character_name="robot")
     player.position = (12, 34)
 
     out = _round_trip(player)
 
     assert isinstance(out, PlayerInfo)
-    assert (out.id, out.name, out.character_name) == (3, "carol", "green")
+    assert (out.id, out.name, out.character_name) == (3, "carol", "robot")
     assert out.position == (12, 34) and isinstance(out.position, tuple)
     assert out.base_point is None
     assert out.room is None
@@ -183,3 +184,14 @@ def test_malformed_payload_is_dropped_not_crashed(label, payload):
 
     with pytest.raises(ProtocolError):
         proto.recv(FakeSocket(writer.sent))
+
+
+def test_a_player_with_an_unknown_character_decodes_with_the_default():
+    """A 0.2.1 host can send a blank or unknown character; the game has no art
+    for it and would close on the asset lookup (#40)."""
+    player = PlayerInfo(3, name="carol", character_name="")
+    player.character_name = "nobody"  # what an old server held
+
+    out = _round_trip(player)
+
+    assert out.character_name == CHARACTER_LIST[0]

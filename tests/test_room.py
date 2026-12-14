@@ -9,7 +9,7 @@ BASE_POINTS = {1: (100, 100), 2: (200, 200), 3: (300, 300), 4: (400, 400)}
 
 
 def make_room(**overrides):
-    kwargs = dict(room_id="r1", map_name="level1", base_points=dict(BASE_POINTS))
+    kwargs = dict(room_id=1, map_name="level1", base_points=dict(BASE_POINTS))
     kwargs.update(overrides)
     return Room(**kwargs)
 
@@ -133,16 +133,29 @@ def test_to_dict_from_dict_round_trips_roster_and_base_points():
     assert restored[0].room is restored
 
 
+def test_started_survives_the_wire_and_defaults_to_false():
+    room = make_room()
+    room.started = True
+    data = room.to_dict()
+    assert Room.from_dict(data).started is True
+
+    del data["started"]  # a 0.2.1 server does not send it
+    assert Room.from_dict(data).started is False
+
+
+def test_from_dict_rejects_a_started_that_is_not_a_boolean():
+    with pytest.raises(ValueError):
+        Room.from_dict({**make_room().to_dict(), "started": 1})
+
+
 def test_from_dict_rejects_a_malformed_base_points_entry():
     with pytest.raises(ValueError):
-        Room.from_dict(
-            {"id": "r1", "map_name": "level1", "base_points": [["not-a-pair"]]}
-        )
+        Room.from_dict({"id": 1, "map_name": "level1", "base_points": [["not-a-pair"]]})
 
 
 def test_from_dict_rejects_players_that_are_not_already_decoded():
     data = {
-        "id": "r1",
+        "id": 1,
         "map_name": "level1",
         "base_points": [],
         "players": [

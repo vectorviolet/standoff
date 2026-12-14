@@ -68,7 +68,7 @@ def test_two_clients_create_and_join_a_room(free_port):
 
     try:
         host.send("!SET_PLAYER", ["Host", "knight"])
-        host.send("!CREATE_ROOM", ("level2", {0: (0, 0), 1: (10, 10)}))
+        host.send("!CREATE_ROOM", ("level2", {1: (0, 0), 2: (10, 10)}))
         # Host is placed into the new room.
         created = _get_until(host_inbox, "!UPDATE_ROOM")
         assert created["value"] is not False
@@ -98,3 +98,64 @@ def test_disconnect_decrements_server_player_count(free_port):
 
     b.disconnect()
     gs.close()
+
+
+def _hosting_game(free_port, monkeypatch):
+    """A real Game that hosts on `free_port` through the lobby's own steps."""
+    import functools
+    import threading
+
+    import pygame
+
+    from app.game import Game
+
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+    # The startup client dials the default port and fails; keep it from racing.
+    game.host_server = functools.partial(game.host_server, free_port)
+
+    def frames(done, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not done():
+            pygame.event.pump()
+            game.update()
+            time.sleep(0.005)
+        return done()
+
+    return game, frames, threading
+
+
+@pytest.mark.parametrize("first_message_first", [False, True])
+def test_hosting_through_the_menus_keeps_the_name_and_starts_a_match(
+    free_port, monkeypatch, first_message_first
+):
+    """#40: the server's first UPDATE_ROOM replaced the chosen name and
+    character, and the poll then announced a blank player."""
+    from net.commands import Command
+
+    game, frames, _ = _hosting_game(free_port, monkeypatch)
+    try:
+        game.lobby.set_player("Rook", "hitman")
+        game.lobby.open_panel("mode_menu")
+        game.lobby._host_game()
+        if first_message_first:
+            # The server's UPDATE_ROOM is already queued when the connection
+            # is noticed: the order that blanked the player.
+            assert wait_until(lambda: game._network_events.qsize() >= 2)
+        assert frames(
+            lambda: game.lobby.panel_manager.current_panel == "server_lobby_menu"
+        )
+        game.lobby.create_room("level2")
+        assert frames(lambda: game.lobby.panel_manager.current_panel == "room_menu")
+        server = game.server
+        assert server is not None
+        assert [(p.name, p.character_name) for p in server.players.values()] == [
+            ("Rook", "hitman")
+        ], "one player: the startup connection must not join as a second one"
+        game.client.send(Command.START_GAME)
+        assert frames(lambda: game.is_game_started)
+        assert game.gameplay is not None
+        assert game.gameplay.player.name == "Rook"
+    finally:
+        game.stop_hosting()
+        game.client.disconnect()

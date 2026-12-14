@@ -305,3 +305,29 @@ def load_map_navigator(tmx_path: str | Path) -> Navigator:
         return Navigator(NavGrid(tmx.width, tmx.height, tmx.tilewidth, walls))
     except (ElementTree.ParseError, KeyError, AttributeError, TypeError) as exc:
         raise ValueError(f"corrupt map {tmx_path}: {exc!r}") from exc
+
+
+def load_map_bases(tmx_path: str | Path) -> dict[int, tuple[float, float]]:
+    """The bases of a .tmx map, {number: (x, y)}, as `gameplay.map.Map` reads them
+    (the object's tile center). Only numbers that also have a spawn point are
+    listed: a match indexes the map's spawn points by base number."""
+    try:
+        tmx = pytmx.TiledMap(str(tmx_path))
+        half_w, half_h = tmx.tilewidth / 2, tmx.tileheight / 2
+        bases: dict[int, tuple[float, float]] = {}
+        spawns: set[int] = set()
+        for obj in tmx.objects:
+            name = obj.name or ""
+            if "base" in name:
+                bases[int(name[-1:])] = (obj.x + half_w, obj.y + half_h)
+            if "spawnPoint" in name:
+                spawns.add(int(name[-1:]))
+        return {n: point for n, point in bases.items() if n in spawns}
+    except (
+        ElementTree.ParseError,
+        KeyError,
+        AttributeError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise ValueError(f"corrupt map {tmx_path}: {exc!r}") from exc

@@ -57,10 +57,10 @@ def main() -> None:
                 nav.direction(p, target, False)
 
         server = GameServer(navigator_loader=lambda _name: nav)
-        server.create_room("level2", {0: (1632, 1568), 1: (4768, 1632)})
+        server.create_room("level2", {1: (1568, 1568), 2: (4768, 1632)})
         room = server.room_list[1]
         for i, p in enumerate(points):
-            server.spawn_mob(room, MobInfo(i, room, (1632, 1568), p))
+            server.spawn_mob(room, MobInfo(i, room, (1568, 1568), p))
         server._simulate_mobs(room, 0.05)  # warm
         print(
             f"{n:>6} | {_ms(steer, 5):>13.2f} | "

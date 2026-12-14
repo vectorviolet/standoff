@@ -53,3 +53,14 @@ def free_port() -> int:
 def saves_in_tmp(tmp_path, monkeypatch):
     """Every test's SaveStore defaults to a temporary folder, never the repo's real saves/."""
     monkeypatch.setattr(SaveStore.__init__, "__defaults__", (str(tmp_path / "saves"),))
+
+
+@pytest.fixture(autouse=True)
+def our_own_errors_fail_tests(monkeypatch):
+    """Game and GameServer log an exception in a message's handler and carry on;
+    in the tests it must propagate, or a bug of ours would pass unseen."""
+    from app.game import Game
+    from net.game_server import GameServer
+
+    monkeypatch.setattr(Game, "reraise_handler_errors", True)
+    monkeypatch.setattr(GameServer, "reraise_handler_errors", True)

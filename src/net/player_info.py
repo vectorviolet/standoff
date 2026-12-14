@@ -5,7 +5,17 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from net.room import Room
 
-from util.constants import MOB_MAX_HP
+from net.fields import MAX_HP, MAX_ID, MAX_SIZE, clean_name, is_int, is_number, is_point
+from util.constants import CHARACTER_LIST, MOB_MAX_HP
+
+
+def known_character(name: object) -> str:
+    """`name` if it is a character the game has art for, else the default (the
+    first of CHARACTER_LIST). An unknown or blank one would otherwise reach the
+    asset lookup and close the game."""
+    return (
+        name if isinstance(name, str) and name in CHARACTER_LIST else CHARACTER_LIST[0]
+    )
 
 
 # --- Wire-decoding guards ------------------------------------------------------
@@ -29,21 +39,12 @@ def _as_point(value) -> tuple:
     """Coerce a wire ``[x, y]`` back into a numeric ``(x, y)`` tuple.
 
     JSON has no tuples, so points arrive as 2-element lists; a hostile/buggy peer
-    could send the wrong shape or non-numbers, so validate rather than trust.
+    could send the wrong shape, non-numbers, NaN, infinity or a coordinate far
+    outside any map (net.fields.MAX_COORD), so validate rather than trust.
     """
-    try:
-        x, y = value
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"expected an [x, y] point, got {value!r}") from exc
-    # bool is an int subclass; reject it so True/False can't masquerade as coords.
-    if (
-        isinstance(x, bool)
-        or isinstance(y, bool)
-        or not isinstance(x, (int, float))
-        or not isinstance(y, (int, float))
-    ):
-        raise ValueError(f"point coordinates must be numbers, got {value!r}")
-    return (x, y)
+    if not is_point(value):
+        raise ValueError(f"expected an [x, y] point inside the world, got {value!r}")
+    return (value[0], value[1])
 
 
 def _opt_point(value) -> tuple | None:
@@ -112,16 +113,25 @@ class PlayerInfo:
 
     @classmethod
     def from_dict(cls, data: dict) -> "PlayerInfo":
+        player_id = _require(data, "id")
+        if not is_int(player_id):
+            raise ValueError(f"player id must be an integer, got {player_id!r}")
         player = cls(
-            _require(data, "id"),
-            name=data.get("name", ""),
-            character_name=data.get("character_name", ""),
+            player_id,
+            name=clean_name(data.get("name"), f"Player {player_id}"),
+            character_name=known_character(data.get("character_name")),
         )
-        player.base_number = data.get("base_number")
+        base_number = data.get("base_number")
+        if base_number is not None and not is_int(base_number, 0, MAX_ID):
+            raise ValueError(f"base number must be an integer, got {base_number!r}")
+        player.base_number = base_number
         player.base_point = _opt_point(data.get("base_point"))
         player.is_ready = bool(data.get("is_ready", False))
         player.is_ruler = bool(data.get("is_ruler", False))
-        player.size = data.get("size", 1)
+        size = data.get("size", 1)
+        if not is_int(size, 1, MAX_SIZE):
+            raise ValueError(f"size must be a small integer, got {size!r}")
+        player.size = size
         player.position = _as_point(data.get("position", (0, 0)))
         player.alive = bool(data.get("alive", True))
         # Already a Room (object_hook ran on the nested dict) or absent. A peer
@@ -168,12 +178,21 @@ class MobInfo:
 
     @classmethod
     def from_dict(cls, data: dict) -> "MobInfo":
+        mob_id = _require(data, "id")
+        if not is_int(mob_id):
+            raise ValueError(f"mob id must be an integer, got {mob_id!r}")
         mob = cls(
-            _require(data, "id"),
+            mob_id,
             None,
             _opt_point(data.get("target_base")),
             _as_point(_require(data, "position")),
         )
-        mob.size = data.get("size", 1)
-        mob.hp = data.get("hp", mob.hp)
+        size = data.get("size", 1)
+        hp = data.get("hp", mob.hp)
+        if not is_int(size, 1, MAX_SIZE):
+            raise ValueError(f"size must be a small integer, got {size!r}")
+        if not is_number(hp, MAX_HP):
+            raise ValueError(f"hp must be a number, got {hp!r}")
+        mob.size = size
+        mob.hp = hp
         return mob
