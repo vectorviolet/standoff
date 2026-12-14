@@ -24,7 +24,7 @@ run `uv run python scripts/gen_store.py gen`, then paste. The reasoning behind t
 | Custom noun | leave blank (default "game") |
 | Gameplay video or trailer | none yet |
 | Community | Comments on, discussion board off. A small game gets its feedback in the comments; the owner decides. |
-| Visibility and access | Public (the page is live; its status stays On hold until the owner decides otherwise). |
+| Visibility and access | Public (the page is already live). |
 | Cover image | `docs/store/cover_itchio.png` |
 | Banner | none |
 | Icon | `None` |

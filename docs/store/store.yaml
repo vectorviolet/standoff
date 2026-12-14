@@ -107,7 +107,7 @@ community:
   comments: true
   discussion_board: false
   note: A small game gets its feedback in the comments; the owner decides.
-visibility: Public (the page is live; its status stays On hold until the owner decides otherwise).
+visibility: Public (the page is already live).
 
 # Repo-relative paths (checked to exist). The icon, the banner and the social preview are not made
 # yet (Standoff #33, Someday), so they are null.
