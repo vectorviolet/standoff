@@ -66,7 +66,13 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   leaving a match, a host quitting or a late start message can't crash or half-change the game. A start
   message that crosses your Leave Room is ignored. The offline zombie spawner no longer adds zombies from a
   second thread.
-
+- Hosting a game through the menus keeps the name and character you chose (the server's first message used to
+  blank them, and the match then failed to start). The server gives a blank name or an unknown character a
+  default, so players on 0.2.1 can join without breaking the match for the others. The startup connection
+  can no longer join your own server as a second player.
+- A malformed message (a bad position, say) is dropped and logged, on the server and on the client, instead
+  of closing every player's game. Esc and Leave Room on the room page leave the server when the connection is
+  closed.
 - Mobs no longer walk through walls online or get stuck on them offline. They now steer
   around walls to their target with one flow-field pathfinder that the server and the offline AI
   share (`src/gameplay/pathfinding.py`, see `docs/decisions/0002-mob-pathfinding.md`), and the

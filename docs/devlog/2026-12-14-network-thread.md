@@ -1,7 +1,7 @@
 # Network messages are handled on the main loop
-<!-- index | refs: #37 -->
+<!-- index | refs: #37, #40, PR #39 -->
 
-**Date:** 2026-12-14 · **Area:** Network · **Issue:** [#37](https://github.com/vectorviolet/standoff/issues/37) · **ADR:** [0003](../decisions/0003-network-events-on-the-main-loop.md)
+**Date:** 2026-12-14 · **Area:** Network · **Issues:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40) · **ADR:** [0003](../decisions/0003-network-events-on-the-main-loop.md)
 
 ## Context
 
@@ -27,6 +27,18 @@ the match fails on the old code with `'NoneType' object has no attribute 'update
 - The offline spawner's extra thread is gone: it called `Room.handle_spawner` once, next to the call the
   scene's `update()` makes every frame, and added zombies from a second thread.
 
+- Review and #40 added three things to the same PR. The player's chosen name and character are kept in
+  `Game.profile`, because the server's first `UPDATE_ROOM` replaced them with a blank player and hosting
+  through the menus failed every time (`KeyError: Unknown image asset: 'char__gun'`, which now would have
+  closed the game); the server holds a default for a blank or unknown one (0.2.1 clients send blanks), and a
+  player decoded with an unknown character gets the default character (simpler than dropping back to the
+  menu). Every message is shape-checked on both sides and a bad one is dropped and logged (before, one
+  `[2, [0, 0]]` from a guest crashed every client). Events of a client we left on purpose are dropped, and
+  Esc or Leave Room on the room page leaves the server when the connection is closed.
+- The startup connection (`start_client()`) can still be dialing when the player hosts; `connect_to_server()`'s
+  `disconnect()` can't stop a connect that has not finished, so the dial closes itself when it finishes and
+  finds it was replaced.
+
 ## Rejected alternatives
 
 - Merging old position updates: no need at the cost measured (below); it would also reorder against `SHOOT`.
@@ -34,12 +46,14 @@ the match fails on the old code with `'NoneType' object has no attribute 'update
 
 ## Result
 
-- Checked with two separate headless processes on loopback (a host with the embedded server and a guest):
-  both joined, started, walked and shot, and the guest saw the host move and shoot. When the host quit the
+- Checked with two separate headless processes on loopback, both through the real menu steps (the host's
+  `set_player` and `_host_game`, the guest's `set_player` and `_connect_to_server`): both joined, started,
+  walked and shot, each saw the other's right name and character, and the guest saw the host move and shoot. When the host quit the
   guest ended in the main menu; when the guest left the match the host stayed in its match with one player
   left. No exception in either process, on any thread.
-- Message path: 0.25 microseconds to queue (network thread), 0.37 to drain and handle an `UPDATE_PLAYER`
-  (main thread), against 0.38 for the old direct call. `bench/` has no network benchmark.
+- Message path: 0.28 microseconds to queue (network thread), 1.6 to check, drain and handle an
+  `UPDATE_PLAYER` (main thread; 0.37 without the checks), against 0.38 for the old direct call. At about
+  100 messages a second that is 0.2 ms of a 16.7 ms frame. `bench/` has no network benchmark.
 - Differences from before: a message waits for the next frame (at most 16 ms at 60 FPS); quitting from
   a message (`DISCONNECT` for us) now really ends the process (the old `sys.exit()` ran on the network
   thread and only ended that thread).

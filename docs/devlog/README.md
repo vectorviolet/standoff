@@ -16,7 +16,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-11 | [Mobs steer around walls](2026-12-11-mob-pathfinding.md) | Gameplay, network | #13, PR #19 |
 | 2026-12-11 | [Reviving Standoff to the game standard](2026-12-11-revival-and-standard.md) | Docs, tooling | #8, PR #5, PR #16, PR #18 |
 | 2026-12-14 | [Debug borders on F2, the info panel on F1](2026-12-14-debug-keys.md) | Tooling | #35 |
-| 2026-12-14 | [Network messages are handled on the main loop](2026-12-14-network-thread.md) | Network | #37 |
+| 2026-12-14 | [Network messages are handled on the main loop](2026-12-14-network-thread.md) | Network | #37, #40, PR #39 |
 | 2026-12-14 | [The map has no grid lines](2026-12-14-no-grid-lines.md) | Visual | PR #34 |
 <!-- index:end -->
 

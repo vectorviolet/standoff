@@ -40,7 +40,8 @@ Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamin
 - **Network threads.** `BaseClient` calls back on its own receive thread, so `Game`'s callbacks only put a
   `_NetworkEvent` (message, status line or connection loss, tagged with its client) on a queue. `Game.update()`
   handles what is queued at the start of each frame (`_handle_network_events`), in order, before the scene's
-  `update()`: in the menus, in a match and on the pause screen. Events of a replaced client are dropped. All game
+  `update()`: in the menus, in a match and on the pause screen. Events of a replaced client, or one we left on purpose, are dropped, and every message is shape-checked
+  (`net/validate.py`) before a handler or the relay uses it. All game
   state therefore changes on the main thread only; a new message handler needs no locking. See
   [ADR 0003](decisions/0003-network-events-on-the-main-loop.md).
 
