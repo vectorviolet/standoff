@@ -1,0 +1,193 @@
+# The itch.io page's settings: the one source for every edit-page field.
+#
+# `scripts/gen_store.py gen` (pygamine's store tool) renders docs/store/description.html and
+# docs/store/CHECKLIST.md from this file and cross-checks it against what the repo knows (pyproject
+# version, release.yml channels, the listed files). `gen_store.py drift` compares the live page with
+# it (the weekly workflow does).
+# itch.io has no API for editing a page, so the owner pastes the generated text by hand.
+# The reasoning behind the values is in docs/store/README.md.
+
+title: Standoff
+slug: standoff
+itch_user: umutcanekinci
+url: https://umutcanekinci.itch.io/standoff
+repo: https://github.com/vectorviolet/standoff
+
+# The author link goes everywhere the author is named (owner, 2026-11-28).
+author:
+  name: Umutcan Ekinci
+  url: https://www.linkedin.com/in/umutcanekinci/
+
+# Short description. It does not repeat the title.
+tagline: A co-op top-down zombie shooter. Host a room, grab a friend, survive the swarm.
+
+classification: Games
+kind: Downloadable # "Kind of project"
+release_status: Released # the version comes from pyproject.toml (checked against the latest tag)
+# Windows, macOS and Linux are the platforms release.yml builds (checked). The page also ticks
+# Android (android.yml's `android` channel, which the tool can't check yet: pygamine#124).
+platforms: [Windows, macOS, Linux]
+genre: [Shooter, Action]
+# Max 10. itch.io says not to repeat the genre or the platforms; don't tag the game's own name.
+tags:
+  - Multiplayer
+  - Co-op
+  - Top-Down
+  - Zombies
+  - Endless
+  - Arcade
+  - LAN
+  - 2D
+  - Singleplayer
+  - Open Source
+# The game has no language folder (config/lang/), so this is not cross-checked.
+languages:
+  en: English
+inputs: [Keyboard, Mouse, Touchscreen]
+pricing: "$0 or donate, suggested donation $2.00 (every VectorViolet game)"
+
+# Files on the page. `channel` is a butler channel of release.yml (checked); itch.io names the
+# uploaded file `file`. `executable_for` are the "Executable for" boxes to tick.
+# The `android` channel (standoff-android-debug.apk, pushed by android.yml; tick Android) is on
+# the page too, but the tool only reads release.yml's channels, so it can't be listed here
+# until pygamine#124.
+uploads:
+  - file: standoff-windows.zip
+    channel: windows
+    executable_for: [Windows]
+  - file: standoff-linux.zip
+    channel: linux
+    executable_for: [Linux]
+  - file: standoff-osx.zip
+    channel: osx
+    executable_for: [macOS]
+# Files that are only on the GitHub release (checked to appear in release.yml).
+github_release_files:
+  - file: standoff-windows-setup.exe
+    note: the Windows installer, linked from the install text
+
+browser_embed:
+  width: 960
+  height: 540
+  fullscreen_button: true
+  mobile_friendly: false
+  note: "Not used. Standoff is a downloadable game and has no browser build (issue #10 is in Someday)."
+
+ai_disclosure:
+  uses_ai: true
+  # Edit-page labels. The live page shows "Text & Dialog" as "Text".
+  kinds: [Graphics, Text & Dialog, Code]
+  kinds_note: >-
+    Graphics: only the cover (generated with Google Gemini). Text & Dialog: the store text and the
+    README (drafted with Claude, reviewed by the owner). Code: Claude Code as a coding assistant. Not
+    Sounds: the sound effects are Kenney's CC0 packs.
+  statement: >-
+    Built with Claude Code as a coding assistant; game design, playtesting and review by the
+    developer. The cover was generated with Google Gemini. The in-game art and sound effects are
+    Kenney's CC0 packs; the maps are the developer's own.
+
+app_store_links: none
+custom_noun: leave blank (default "game")
+trailer: none yet
+
+# Pasted into "Download and install instructions".
+install_instructions: |
+  Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, standoff-windows-setup.exe, from the GitHub releases page: https://github.com/vectorviolet/standoff/releases/latest
+
+  Windows: run standoff.exe. The game isn't code-signed, so the first launch may show "Windows protected your PC": click More info, then Run anyway.
+  macOS: open Standoff.app. The app isn't signed, so macOS blocks the first launch: open System Settings > Privacy & Security, click Open Anyway next to Standoff, then Open.
+  Linux: run ./standoff/standoff from the unzipped folder.
+  Android: download standoff-android-debug.apk, allow installing from unknown sources and install it. It joins a game hosted on a computer on your network.
+
+  To play with friends, one player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join the room. Over the internet the host's port 5050 must be reachable (a VPN such as Tailscale works).
+
+  Your window mode, window size and volumes are kept in your user-data folder.
+
+community:
+  comments: true
+  discussion_board: false
+  note: A small game gets its feedback in the comments; the owner decides.
+visibility: Public (the page is already live).
+
+# Repo-relative paths (checked to exist). The icon, the banner and the social preview are not made
+# yet (Standoff #33, Someday), so they are null.
+media:
+  cover: docs/store/cover_itchio.png # 630x500
+  banner: null
+  banner_preview: null
+  icon: null
+  social_preview: null
+  preview_gif: docs/preview.gif
+  # In upload order; itch.io wants at least 3 (4 or more is better), 1920x1080.
+  screenshots:
+    - docs/screenshots/03_gameplay.png
+    - docs/screenshots/01_main_menu.png
+    - docs/screenshots/02_character_select.png
+
+theme:
+  bg: "#1f2430" # a dark slate
+  bg2: "#2a3040"
+  text: "#e8e8ee"
+  link: "#e8c25a"
+  font: Anonymous Pro
+  text_size: Large
+  screenshots_layout: Auto (sidebar)
+  banner_align: Center
+  background_image: none
+
+# The description, in the HTML subset itch.io phones read well: headings, paragraphs, lists,
+# links, strong, code and one image. Inline markup in the strings: **strong**, `code`,
+# [text](url); {{path}} fills in a value from this file (for example {{author.url}}).
+description:
+  - heading: Survive the swarm
+    blocks:
+      - p: Standoff is a top-down zombie shooter you can play alone or with up to three friends. Pick one of 8 characters, host a room or join one, then move, aim and shoot your way through the swarm.
+      - image:
+          src: https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/preview.gif
+          alt: A player shooting at zombies that close in around two buildings
+  - heading: How to play
+    blocks:
+      - ul:
+          - "**PLAY OFFLINE:** a solo match, no server needed."
+          - "**HOST:** run a room on your own computer, then create it. Friends can join it, even while the match is running."
+          - "**CONNECT:** join a friend's room by their IP address, from the room list or with its room ID."
+      - p: Zombies head for the nearest player and steer around walls. Shoot to hold them off, and survive. If you go down you can respawn after a few seconds, or watch a teammate.
+  - heading: Features
+    blocks:
+      - ul:
+          - "**8 playable characters**, WASD and mouse aim, hold the button to keep firing."
+          - "**Up to 4 players** in a room, with a room list and join in progress."
+          - "**Endless zombies** that chase the nearest player and find their way around walls."
+          - "**Sound for every shot, hit and kill**, quieter the farther away it is."
+          - "**An Android version** with on-screen touch controls."
+  - heading: Controls
+    blocks:
+      - ul:
+          - "**Move:** WASD or the arrow keys."
+          - "**Aim:** the mouse."
+          - "**Shoot:** left click (hold to keep firing)."
+          - "**Pause:** the pause button, top left. **Leave the match:** `Esc`. **Fullscreen:** `F11`."
+  - heading: Multiplayer
+    blocks:
+      - p: One player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join. On the same network they connect directly. For play over the internet the host's port 5050 must be reachable from outside, for example through a VPN such as [Tailscale](https://tailscale.com/), a tunnel such as [playit.gg](https://playit.gg/), or router port forwarding.
+  - heading: Installing
+    blocks:
+      - p: Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, `standoff-windows-setup.exe`, from the [GitHub releases]({{repo}}/releases/latest). On Android, install the APK.
+      - ul:
+          - "**Windows:** run `standoff.exe`. The game isn't code-signed, so the first launch may show \"Windows protected your PC\": click **More info**, then **Run anyway**."
+          - "**macOS:** open `Standoff.app`. The app isn't signed, so macOS blocks the first launch: open **System Settings → Privacy & Security**, click **Open Anyway** next to Standoff, then **Open**."
+          - "**Linux:** run `./standoff/standoff`."
+          - "**Android:** download `standoff-android-debug.apk`, allow installing from unknown sources and install it."
+      - p: "Your window mode, window size and volumes are kept in your user-data folder."
+  - heading: Credits
+    blocks:
+      - p: "Character and tile art, UI sounds and the shot, hit and death sounds are from [Kenney](https://www.kenney.nl/) (CC0). The cover was generated with Google Gemini. The full list with licenses is in [CREDITS.md]({{repo}}/blob/main/CREDITS.md). Standoff began as a project following KidsCanCode's tile-based game series."
+  - heading: Source code
+    blocks:
+      - p: "Standoff is open source (MIT) and built with Python and [pygame-ce](https://github.com/pygame-community/pygame-ce). The code, devlog and changelog are on [GitHub]({{repo}}); bug reports and ideas are welcome in its issues."
+  - heading: Author
+    blocks:
+      - p: "Made by [{{author.name}}]({{author.url}}). Built with Claude Code as a coding assistant; the cover was generated with Google Gemini; game design, playtesting and review by me."
+  - heading: Support
+    blocks:
+      - p: "The game is free. If you enjoyed it, you can [buy me a coffee](https://buymeacoffee.com/umutcanekinci). Thank you for playing!"

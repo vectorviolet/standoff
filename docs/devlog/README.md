@@ -15,6 +15,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-11 | [Shoot, hurt and death sounds](2026-12-11-combat-sounds.md) | Audio | #14, PR #32 |
 | 2026-12-11 | [Mobs steer around walls](2026-12-11-mob-pathfinding.md) | Gameplay, network | #13, PR #19 |
 | 2026-12-11 | [Reviving Standoff to the game standard](2026-12-11-revival-and-standard.md) | Docs, tooling | #8, PR #5, PR #16, PR #18 |
+| 2026-12-14 | [The map has no grid lines](2026-12-14-no-grid-lines.md) | Visual | PR #34 |
 <!-- index:end -->
 
 ## Adding an entry
