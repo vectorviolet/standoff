@@ -22,10 +22,14 @@ so F2 did nothing, and F1 turned on the info text and, in a match, the borders t
   button, so both still go back one step (match to menu, menu to the previous menu) instead of quitting.
 - F1: the engine's panel, plus `Game.debug_lines()` (mode, mouse, last log line, and in a match the
   players, zombies, bullets and walls). The old top-left text panel is gone, so there is one panel.
-- F2: the engine outlines the menus' buttons and panels through `Game.panel_manager`, which is the
-  lobby's `PanelManager`, and `None` during a match. In a match `Game.draw_debug_borders()` asks
+- F2: the engine outlines the buttons and panels on screen through `Game.panel_manager`: the lobby's
+  `PanelManager` in the menus, and in a match the scene's pause panel while paused or its death panel
+  once it shows (`GameplayScene.debug_panel_manager()`; `None` while playing). The engine's "Panel" and
+  "Under mouse" lines work there too. In a match `Game.draw_debug_borders()` asks
   `GameplayScene.draw_debug_borders()` for the sprites: walls (magenta), zombies and players (their box in
-  green, the box they collide with in cyan) and bullets (red).
+  green, the box they collide with in cyan), bullets (red) and the pause button.
+- Both hooks and `panel_manager` read the running match once into a local variable:
+  `_on_server_lost` can end it from the network thread at any moment.
 - `GameplayScene.draw()` no longer looks at a debug flag. The engine calls the hooks only while a key is
   on, so nothing is built or drawn otherwise.
 
@@ -33,11 +37,13 @@ so F2 did nothing, and F1 turned on the info text and, in a match, the borders t
 
 ![F1 and F2 in a match: the panel top right, walls, players and zombies outlined](img/debug-keys-match.png)
 
+![F1 and F2 on the pause screen: both buttons outlined, the one under the mouse yellow with its label](img/debug-keys-pause.png)
+
 ## Rejected alternatives
 
 - Bullets with the sprites' two boxes: a bullet has one box.
-- Outlining the pause and death panels in a match: they are drawn by the scene, not by the lobby's
-  `PanelManager`; the issue asks for the sprites only.
+- Giving the engine a second panel manager that merges the lobby's and the scene's: the engine reads
+  one `panel_manager`, and only one of them is on screen at a time.
 
 ## Result
 
@@ -49,4 +55,4 @@ so F2 did nothing, and F1 turned on the info text and, in a match, the borders t
 
 ## Revisit if
 
-- A match needs outlines for its own UI (pause and death panels).
+- The match gets HUD objects other than the pause button (the touch controls are not outlined yet).

@@ -54,9 +54,9 @@ Two keys help while developing (pygamine's; they cost nothing while off):
 - **F1** shows an info panel at the top right: frame times, window size, current panel, the object
   under the mouse and versions, then Standoff's own lines: the mode, the mouse position, the last
   log line, and in a match the number of players, zombies, bullets and walls.
-- **F2** outlines things. In the menus it outlines the buttons and panels; in a match it outlines
-  each player and zombie (green, with the box they collide with in cyan), walls (magenta) and
-  bullets (red). The object under the mouse is yellow with a label.
+- **F2** outlines things. In the menus and on the pause and death screens it outlines the buttons
+  and panels; in a match it outlines each player and zombie (green, with the box they collide with
+  in cyan), walls (magenta), bullets (red) and the pause button. The object under the mouse is yellow with a label.
 
 The reasons are in [the devlog entry](docs/devlog/2026-12-14-debug-keys.md).
 

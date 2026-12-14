@@ -394,10 +394,28 @@ class GameplayScene(Scene):
             f"Bullets: {len(self.bullets)}, walls: {len(self.walls)}",
         ]
 
+    def debug_panel_manager(self) -> PanelManager | None:
+        """The pause or death panel while it is on screen, for the engine's F2
+        outlines and F1 lines; None while playing."""
+        if self._paused:
+            return self._pause_panel
+        if not self.player.alive and self._showing_death_panel:
+            return self._death_panel
+        return None
+
     def draw_debug_borders(self) -> None:
         """F2: outlines the match's sprites (the engine can't find them: they are
-        drawn through the camera). Called only while F2 is on."""
+        drawn through the camera) and the pause button. Called only while F2 is on."""
         window, camera = self.game.window, self.camera
+        if not self._paused and self.player.alive:
+            hovered = self._pause_rect.collidepoint(self.game.mouse.position)
+            Debug.draw_rect(
+                window,
+                self._pause_rect,
+                Debug.HOVER_COLOR if hovered else Debug.GIZMO_COLOR,
+                "pause button" if hovered else None,
+                2 if hovered else 1,
+            )
         for wall in self.walls:
             wall.draw_rect(window)
         for mob in self.mobs:

@@ -31,7 +31,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a
   match, object counts) and F2 shows only the borders, like the other games: the menus' buttons and
-  panels, and in a match the players, zombies, bullets and walls. F11 shows the window mode on a
+  panels (also on the pause and death screens), and in a match the players, zombies, bullets, walls and
+  the pause button. F11 shows the window mode on a
   label. Esc and closing the window still go back one step.
 - A packaged build keeps its settings (window mode, volumes) in the user data folder
   (`%APPDATA%\VectorViolet\standoff\saves` on Windows) instead of `saves/` next to the game.

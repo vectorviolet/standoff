@@ -14,6 +14,7 @@ import pytest
 from pygame.math import Vector2 as Vec
 
 from app.gameplay_scene import GameplayScene
+from pygamine import Debug
 from net.commands import Command
 from util.constants import (
     BULLET_BORDER_COLOR,
@@ -990,3 +991,55 @@ def test_debug_lines_count_what_the_match_holds():
         "Players: 1, zombies: 1",
         "Bullets: 1, walls: 1",
     ]
+
+
+def scene_with_panels(**overrides):
+    scene, mob, player, wall = outlined_scene()
+    scene._pause_panel = SimpleNamespace(name="pause")
+    scene._death_panel = SimpleNamespace(name="death")
+    for key, value in overrides.items():
+        setattr(scene, key, value)
+    return scene
+
+
+def test_plain_play_shows_no_panel():
+    assert scene_with_panels().debug_panel_manager() is None
+
+
+def test_the_pause_panel_is_on_screen_while_paused():
+    scene = scene_with_panels(_paused=True)
+
+    assert scene.debug_panel_manager() is scene._pause_panel
+
+
+def test_the_death_panel_is_on_screen_once_it_shows():
+    scene = scene_with_panels(_showing_death_panel=True)
+    scene.player.alive = False
+
+    assert scene.debug_panel_manager() is scene._death_panel
+
+
+def test_no_panel_between_dying_and_the_death_panel():
+    scene = scene_with_panels()
+    scene.player.alive = False
+
+    assert scene.debug_panel_manager() is None
+
+
+def test_the_pause_button_is_outlined_while_playing_and_labeled_under_the_mouse():
+    scene = scene_with_panels()
+    scene.game.window.fill((0, 0, 0))
+    scene.game.mouse.position = scene._pause_rect.center
+
+    scene.draw_debug_borders()
+
+    assert scene.game.window.get_at(scene._pause_rect.topleft)[:3] == Debug.HOVER_COLOR
+
+
+def test_the_pause_button_is_not_outlined_while_paused():
+    scene = scene_with_panels(_paused=True)
+    scene.game.window.fill((0, 0, 0))
+
+    scene.draw_debug_borders()
+
+    assert scene.game.window.get_at(scene._pause_rect.topleft)[:3] == (0, 0, 0)

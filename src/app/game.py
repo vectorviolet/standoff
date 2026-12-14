@@ -394,11 +394,22 @@ class Game(Application):
 
     @property
     def panel_manager(self) -> PanelManager | None:
-        """The menus' panels for the engine's F2 outlines. None during a match: the
-        lobby's panels are not on screen then, so they must not be outlined."""
-        if self.is_game_started:
-            return None
-        return self.lobby.panel_manager
+        """The panels on screen, for the engine's F2 outlines and F1 lines: the
+        lobby's in the menus, the scene's pause or death panel in a match (None
+        when a match shows none)."""
+        scene = self._match_scene()
+        if scene is None:
+            return self.lobby.panel_manager
+        return scene.debug_panel_manager()
+
+    def _match_scene(self) -> GameplayScene | None:
+        """The running match, read once: `_on_server_lost` can end it from the
+        network thread at any time, so callers use this local, never
+        `self.gameplay` twice."""
+        scene = self.gameplay
+        if scene is not None and self.active_scene is scene:
+            return scene
+        return None
 
     def _handle_back(self) -> None:
         if self.is_game_started:
@@ -429,18 +440,19 @@ class Game(Application):
             f"Mouse: {tuple(self.mouse.position)}",
             f"Log: {self._debug_text or '-'}",
         ]
-        if self.is_game_started:
-            assert self.gameplay is not None
-            lines += self.gameplay.debug_lines()
+        scene = self._match_scene()
+        if scene is not None:
+            lines += scene.debug_lines()
         return lines
 
     @override
     def draw_debug_borders(self) -> None:
-        """F2: outlines the match's sprites. The menus' buttons and panels are
-        outlined by the engine through `panel_manager`."""
-        if self.is_game_started:
-            assert self.gameplay is not None
-            self.gameplay.draw_debug_borders()
+        """F2: outlines the match's sprites and pause button. Panels (the menus',
+        the pause and death screens') are outlined by the engine through
+        `panel_manager`."""
+        scene = self._match_scene()
+        if scene is not None:
+            scene.draw_debug_borders()
 
     @override
     def exit(self) -> None:
