@@ -27,6 +27,8 @@ dev = [
     "types-colorama>=0.4.15.20240311",
     # Same version as `uvx codespell@...` in ci.yml's spelling job.
     "codespell==2.4.3",
+    # scripts/capture_readme.py writes the README pictures and the preview GIF.
+    "pillow>=11",
 ]
 
 [tool.pytest.ini_options]
