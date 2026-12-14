@@ -1059,12 +1059,42 @@ def test_room_menu_action_button_does_nothing_without_a_pending_action():
 
 def test_room_menu_leave_room_button():
     scene = make_scene()
+    scene.game.client.is_connected = True
     scene.panel_manager["room_menu"]["leave_room"].clicked = True
 
     scene._handle_room_menu(click_up())
 
     assert len(scene.game.request_leave_room.calls) == 1
     assert scene.game.client.send.calls == []
+
+
+def test_room_menu_leave_room_with_a_closed_connection_goes_back_to_the_menu():
+    scene = make_scene()
+    scene.game.client.is_connected = False
+    scene.panel_manager.current_panel = "room_menu"
+    scene.panel_manager["room_menu"]["leave_room"].clicked = True
+
+    scene._handle_room_menu(click_up())
+
+    assert scene.game.request_leave_room.calls == []  # no answer would come
+    assert len(scene.game.disconnect_from_server.calls) == 1
+    assert scene.panel_manager.current_panel == "mode_menu"
+
+
+@pytest.mark.parametrize("connected", [True, False])
+def test_escape_on_the_room_page_always_leaves(connected):
+    scene = make_scene()
+    scene.game.client.is_connected = connected
+    scene.panel_manager.current_panel = "room_menu"
+
+    scene.handle_back()
+
+    if connected:
+        assert len(scene.game.request_leave_room.calls) == 1
+        assert scene.panel_manager.current_panel == "room_menu"  # the answer moves us
+    else:
+        assert len(scene.game.disconnect_from_server.calls) == 1
+        assert scene.panel_manager.current_panel == "mode_menu"
 
 
 # ── lobby actions ────────────────────────────────────────────────────────────

@@ -161,6 +161,7 @@ def make_game(**overrides):
     game._debug_text = ""
     game._network_events = queue.SimpleQueue()
     game._leave_room_pending = False
+    game._listening = game.client
     game._is_in_debug_mode = False
     game._message_handlers = {
         Command.SET_PLAYER_COUNT: lambda v: game.lobby.update_player_count(v),
@@ -1062,3 +1063,55 @@ def test_a_dial_of_the_current_client_stays_connected(monkeypatch):
     game._dial(game.client, ("127.0.0.1", 1))
 
     assert game.client.is_connected is True
+
+
+# -- leaving a server on purpose (#39 review) ----------------------------------
+
+
+def test_events_queued_before_a_deliberate_disconnect_are_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
+    game.client.on_message({"command": Command.SET_PLAYER_COUNT, "value": 2})
+    game.client.on_status("[CLIENT] something")
+
+    game.disconnect_from_server()
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})  # late
+    game.client.on_disconnect()  # its own teardown
+    game.update()
+
+    assert game.lobby.calls == [("update",)]
+    assert game._debug_text == ""
+
+
+def test_the_teardown_of_a_deliberate_disconnect_still_runs(monkeypatch):
+    game = connected_game(monkeypatch)
+    client = game.client
+    game.server = SimpleNamespace(close=Spy())
+
+    game.disconnect_from_server()
+
+    assert (Command.DISCONNECT, None) in client.sent
+    assert client.is_connected is False
+    assert game.server is None
+
+
+def test_a_dial_that_finishes_after_a_deliberate_disconnect_is_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    client = game.client
+    client.is_connected = False  # still dialing
+    game.disconnect_from_server()
+
+    game._dial(client, ("127.0.0.1", 1))  # connects now
+
+    assert client.is_connected is False
+
+
+def test_a_new_connection_listens_again_after_a_deliberate_disconnect(monkeypatch):
+    game = connected_game(monkeypatch)
+    game.disconnect_from_server()
+
+    game._connect(("127.0.0.1", 2))
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
+    game.update()
+
+    assert ("show_room_list", [ROOM]) in game.lobby.calls

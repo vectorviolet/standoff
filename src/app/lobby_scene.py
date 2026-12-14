@@ -400,6 +400,8 @@ class LobbyScene(Scene):
         elif current == "server_lobby_menu":
             # Leaving the server lobby means leaving the server.
             self._disconnect_and_return()
+        elif current == "room_menu":
+            self._leave_room_page()
         elif current == "connect_menu":
             self.open_panel("server_lobby_menu")
         elif current == "create_room_menu":
@@ -701,7 +703,15 @@ class LobbyScene(Scene):
             if sound is not None:
                 pygame.mixer.Channel(SFX_CHANNEL).play(sound)
         if self._clicked(panel["leave_room"], event):
+            self._leave_room_page()
+
+    def _leave_room_page(self) -> None:
+        """Leave Room (button or Esc). The server's answer brings us to the hub;
+        with the connection closed no answer comes, so leave the server."""
+        if self.game.client.is_connected:
             self.game.request_leave_room()
+        else:
+            self._disconnect_and_return()
 
     # Lobby actions (button-triggered; orchestrate session + network)
 

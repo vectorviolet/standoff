@@ -124,6 +124,11 @@ class Game(Application):
         # handles it (_handle_network_events), so game state only ever changes on
         # the main thread.
         self._network_events: queue.SimpleQueue[_NetworkEvent] = queue.SimpleQueue()
+        # The client whose events count. Events of any other are dropped: a client
+        # we replaced (reconnect), or the one we left on purpose
+        # (disconnect_from_server), whose queued messages would otherwise change
+        # the menus after the player has gone back.
+        self._listening: BaseClient | None = None
         # True from our LEAVE_ROOM until the server answers it: a START_GAME that
         # arrives meanwhile was sent before the server saw us leave.
         self._leave_room_pending = False
@@ -266,13 +271,15 @@ class Game(Application):
         """Leave the current server from the lobby (the DISCONNECT button).
 
         Politely tell the server we're going, drop our socket, then tear down the
-        embedded server if we were the host. The connection-lost event our own
-        disconnect queues is handled next frame from the lobby, where it only
-        logs.
+        embedded server if we were the host. From then on the old client's events
+        are dropped, the ones already queued too: they would open room pages after
+        the player went back to the menu. (Nothing the teardown needs is queued:
+        it only sends and closes.)
         """
         if self.client.is_connected:
             self.client.send(Command.DISCONNECT)
         self.client.disconnect()
+        self._listening = None
         self.stop_hosting()
 
     def _connect(self, address) -> None:
@@ -291,6 +298,7 @@ class Game(Application):
             protocol=make_protocol(),
         )
         self.client = client
+        self._listening = client
         self._leave_room_pending = False  # a new connection has no earlier leave
         threading.Thread(target=self._dial, args=(client, address), daemon=True).start()
 
@@ -301,7 +309,7 @@ class Game(Application):
         server as a second, blank player. `connect_to_server()`'s `disconnect()`
         can't stop a connect that hasn't finished."""
         client.connect(address)
-        if client is not self.client:
+        if client is not self._listening:
             client.disconnect()
 
     def _handle_network_events(self) -> None:
@@ -318,8 +326,8 @@ class Game(Application):
         """
         for _ in range(self._network_events.qsize()):
             event = self._network_events.get_nowait()
-            if event.client is not self.client:
-                continue  # e.g. the SERVER menu reconnected elsewhere
+            if event.client is not self._listening:
+                continue  # replaced by a reconnect, or left on purpose
             if event.kind == "message":
                 self.get_data(event.payload)
             elif event.kind == "status":
