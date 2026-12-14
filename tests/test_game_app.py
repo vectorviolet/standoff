@@ -144,6 +144,9 @@ class FakeBaseClient:
         self.is_connected = False
 
 
+ROOM = {"id": 1, "map_name": "level2", "players": 1, "size": 2, "started": False}
+
+
 def make_game(**overrides):
     game = object.__new__(Game)
     game.client = FakeClient()
@@ -409,9 +412,9 @@ def test_get_data_ignores_falsy_payloads():
 def test_get_data_dispatches_to_the_matching_handler():
     game = make_game()
 
-    game.get_data({"command": Command.LIST_ROOMS, "value": ["room1"]})
+    game.get_data({"command": Command.LIST_ROOMS, "value": [ROOM]})
 
-    assert ("show_room_list", ["room1"]) in game.lobby.calls
+    assert ("show_room_list", [ROOM]) in game.lobby.calls
 
 
 def test_get_data_unknown_command_is_ignored():
@@ -960,11 +963,11 @@ def test_a_burst_of_stale_positions_is_all_handled_in_order(monkeypatch):
 def test_the_menus_get_their_messages_too(monkeypatch):
     game = connected_game(monkeypatch)
 
-    game.client.on_message({"command": Command.LIST_ROOMS, "value": ["room1"]})
+    game.client.on_message({"command": Command.LIST_ROOMS, "value": [ROOM]})
     assert game.lobby.calls == []
     game.update()
 
-    assert ("show_room_list", ["room1"]) in game.lobby.calls
+    assert ("show_room_list", [ROOM]) in game.lobby.calls
 
 
 def test_a_message_that_raises_does_not_drop_the_rest(monkeypatch):

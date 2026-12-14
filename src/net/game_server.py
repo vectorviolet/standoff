@@ -32,6 +32,7 @@ from net.commands import Command
 from net.player_info import PlayerInfo, known_character
 from util.constants import CHARACTER_LIST
 from net.room import Room
+from net.validate import check_from_client, split_envelope
 from net.wire import make_protocol
 from util.paths import resource_path
 from pygamine import BaseServer, Connection
@@ -210,8 +211,12 @@ class GameServer:
         if player is None:
             return
 
-        command = message.get("command")
-        value = message.get("value")
+        try:
+            command, value = split_envelope(message)
+            check_from_client(command, value, player.id)
+        except ValueError as exc:
+            self._log(f"Dropped a bad message from {player.name} ({player.id}): {exc}")
+            return
 
         handler = self._handlers.get(command)
         if handler is None:

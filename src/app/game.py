@@ -33,6 +33,7 @@ from app.combat_sfx import CombatSfx, Falloff
 from app.lobby_scene import LobbyScene
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
+from net.validate import check_from_server, split_envelope
 from net.player_info import PlayerInfo
 from app.scene import Scene
 from gameplay.controls import is_android
@@ -367,8 +368,12 @@ class Game(Application):
     def get_data(self, data) -> None:
         if not data:
             return
-        command = data["command"]
-        value = data.get("value")
+        try:
+            command, value = split_envelope(data)
+            check_from_server(command, value)
+        except ValueError as exc:
+            self.debug_log(f"[CLIENT] dropped a malformed message: {exc}")
+            return
         handler = self._message_handlers.get(command)
         if handler:
             handler(value)

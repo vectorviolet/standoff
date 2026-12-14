@@ -160,11 +160,12 @@ def test_shoot_is_relayed_to_room_mates():
     joiner = _connect(gs)
     gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
 
-    gs._on_message(joiner, {"command": "!SHOOT", "value": 42})
+    joiner_id = gs._players_by_connection[joiner].id
+    gs._on_message(joiner, {"command": "!SHOOT", "value": joiner_id})
 
     # !SHOOT goes to everyone in the room (including the shooter, per current rules).
-    assert host.last_with("!SHOOT")["value"] == 42
-    assert joiner.last_with("!SHOOT")["value"] == 42
+    assert host.last_with("!SHOOT")["value"] == joiner_id
+    assert joiner.last_with("!SHOOT")["value"] == joiner_id
 
 
 def test_shoot_and_update_player_outside_a_room_are_dropped():
