@@ -35,6 +35,15 @@ the match fails on the old code with `'NoneType' object has no attribute 'update
   menu). Every message is shape-checked on both sides and a bad one is dropped and logged (before, one
   `[2, [0, 0]]` from a guest crashed every client). Events of a client we left on purpose are dropped, and
   Esc or Leave Room on the room page leaves the server when the connection is closed.
+- A second review found more values a peer can use to close the game (a name with a null character, a base
+  number the map lacks, a coordinate of 1e300 or 10**400, a malformed mob or player object, a START_GAME
+  without a room, a SPAWN for a mob the scene already has, offline play after hosting using the server's blank
+  player). They are one problem, not seven: `net/fields.py` is now the single source of the limits, used by
+  the message checks and by the decoders, and ADR 0003 lists every field of every command with its rule. A
+  safety net stays for what a shape check can't know: an exception in a message's handler leaves the server
+  and shows the main menu with a notice, as `main` ended the connection then. The tests re-raise, so our own
+  bugs still fail them, and a seeded fuzz test (`tests/test_fuzz.py`) mutates every command in both directions
+  through the real decoder, `get_data` and the server, with the net off.
 - The startup connection (`start_client()`) can still be dialing when the player hosts; `connect_to_server()`'s
   `disconnect()` can't stop a connect that has not finished, so the dial closes itself when it finishes and
   finds it was replaced.

@@ -70,8 +70,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   blank them, and the match then failed to start). The server gives a blank name or an unknown character a
   default, so players on 0.2.1 can join without breaking the match for the others. The startup connection
   can no longer join your own server as a second player.
-- A malformed message (a bad position, say) is dropped and logged, on the server and on the client, instead
-  of closing every player's game. Esc and Leave Room on the room page leave the server when the connection is
+- A malformed or hostile message (a bad position, a name with control characters, a room with base numbers the
+  map doesn't have, a huge number) is dropped and logged, on the server and on the client, instead of closing
+  every player's game. If a message still can't be handled, you leave the server with a notice instead of the
+  game closing. Names are cut to 32 characters. The server keeps simulating a room after a failed tick.
+- PLAY OFFLINE after hosting or connecting uses the name and character you chose, and a zombie sent twice
+  is not added twice. Esc and Leave Room on the room page leave the server when the connection is
   closed.
 - Mobs no longer walk through walls online or get stuck on them offline. They now steer
   around walls to their target with one flow-field pathfinder that the server and the offline AI
