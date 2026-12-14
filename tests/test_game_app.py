@@ -75,6 +75,7 @@ class FakeGameplay:
     def __init__(self):
         self.calls = []
         self._player = FakePlayer()
+        self.panels = SimpleNamespace(current_panel="pause")
 
     def update_player_position(self, *a):
         self.calls.append(("update_player_position", a))
@@ -97,6 +98,16 @@ class FakeGameplay:
     def remove_player(self, value):
         self.calls.append(("remove_player", value))
 
+    def draw_debug_borders(self):
+        self.calls.append(("draw_debug_borders",))
+
+    @staticmethod
+    def debug_lines():
+        return ["scene line"]
+
+    def debug_panel_manager(self):
+        return self.panels
+
     @property
     def players(self):
         return SimpleNamespace(
@@ -116,6 +127,7 @@ def make_game(**overrides):
     game.display = SimpleNamespace(window=object())
     game.version_label = SimpleNamespace(draw=Spy())
     game._debug_text = ""
+    game._is_in_debug_mode = False
     game._message_handlers = {
         Command.SET_PLAYER_COUNT: lambda v: game.lobby.update_player_count(v),
         Command.LIST_ROOMS: game._on_list_rooms,
@@ -575,22 +587,157 @@ def test_core_event_quit_or_escape_triggers_back_navigation(event):
     assert len(game._handle_back.calls) == 1
 
 
-def test_core_event_f1_toggles_debug_mode():
-    game = make_game()
-    game._is_in_debug_mode = False
+def key(code):
+    return pygame.event.Event(pygame.KEYDOWN, key=code)
 
-    game._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F1))
+
+def test_f1_turns_on_the_info_panel_only():
+    game = make_game()
+
+    game._handle_core_event(key(pygame.K_F1))
 
     assert game._is_in_debug_mode is True
+    assert game._show_debug_borders is False
 
 
-def test_core_event_f11_cycles_window_mode():
+def test_f2_turns_on_the_borders_only():
     game = make_game()
-    game.cycle_window_mode = Spy()
 
-    game._handle_core_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_F11))
+    game._handle_core_event(key(pygame.K_F2))
 
-    assert len(game.cycle_window_mode.calls) == 1
+    assert game._show_debug_borders is True
+    assert game._is_in_debug_mode is False
+
+
+def test_f1_and_f2_work_together_and_toggle_off_again():
+    game = make_game()
+
+    for code in (pygame.K_F1, pygame.K_F2):
+        game._handle_core_event(key(code))
+    assert (game._is_in_debug_mode, game._show_debug_borders) == (True, True)
+
+    game._handle_core_event(key(pygame.K_F1))
+    assert (game._is_in_debug_mode, game._show_debug_borders) == (False, True)
+
+
+def test_f11_goes_to_the_engines_window_mode_handler():
+    # The engine's handler cycles the mode and shows the mode label.
+    game = make_game()
+    game._handle_f11 = Spy()
+
+    game._handle_core_event(key(pygame.K_F11))
+
+    assert len(game._handle_f11.calls) == 1
+
+
+def test_the_menu_panels_are_exposed_to_the_engine_outside_a_match():
+    game = make_game()
+
+    assert game.panel_manager is game.lobby.panel_manager
+
+
+def test_the_scenes_panel_is_exposed_during_a_match():
+    game = make_game()
+    gameplay = FakeGameplay()
+    game.gameplay, game.active_scene = gameplay, gameplay
+
+    assert game.panel_manager is gameplay.panels
+
+
+def test_no_panel_is_exposed_when_the_match_shows_none():
+    game = make_game()
+    gameplay = FakeGameplay()
+    gameplay.panels = None
+    game.gameplay, game.active_scene = gameplay, gameplay
+
+    assert game.panel_manager is None
+
+
+class MatchEndedByTheNetworkThread(Game):
+    """`gameplay` reads as the scene once, then as None: `_on_server_lost` ends
+    the match from another thread between two reads."""
+
+    def __init__(self, scene):
+        self._reads = 0
+        self._scene = scene
+
+    @property
+    def gameplay(self):
+        self._reads += 1
+        return self._scene if self._reads == 1 else None
+
+    @gameplay.setter
+    def gameplay(self, value):
+        pass
+
+
+def racing_game():
+    scene = FakeGameplay()
+    game = MatchEndedByTheNetworkThread(scene)
+    for name, value in vars(make_game(mouse=SimpleNamespace(position=(0, 0)))).items():
+        if name not in ("_reads", "_scene"):
+            setattr(game, name, value)
+    game.active_scene = scene
+    return game, scene
+
+
+def test_the_debug_lines_read_the_match_once():
+    game, _ = racing_game()
+
+    assert "scene line" in game.debug_lines()
+
+
+def test_the_borders_read_the_match_once():
+    game, scene = racing_game()
+
+    game.draw_debug_borders()
+
+    assert ("draw_debug_borders",) in scene.calls
+
+
+def test_the_panels_read_the_match_once():
+    game, scene = racing_game()
+
+    assert game.panel_manager is scene.panels
+
+
+def test_borders_in_a_match_are_the_gameplay_scenes():
+    game = make_game()
+    gameplay = FakeGameplay()
+    game.gameplay, game.active_scene = gameplay, gameplay
+
+    game.draw_debug_borders()
+
+    assert ("draw_debug_borders",) in gameplay.calls
+
+
+def test_no_match_borders_in_the_menus():
+    game = make_game()
+    gameplay = FakeGameplay()
+    game.gameplay = gameplay  # a scene exists, but the lobby is active
+
+    game.draw_debug_borders()
+
+    assert gameplay.calls == []
+
+
+def test_info_lines_in_the_menus_are_standoffs_own():
+    game = make_game(mouse=SimpleNamespace(position=(3, 4)), _debug_text="hello")
+
+    assert game.debug_lines() == ["Mode: -", "Mouse: (3, 4)", "Log: hello"]
+
+
+def test_info_lines_in_a_match_add_the_scenes_counts():
+    game = make_game(mouse=SimpleNamespace(position=(3, 4)), mode=Mode.OFFLINE)
+    gameplay = FakeGameplay()
+    game.gameplay, game.active_scene = gameplay, gameplay
+
+    assert game.debug_lines() == [
+        "Mode: OFFLINE",
+        "Mouse: (3, 4)",
+        "Log: -",
+        "scene line",
+    ]
 
 
 def test_handle_back_leaves_the_match_when_started():

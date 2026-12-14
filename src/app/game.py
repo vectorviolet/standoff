@@ -20,7 +20,7 @@ from util.constants import (
 )
 from pygamine import Application
 from pygamine import AssetManager
-from pygamine import Debug
+from pygamine import PanelManager
 from pygamine import SplashScreen, standard_splash_media
 from pygamine import SaveStore, VersionLabelStyle, packaged_data_dir
 from pygamine import GameAudio
@@ -58,7 +58,6 @@ class Game(Application):
             raise FileNotFoundError("Missing assets:\n  " + "\n  ".join(missing))
 
         self._debug_text = ""
-        self.debug_font = pygame.font.Font(None, 25)
 
         # self.window is the offscreen logical render target -- only
         # Application._present() (run() loop) blits it onto the real screen,
@@ -387,18 +386,30 @@ class Game(Application):
         # mid-match may leave it visually stale until the next leave_match().
 
     @override
-    def _handle_core_event(self, event: pygame.event.Event) -> None:
-        # Esc/QUIT drive menu/in-game back-navigation (not a hard exit), matching the
-        # original game; keep F1 (debug) and F11 (fullscreen) from the base.
-        if event.type == pygame.QUIT or (
-            event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE
-        ):
-            self._handle_back()
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_F1:
-                self._is_in_debug_mode = not self._is_in_debug_mode
-            elif event.key == pygame.K_F11:
-                self.cycle_window_mode()  # fullscreen -> borderless -> windowed -> ...
+    def on_exit_request(self) -> None:
+        # Esc and closing the window go back one step (match -> menu, menu -> previous
+        # menu), not a hard exit. The base class handles F1 (info panel), F2 (borders)
+        # and F11 (window mode) and calls this for Esc and the window's close button.
+        self._handle_back()
+
+    @property
+    def panel_manager(self) -> PanelManager | None:
+        """The panels on screen, for the engine's F2 outlines and F1 lines: the
+        lobby's in the menus, the scene's pause or death panel in a match (None
+        when a match shows none)."""
+        scene = self._match_scene()
+        if scene is None:
+            return self.lobby.panel_manager
+        return scene.debug_panel_manager()
+
+    def _match_scene(self) -> GameplayScene | None:
+        """The running match, read once: `_on_server_lost` can end it from the
+        network thread at any time, so callers use this local, never
+        `self.gameplay` twice."""
+        scene = self.gameplay
+        if scene is not None and self.active_scene is scene:
+            return scene
+        return None
 
     def _handle_back(self) -> None:
         if self.is_game_started:
@@ -422,22 +433,26 @@ class Game(Application):
             self.version_label.draw(self.window)
 
     @override
-    def draw_debug(self) -> None:
-        Debug.draw(
-            self.window,
-            self.debug_font,
-            [
-                (
-                    "Application",
-                    {
-                        "FPS": round(self.clock.get_fps()),
-                        "Mouse": self.mouse.position,
-                        "Game started": self.is_game_started,
-                    },
-                ),
-                ("Client", {"Log": self._debug_text}),
-            ],
-        )
+    def debug_lines(self) -> list[str]:
+        """F1: Standoff's lines below the engine's panel."""
+        lines = [
+            f"Mode: {self.mode.name if self.mode else '-'}",
+            f"Mouse: {tuple(self.mouse.position)}",
+            f"Log: {self._debug_text or '-'}",
+        ]
+        scene = self._match_scene()
+        if scene is not None:
+            lines += scene.debug_lines()
+        return lines
+
+    @override
+    def draw_debug_borders(self) -> None:
+        """F2: outlines the match's sprites and pause button. Panels (the menus',
+        the pause and death screens') are outlined by the engine through
+        `panel_manager`."""
+        scene = self._match_scene()
+        if scene is not None:
+            scene.draw_debug_borders()
 
     @override
     def exit(self) -> None:
