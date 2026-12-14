@@ -15,7 +15,7 @@ run `uv run python scripts/gen_store.py gen`, then paste. The reasoning behind t
 | Release status | Released (as of 0.2.1) |
 | Platforms | Windows, macOS, Linux |
 | Genre | Shooter, Action |
-| Tags (max 10) | Multiplayer, Co-op, Top-Down, Zombies, pygame, Arcade, LAN, 2D, Singleplayer, Open Source |
+| Tags (max 10) | Multiplayer, Co-op, Top-Down, Zombies, Endless, Arcade, LAN, 2D, Singleplayer, Open Source |
 | Languages | English |
 | Inputs | Keyboard, Mouse, Touchscreen |
 | Pricing | $0 or donate, suggested donation $2.00 (every VectorViolet game) |

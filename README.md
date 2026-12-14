@@ -46,7 +46,6 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 | Pause | The pause button, top left |
 | Leave the match (back to the menu) | Esc |
 | Fullscreen | F11 |
-| Debug overlay | F1 |
 | Android | On-screen joystick; the game aims at the nearest zombie, and a button fires |
 
 ## Multiplayer

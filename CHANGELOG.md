@@ -37,6 +37,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The map no longer draws gray grid lines over its tiles (see the devlog).
 - A packaged build keeps its settings (window mode, volumes) in the user data folder
   (`%APPDATA%\VectorViolet\standoff\saves` on Windows) instead of `saves/` next to the game.
   Settings saved by an older packaged build are not migrated: they are only the window mode and the
