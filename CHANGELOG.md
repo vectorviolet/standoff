@@ -61,6 +61,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Online play no longer changes the game from the network's thread. Messages from the server (and a lost
+  connection) wait in a queue and are handled once per frame on the main loop, in the order they arrived, so
+  leaving a match, a host quitting or a late start message can't crash or half-change the game. A start
+  message that crosses your Leave Room is ignored. The offline zombie spawner no longer adds zombies from a
+  second thread.
+
 - Mobs no longer walk through walls online or get stuck on them offline. They now steer
   around walls to their target with one flow-field pathfinder that the server and the offline AI
   share (`src/gameplay/pathfinding.py`, see `docs/decisions/0002-mob-pathfinding.md`), and the

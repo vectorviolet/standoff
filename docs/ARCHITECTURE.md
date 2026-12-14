@@ -37,6 +37,12 @@ Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamin
 - **Scenes.** `Game` is a thin shell that holds the *active scene* and forwards `handle_event`/`update`/`draw` to it. `LobbyScene` owns all menu/panel state and the pre-game flow; `GameplayScene` owns the in-world phase. Switching phases swaps the active scene instead of branching on flags — a pause screen or game-over screen is a new `Scene` subclass, not another `if`.
 - **The World.** `GameplayScene` *is* the world that entities depend on: `Player`, `Mob`, `Bullet`, `MuzzleFlash`, `Map` and `Obstacle` read their surroundings (walls, players, mobs, `delta_time`, camera, the mob grid, …) off that narrow surface rather than reaching into the whole `Game`.
 - **Networking.** A game-agnostic transport (`BaseClient`/`BaseServer` + a pluggable `Protocol`/`Codec`) carries pickled messages. Both client (`Game.get_data`) and server (`GameServer._on_message`) dispatch through handler dicts keyed on the shared command names in `net/commands.py`, so the two sides can't silently drift apart.
+- **Network threads.** `BaseClient` calls back on its own receive thread, so `Game`'s callbacks only put a
+  `_NetworkEvent` (message, status line or connection loss, tagged with its client) on a queue. `Game.update()`
+  handles what is queued at the start of each frame (`_handle_network_events`), in order, before the scene's
+  `update()`: in the menus, in a match and on the pause screen. Events of a replaced client are dropped. All game
+  state therefore changes on the main thread only; a new message handler needs no locking. See
+  [ADR 0003](decisions/0003-network-events-on-the-main-loop.md).
 
 ## The menus and the CREDITS page
 
