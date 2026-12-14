@@ -109,14 +109,14 @@ community:
   note: A small game gets its feedback in the comments; the owner decides.
 visibility: Public (the page is already live).
 
-# Repo-relative paths (checked to exist). The icon, the banner and the social preview are not made
-# yet (Standoff #33, Someday), so they are null.
+# Repo-relative paths (checked to exist). The icon and the banner are not made yet
+# (Standoff #33, Someday), so they are null.
 media:
   cover: docs/store/cover_itchio.png # 630x500
   banner: null
   banner_preview: null
   icon: null
-  social_preview: null
+  social_preview: docs/design/social-preview.png # 1280x640
   preview_gif: docs/preview.gif
   # In upload order; itch.io wants at least 3 (4 or more is better), 1920x1080.
   screenshots:

@@ -9,6 +9,8 @@ no API for editing a game page. What goes into it lives in data, not prose:
   checklist says field by field what to set on the edit page; the description is pasted in HTML mode.
   Don't edit them by hand.
 - `cover_itchio.png` (630x500) is the cover (the README header too); `cover.png` is its full-size source. Both were generated with Google Gemini (credited in CREDITS.md).
+- `docs/design/social-preview.png` (1280x640) is the GitHub social preview, cropped from `cover.png` by
+  `scripts/make_social_preview.py`. Upload it by hand in the repository's Settings > Social preview.
 - The description embeds `docs/preview.gif` from the `main` branch on GitHub (it shows once the GIF is merged).
   The pictures come from `scripts/capture_readme.py`, see [CONTRIBUTING.md](../../CONTRIBUTING.md#readme-media).
 
@@ -32,7 +34,7 @@ no API for editing a game page. What goes into it lives in data, not prose:
   pushed by `android.yml`). The store tool only reads `release.yml`'s channels, so store.yaml can't
   list them yet (pygamine#124). `scripts/gen_store.py drift` treats Android as an expected platform;
   remove `EXTRA_PLATFORMS` there when pygamine supports it. Tick Android and set the APK's platform by hand.
-- **Icon, banner, social preview:** not made yet (Standoff #33), so their `media` entries are null and
+- **Icon, banner:** not made yet (Standoff #33), so their `media` entries are null and
   CHECKLIST.md shows them as `None`.
 
 ## Why these values
