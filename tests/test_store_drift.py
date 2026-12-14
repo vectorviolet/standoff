@@ -15,31 +15,31 @@ from tooling_config import ROOT, STORE_CONFIG, STORE_SCRIPT
 
 class TestStoreDrift(StoreDriftChecks):
     config = STORE_CONFIG
-    # `fixture` stays unset on purpose: the shared layout checks would then parse the saved
-    # page with the AI disclosure statement store.yaml declares, and the live page has none
-    # yet (the owner adds it from CHECKLIST.md). They use a page built from the YAML instead.
-    # After the owner has pasted the page, refresh SAVED_PAGE, set `fixture = SAVED_PAGE`
-    # and parse it with `uses_ai` in the `page` fixture.
-    SAVED_PAGE = ROOT / "tests" / "fixtures" / "itch_standoff.html"
+    fixture = ROOT / "tests" / "fixtures" / "itch_standoff.html"
 
     @pytest.fixture
-    def page(self):
-        text = self.SAVED_PAGE.read_text(encoding="utf-8")
-        return store_drift.parse_page(text, uses_ai=False)
+    def page(self, data):
+        text = self.fixture.read_text(encoding="utf-8")
+        return store_drift.parse_page(text, data["ai_disclosure"]["uses_ai"])
 
     @staticmethod
     def test_parses_the_saved_page(page):
         assert page["title"] == "Standoff"
-        assert (
-            page["tagline"] == "Standoff is a 2D networked multiplayer top-down shooter"
+        assert page["tagline"] == (
+            "A co-op top-down zombie shooter. Host a room, grab a friend, "
+            "survive the swarm."
         )
-        assert page["status"] == ["On hold"]
+        assert page["status"] == ["Released"]
         assert page["platforms"] == ["Windows", "macOS", "Linux", "Android"]
-        assert page["genre"] == ["Shooter", "Action", "Survival"]
-        assert page["ai_kinds"] == ["AI Assisted", "Code"]
-        assert page["description"].startswith(
-            "Standoff is a 2D networked multiplayer top-down shooter built with pygame-ce"
+        assert page["genre"] == ["Shooter", "Action"]
+        assert page["ai_kinds"] == ["AI Assisted", "Code", "Graphics", "Text"]
+        assert page["ai_statement"].startswith(
+            "Built with Claude Code as a coding assistant"
         )
+        assert page["description"].startswith(
+            "Survive the swarm Standoff is a top-down zombie shooter"
+        )
+        assert "https://github.com/vectorviolet/standoff" in page["links"]
 
     @staticmethod
     def test_android_is_a_known_difference_not_drift(page, data, version):
@@ -54,19 +54,6 @@ class TestStoreDrift(StoreDriftChecks):
         assert "platforms" not in fields(with_android)
         with_android["platforms"].append("Web")
         assert "platforms" in fields(with_android)
-
-    def test_the_script_reads_the_saved_page_that_has_no_ai_statement(
-        self, monkeypatch, capsys
-    ):
-        """The weekly run must report the real differences (exit 1), not fail with exit 2
-        because the live page has no AI disclosure statement yet."""
-        monkeypatch.setattr(store_drift, "expected", store_drift.expected)
-        monkeypatch.setattr(store_drift, "parse_page", store_drift.parse_page)
-        code = STORE_SCRIPT.run(["drift", "--html", str(self.SAVED_PAGE)])
-        report = capsys.readouterr().out
-        assert code == 1
-        assert "**ai_statement**" in report
-        assert "**platforms**" not in report
 
     @staticmethod
     def test_the_script_applies_the_android_difference_only_when_run(data, version):
