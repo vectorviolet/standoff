@@ -39,7 +39,7 @@ from PIL import Image  # noqa: E402
 from pygame.math import Vector2 as Vec  # noqa: E402
 
 from gameplay.controls import Controls  # noqa: E402
-from net.player_info import MobInfo, PlayerInfo  # noqa: E402
+from net.player_info import MobInfo  # noqa: E402
 from util.constants import CHARACTER_LIST, FPS, Mode  # noqa: E402
 
 if TYPE_CHECKING:
@@ -183,10 +183,11 @@ def start_match(studio: Studio) -> GameplayScene:
     """An offline match on level2 (what PLAY OFFLINE builds)."""
     game = studio.game
     game.mode = Mode.OFFLINE
-    game.player_info = PlayerInfo(name=PLAYER_NAME, character_name=CHARACTER)
+    game.lobby.set_player(PLAYER_NAME, CHARACTER)
     game.lobby.create_room("level2")
     scene = game.gameplay
-    assert scene is not None and game.player_info.room is not None
+    assert scene is not None and game.player_info is not None
+    assert game.player_info.room is not None
     game.player_info.room.last_spawn = 10**12  # the timed spawner never fires
     scene.player.update_position(PLAYER_START)
     return scene

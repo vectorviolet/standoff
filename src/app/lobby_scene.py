@@ -61,6 +61,7 @@ from app.scene import Scene
 from gameplay.controls import is_android
 from gameplay.map import Map
 from net.commands import Command
+from net.fields import clean_name
 from net.player_info import PlayerInfo
 from net.room import Room
 from ui.widgets import (
@@ -716,6 +717,9 @@ class LobbyScene(Scene):
     # Lobby actions (button-triggered; orchestrate session + network)
 
     def set_player(self, name, character_name) -> None:
+        # The name field has no limit; the server cleans names the same way, but
+        # drops a message with a very long one, and the character with it.
+        name = clean_name(name, "")
         self.game.profile = (name, character_name)
         self.game.player_info = PlayerInfo(name=name, character_name=character_name)
         self.game.client.send(Command.SET_PLAYER, [name, character_name])

@@ -14,7 +14,9 @@ import pytest
 
 from app.lobby_scene import BROWSER_ROWS, LobbyScene
 from net.commands import Command
+from net.fields import NAME_MAX
 from net.player_info import PlayerInfo
+from net.validate import check_from_client
 from ui.widgets import InputObject
 from util.constants import (
     CHARACTER_LIST,
@@ -1116,6 +1118,18 @@ def test_set_player_stores_info_and_announces_it():
     (command, value), _ = scene.game.client.send.calls[0]
     assert command == Command.SET_PLAYER
     assert value == ["Alice", "robot"]
+
+
+def test_set_player_cuts_a_name_the_server_would_refuse():
+    """The server drops a SET_PLAYER with a very long name, and the character with it."""
+    scene = make_scene()
+
+    scene.set_player("a" * 300, "robot")
+
+    (command, value), _ = scene.game.client.send.calls[0]
+    check_from_client(command, value, sender_id=1)
+    assert value == ["a" * NAME_MAX, "robot"]
+    assert scene.game.profile == ("a" * NAME_MAX, "robot")
 
 
 def test_join_room_only_sends_online():
