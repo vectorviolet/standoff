@@ -1038,3 +1038,24 @@ def test_a_reconnect_forgets_a_leave_that_was_never_answered(monkeypatch):
     game.update()
 
     assert len(game.start.calls) == 1
+
+
+# -- a dial still pending when the client is replaced (#40) --------------------
+
+
+def test_a_dial_that_finishes_after_the_client_was_replaced_is_dropped(monkeypatch):
+    game = connected_game(monkeypatch)
+    old_client = game.client
+    game._connect(("127.0.0.1", 2))  # hosting replaces the startup client
+
+    game._dial(old_client, ("127.0.0.1", 1))  # the old connect finishes now
+
+    assert old_client.is_connected is False  # it must not join the new server
+
+
+def test_a_dial_of_the_current_client_stays_connected(monkeypatch):
+    game = connected_game(monkeypatch)
+
+    game._dial(game.client, ("127.0.0.1", 1))
+
+    assert game.client.is_connected is True

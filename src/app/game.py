@@ -108,6 +108,10 @@ class Game(Application):
 
         # Session state shared across scenes.
         self.mode: Mode | None = None
+        # What the server sends (UPDATE_ROOM) replaces player_info, so the name and
+        # character the player chose are kept apart: (name, character), set by
+        # LobbyScene.set_player and announced on every new connection.
+        self.profile: tuple[str, str] | None = None
         self.player_info: PlayerInfo | None = None
 
         # When the player hosts from the menu we run a GameServer in-process (a
@@ -287,7 +291,17 @@ class Game(Application):
         )
         self.client = client
         self._leave_room_pending = False  # a new connection has no earlier leave
-        threading.Thread(target=client.connect, args=(address,), daemon=True).start()
+        threading.Thread(target=self._dial, args=(client, address), daemon=True).start()
+
+    def _dial(self, client: BaseClient, address) -> None:
+        """Connect `client` (on a thread of its own). A dial that is still pending
+        when a newer client replaces this one (the startup connection when the
+        player hosts, say) finishes later: drop it then, or it would join the new
+        server as a second, blank player. `connect_to_server()`'s `disconnect()`
+        can't stop a connect that hasn't finished."""
+        client.connect(address)
+        if client is not self.client:
+            client.disconnect()
 
     def _handle_network_events(self) -> None:
         """Handle what the network thread queued, in arrival order, once per

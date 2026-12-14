@@ -29,7 +29,8 @@ from util.constants import (
     MOB_SEPARATION,
 )
 from net.commands import Command
-from net.player_info import PlayerInfo
+from net.player_info import PlayerInfo, known_character
+from util.constants import CHARACTER_LIST
 from net.room import Room
 from net.wire import make_protocol
 from util.paths import resource_path
@@ -171,7 +172,12 @@ class GameServer:
         with self._lock:
             self._next_player_id += 1
             player_id = self._next_player_id
-            player = PlayerInfo(player_id, connection.address)
+            player = PlayerInfo(
+                player_id,
+                connection.address,
+                name=f"Player {player_id}",
+                character_name=CHARACTER_LIST[0],
+            )
 
             self.players[player_id] = player
             self._players_by_connection[connection] = player
@@ -218,8 +224,12 @@ class GameServer:
 
     def _cmd_set_player(self, player: PlayerInfo, value, _connection) -> None:
         player_name, character_name = value
+        # Old clients (0.2.1) announce blanks; never hold an empty name or an
+        # unknown character, as the match is built from them on every client.
+        if not isinstance(player_name, str) or not player_name.strip():
+            player_name = f"Player {player.id}"
         player.set_name(player_name)
-        player.set_character_name(character_name)
+        player.set_character_name(known_character(character_name))
         self._log(f"{player.name} ({player.id}) entered the lobby.")
 
     def _cmd_join_room(self, player: PlayerInfo, value, _connection) -> None:

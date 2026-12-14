@@ -235,6 +235,7 @@ class FakeGame:
         self.sounds = {}
         self.mode = None
         self.player_info = None
+        self.profile = None
         self.audio = FakeAudio()
         self.size = (1920, 1080)
         self.window = pygame.Surface((100, 100))
@@ -368,21 +369,15 @@ def test_handle_event_dispatches_to_the_current_panels_handler():
     assert scene.panel_manager.current_panel == "player_menu"
 
 
-def test_update_polls_connection_only_on_server_or_mode_menu():
+def test_update_polls_the_connection_on_any_page():
     scene = make_scene()
     scene._poll_connection = Spy()
 
-    scene.panel_manager.current_panel = "main_menu"
-    scene.update()
-    assert scene._poll_connection.calls == []
+    for page in ("main_menu", "server_menu", "mode_menu"):
+        scene.panel_manager.current_panel = page
+        scene.update()
 
-    scene.panel_manager.current_panel = "server_menu"
-    scene.update()
-    assert len(scene._poll_connection.calls) == 1
-
-    scene.panel_manager.current_panel = "mode_menu"
-    scene.update()
-    assert len(scene._poll_connection.calls) == 2
+    assert len(scene._poll_connection.calls) == 3
 
 
 def test_sync_soft_keyboard_starts_and_stops_text_input(monkeypatch):
@@ -805,7 +800,9 @@ def test_poll_connection_success_announces_player_and_opens_lobby(monkeypatch):
     scene = make_scene()
     scene._connecting = True
     scene.game.client.is_connected = True
-    scene.game.player_info = PlayerInfo(name="Bob", character_name="hitman")
+    scene.panel_manager.current_panel = "mode_menu"
+    scene.game.profile = ("Bob", "hitman")
+    scene.game.player_info = PlayerInfo()  # what the server's first UPDATE_ROOM left
 
     scene._poll_connection()
 
@@ -814,6 +811,19 @@ def test_poll_connection_success_announces_player_and_opens_lobby(monkeypatch):
     assert command == Command.SET_PLAYER
     assert value == ["Bob", "hitman"]
     assert scene.panel_manager.current_panel == "server_lobby_menu"
+
+
+def test_poll_connection_announces_but_stays_put_when_the_player_went_back():
+    scene = make_scene()
+    scene._connecting = True
+    scene.game.client.is_connected = True
+    scene.game.profile = ("Bob", "hitman")
+    scene.panel_manager.current_panel = "main_menu"
+
+    scene._poll_connection()
+
+    assert scene.game.client.send.calls[0][0] == (Command.SET_PLAYER, ["Bob", "hitman"])
+    assert scene.panel_manager.current_panel == "main_menu"
 
 
 def test_poll_connection_times_out(monkeypatch):

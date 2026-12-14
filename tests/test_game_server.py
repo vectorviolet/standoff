@@ -5,10 +5,12 @@ the transport would call (_on_connect / _on_message / _on_disconnect) and assert
 on what it sends back via a FakeConnection. Fast, deterministic, no threads.
 """
 
+import pytest
+
 from gameplay.pathfinding import NavGrid, Navigator
 from net.game_server import GameServer
 from net.player_info import MobInfo
-from util.constants import RANGE_RADIUS
+from util.constants import CHARACTER_LIST, RANGE_RADIUS
 from _util import FakeConnection
 
 
@@ -49,11 +51,11 @@ def test_set_player_updates_name():
     gs = make_server()
     conn = _connect(gs)
 
-    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Alice", "knight"]})
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Alice", "robot"]})
 
     player = gs._players_by_connection[conn]
     assert player.name == "Alice"
-    assert player.character_name == "knight"
+    assert player.character_name == "robot"
 
 
 def test_create_then_join_room_succeeds():
@@ -510,3 +512,40 @@ def test_create_room_with_a_non_string_map_name_is_refused_not_raised():
     assert gs.room_list == {}
     reply = conn.last_with("!UPDATE_ROOM")
     assert reply is not None and reply["value"] is False
+
+
+# -- blank and unknown players (#40) ------------------------------------------
+
+
+def test_a_new_connection_gets_a_default_name_and_character():
+    gs = make_server()
+    conn = _connect(gs)
+
+    player = gs._players_by_connection[conn]
+    assert player.name == f"Player {player.id}"
+    assert player.character_name == CHARACTER_LIST[0]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [["", ""], ["   ", "nobody"], [None, None], [7, 3]],
+)
+def test_set_player_never_keeps_a_blank_name_or_unknown_character(value):
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": value})
+
+    player = gs._players_by_connection[conn]
+    assert player.name == f"Player {player.id}"
+    assert player.character_name == CHARACTER_LIST[0]
+
+
+def test_set_player_keeps_a_valid_name_with_a_blank_character():
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Alice", ""]})
+
+    player = gs._players_by_connection[conn]
+    assert (player.name, player.character_name) == ("Alice", CHARACTER_LIST[0])

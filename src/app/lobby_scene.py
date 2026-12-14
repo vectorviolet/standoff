@@ -363,8 +363,7 @@ class LobbyScene(Scene):
         self._sync_soft_keyboard()
         # Both the CONNECT menu (remote dial) and the HOST flow (loopback dial,
         # which leaves us on mode_menu) wait on an async connect.
-        if self.panel_manager.current_panel in ("server_menu", "mode_menu"):
-            self._poll_connection()
+        self._poll_connection()
 
     def _sync_soft_keyboard(self) -> None:
         # Raise the on-screen keyboard (Android) only while a text field is focused,
@@ -600,13 +599,13 @@ class LobbyScene(Scene):
             return
         if self.game.client.is_connected:
             self._connecting = False
-            if self.game.player_info is not None:
-                self.game.client.send(
-                    Command.SET_PLAYER,
-                    [self.game.player_info.name, self.game.player_info.character_name],
-                )
+            assert self.game.profile is not None, "set_player runs before connecting"
+            self.game.client.send(Command.SET_PLAYER, list(self.game.profile))
             self._set_server_status("Connected!", Green)
-            self.open_panel("server_lobby_menu")
+            # Only from the page that dialed: someone who went back meanwhile
+            # stays where they are (but is announced, and so connected).
+            if self.panel_manager.current_panel in ("server_menu", "mode_menu"):
+                self.open_panel("server_lobby_menu")
         elif pygame.time.get_ticks() > self._connect_deadline:
             self._connecting = False
             self._set_server_status("Could not connect", Red)
@@ -707,6 +706,7 @@ class LobbyScene(Scene):
     # Lobby actions (button-triggered; orchestrate session + network)
 
     def set_player(self, name, character_name) -> None:
+        self.game.profile = (name, character_name)
         self.game.player_info = PlayerInfo(name=name, character_name=character_name)
         self.game.client.send(Command.SET_PLAYER, [name, character_name])
 

@@ -5,7 +5,16 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from net.room import Room
 
-from util.constants import MOB_MAX_HP
+from util.constants import CHARACTER_LIST, MOB_MAX_HP
+
+
+def known_character(name: object) -> str:
+    """`name` if it is a character the game has art for, else the default (the
+    first of CHARACTER_LIST). An unknown or blank one would otherwise reach the
+    asset lookup and close the game."""
+    return (
+        name if isinstance(name, str) and name in CHARACTER_LIST else CHARACTER_LIST[0]
+    )
 
 
 # --- Wire-decoding guards ------------------------------------------------------
@@ -115,7 +124,7 @@ class PlayerInfo:
         player = cls(
             _require(data, "id"),
             name=data.get("name", ""),
-            character_name=data.get("character_name", ""),
+            character_name=known_character(data.get("character_name")),
         )
         player.base_number = data.get("base_number")
         player.base_point = _opt_point(data.get("base_point"))
