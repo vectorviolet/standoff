@@ -1,4 +1,6 @@
-<h1 align="center">Standoff</h1>
+<h1 align="center">
+  <img src="docs/store/cover_itchio.png" alt="Standoff: top-down multiplayer vs zombies" width="630">
+</h1>
 
 <div align="center">
 
@@ -10,76 +12,69 @@
 
 </div>
 
-Standoff is a 2D networked multiplayer top-down shooter built with [pygame-ce](https://github.com/pygame-community/pygame-ce). Pick a character, host or join a room over the network (or play offline), then move, aim, and shoot your way through waves of zombies on a Tiled-authored map.
+Standoff is a top-down zombie shooter you can play alone or with up to three friends: pick a character, host a room or join one, then move, aim and shoot your way through the swarm. Built with [pygame-ce](https://github.com/pygame-community/pygame-ce) on the author's own [pygamine](https://github.com/vectorviolet/pygamine) engine layer.
 
-![Gameplay](docs/screenshots/03_gameplay.png)
+![A player shooting at zombies that close in around two buildings](docs/preview.gif)
 
 ## Gameplay
 
-Enter a name, pick one of **8 characters**, then choose how to play:
+Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. Zombies keep coming and head for the nearest player, steering around walls; stay on your feet, shoot to hold them off (the gun kicks back as it fires), and survive. If you go down you can respawn after a few seconds, or spectate a teammate.
 
-- **New Game** — play offline on your own.
-- **Create Room** — host an online room others can join (up to **4 players**).
-- **Connect** — join an existing room by its room ID.
+## Features
 
-Players and zombies start with **100 HP**. Zombies home in on the nearest player (falling back to your base when out of range); shooting kicks back and emits a muzzle flash. The camera follows your player around the map.
+- 8 playable characters, WASD and mouse aim, hold the button to keep firing.
+- Online rooms for up to 4 players, with a room browser and join in progress, or solo play offline.
+- Zombies that chase the nearest player and path around walls.
+- Shots, hits and deaths have their own sounds, quieter the farther away they are.
+- Respawn after a few seconds, or spectate a teammate.
+- On-screen touch controls on Android.
+- Settings for the window mode and size and the sound effect and music volumes.
 
-### Screenshots
+## Screenshots
 
 | Main menu | Character select | Gameplay |
 |-----------|------------------|----------|
 | ![](docs/screenshots/01_main_menu.png) | ![](docs/screenshots/02_character_select.png) | ![](docs/screenshots/03_gameplay.png) |
 
-### Characters
-
-`hitman` · `man_blue` · `man_brown` · `man_old` · `robot` · `solider` · `survivor` · `woman_green`
-
-### Controls
+## Controls
 
 | Action | Input |
 |---|---|
-| Move | `W` `A` `S` `D` or arrow keys |
+| Move | WASD / Arrow keys |
 | Aim | Mouse |
-| Shoot | Left click (hold to auto-fire) |
-| Back / menu | `Esc` |
-| Toggle debug overlay | `F1` |
-| Toggle fullscreen | `F11` |
+| Shoot | Left click (hold to keep firing) |
+| Pause | The pause button, top left |
+| Leave the match (back to the menu) | Esc |
+| Fullscreen | F11 |
+| Debug overlay | F1 |
+| Android | On-screen joystick; the game aims at the nearest zombie, and a button fires |
 
 ## Multiplayer
 
-The host runs a dedicated server window:
-
-```bash
-uv run python server.py     # or: scripts/server.bat
-```
-
-Clients launch the game, **Create Room** (host) or **Connect** by room ID (others). On the same LAN, clients connect directly to the host's IP. For play over the internet you'll need to reach the server's TCP port from outside — a mesh VPN like [Tailscale](https://tailscale.com/) (stable, encrypted, no port‑forwarding), a game‑oriented tunnel like [playit.gg](https://playit.gg/), or router port‑forwarding. (A TCP tunnel such as `ngrok` works too, but its free tier hands out a new address each session — fetch it yourself; it's no longer committed to the repo.)
+One player hosts: choose **HOST** and then **CREATE ROOM**. The others choose **CONNECT**, type the host's IP address (the port is 5050) and pick the room in the browser, or type its room ID for a private room. On the same network the clients reach the host directly. Over the internet the host's port 5050 has to be reachable from outside: a mesh VPN such as [Tailscale](https://tailscale.com/) (encrypted, no port forwarding), a tunnel such as [playit.gg](https://playit.gg/), or router port forwarding all work. To run a server without playing, see [CONTRIBUTING.md](CONTRIBUTING.md#dedicated-server).
 
 ## Download
 
-[![Available on itch.io](https://jessemillar.github.io/available-on-itchio-badge/badge-color.png)](https://umutcanekinci.itch.io/standoff)
+[![Available on itch.io](https://static.itch.io/images/badge.svg)](https://umutcanekinci.itch.io/standoff)
 
-Grab a ready-to-play desktop build for your OS from [itch.io](https://umutcanekinci.itch.io/standoff) or the [latest GitHub release](https://github.com/vectorviolet/standoff/releases/latest) — no Python required. Unzip and run:
+Grab a ready-to-play build for your OS from [itch.io](https://umutcanekinci.itch.io/standoff) or the [latest GitHub release](https://github.com/vectorviolet/standoff/releases/latest) — no Python required. On Windows, run the installer, or unzip and run:
 
 | OS | Run |
 |----|-----|
-| Windows | Extract `standoff-windows.zip`, run `standoff.exe` |
+| Windows | Run `standoff-windows-setup.exe` (choose the install folder, e.g. `C:\Games`; it adds a Start Menu shortcut and, if you tick it, a desktop one), or extract `standoff-windows.zip` and run `standoff.exe` |
 | macOS | Extract `standoff-macos.zip`, open `Standoff.app` |
 | Linux | Extract `standoff-linux.zip`, run `./standoff/standoff` |
+| Android | Install `standoff-android-debug.apk` (allow installing from unknown sources); it plays as a client and connects to a host on your network |
 
 > macOS Gatekeeper: the app is unsigned, so the first launch needs **right-click → Open** (or `xattr -dr com.apple.quarantine Standoff.app`).
 >
-> Windows SmartScreen: the app is unsigned, so the first launch shows **"Windows protected your PC."** Click **More info → Run anyway**. This is Microsoft's download-reputation check, not a virus warning — brand-new unsigned executables always trigger it.
+> Windows SmartScreen: the app is unsigned, so the first launch shows **"Windows protected your PC."** Click **More info → Run anyway**. This is Microsoft's download-reputation check, not a virus warning — brand-new unsigned executables always trigger it. The installer is unsigned too and shows the same warning.
 
-An Android debug APK is also built on every release — see [`.github/workflows/android.yml`](.github/workflows/android.yml) — and attached to the GitHub release and the itch.io `android` channel.
+**Where your settings are.** Standoff has no saved games; it keeps your window mode and size and your volumes. The downloaded game keeps them in your user-data folder, so they survive an uninstall or an update: `%APPDATA%\VectorViolet\standoff\saves` on Windows, `~/Library/Application Support/VectorViolet/standoff/saves` on macOS, `~/.local/share/VectorViolet/standoff/saves` on Linux (`$XDG_DATA_HOME` if set). Running from source keeps them in a `saves/` folder in the project. Settings from older downloads are not moved over: they were in the `saves` folder inside the old game folder, so set them again once.
 
-## Requirements (from source)
+## Running from source
 
-- Python 3.12+
-- [pygame-ce](https://github.com/pygame-community/pygame-ce), colorama, pyyaml, pytmx (resolved automatically from `pyproject.toml` / `uv.lock`)
-- [uv](https://docs.astral.sh/uv/) (optional but recommended)
-
-## Running
+Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/), which also installs the pygamine engine from its submodule.
 
 ```bash
 git clone --recurse-submodules https://github.com/vectorviolet/standoff.git
@@ -88,69 +83,21 @@ uv sync
 uv run python __main__.py
 ```
 
-If you forgot `--recurse-submodules`: `git submodule update --init`.
+If you forgot `--recurse-submodules`, or the engine folder is out of step after a pull:
+`git submodule update --init` (on Windows, `scripts\sync-pygamine.bat` does the same). Without `uv`: `pip install .` then `python __main__.py` (Windows: `scripts/Standoff.bat`).
 
-Without `uv`: `pip install .` then `python __main__.py` (Windows: `scripts/Standoff.bat`).
+Tests, code style, bundles, releases and the dedicated server are in [CONTRIBUTING.md](CONTRIBUTING.md); how the code fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Building a standalone desktop bundle
+## Links
 
-Desktop builds are produced by [PyInstaller](https://pyinstaller.org/) from `standoff.spec`, which bundles `assets/` and `config/` alongside the executable (onedir) and excludes the tkinter-based server. To build locally for your current OS:
-
-```bash
-uv sync --group build
-uv run pyinstaller standoff.spec --noconfirm
-```
-
-The result lands in `dist/standoff/` (`dist/Standoff.app` on macOS).
-
-### Cutting a desktop release
-
-Per-OS bundles for Windows, macOS, and Linux are built and published automatically by [`.github/workflows/release.yml`](.github/workflows/release.yml) when a version tag is pushed:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-The tag also builds the Windows installer (`standoff-windows-setup.exe`, from `packaging/standoff.iss`) and attaches it with the zips. The workflow also pushes each OS build to its [itch.io](https://umutcanekinci.itch.io/standoff) channel via [Butler](https://itch.io/docs/butler/). Once the release exists, `release.yml` calls [`.github/workflows/android.yml`](.github/workflows/android.yml), which builds a debug APK, attaches it to the Release and pushes it to the `android` channel. Use `release.yml`'s **Run workflow** button to test the builds without publishing.
-
-## Project layout and architecture
-
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the folder layout and a tour of the code: scenes, the world, networking and the YAML-driven menus.
-
-## Testing
-
-Tests are organized as a pyramid over the networking stack:
-
-- **Unit** (`test_protocol.py`, `test_game_server.py`) — no sockets. Framing/codec edge cases and game-server command dispatch via fakes. Fast.
-- **Integration** (`test_transport.py`, marked `integration`) — real `BaseClient`/`BaseServer` over loopback.
-- **End-to-end** (`test_e2e.py`, marked `e2e`) — full `GameServer` + clients.
-
-```bash
-uv run --group dev pytest                              # everything
-uv run --group dev pytest -m "not integration and not e2e"   # fast unit tests only
-```
-
-CI (GitHub Actions, `.github/workflows/ci.yml`) runs the **full** suite, plus ruff, mypy, codespell and the smoke test, on every push to `main` and on PRs into it.
-
-### Performance benchmark
-
-`bench/bench_mobs.py` is a headless capacity benchmark — how many zombies the
-simulation sustains before missing the 60 FPS frame budget. It times the per-frame
-update (AI/physics) and draw separately for increasing mob counts:
-
-```bash
-uv run python bench/bench_mobs.py
-```
-
-Numbers are machine-relative — use them to compare before/after an optimization
-on the same machine, not as an absolute FPS promise.
-
-Before pushing, run the checks CI does: see [CONTRIBUTING.md](CONTRIBUTING.md#checks).
+- [Devlog](docs/devlog/README.md): every feature and design decision, with screenshots; [decision records](docs/decisions/README.md)
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) and [architecture](docs/ARCHITECTURE.md)
+- [itch.io page](https://umutcanekinci.itch.io/standoff) and [releases](https://github.com/vectorviolet/standoff/releases)
 
 ## Credits
 
-Character and tile art from [Kenney](https://www.kenney.nl/) — [Topdown Shooter](https://www.kenney.nl/assets/topdown-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack); shot, hurt and death sounds from Kenney's [Sci-Fi Sounds](https://www.kenney.nl/assets/sci-fi-sounds) and [Impact Sounds](https://www.kenney.nl/assets/impact-sounds). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it ships with the game, and the CREDITS page in the main menu lists the same packs.
+Character and tile art from [Kenney](https://www.kenney.nl/) — [Top-Down Shooter](https://www.kenney.nl/assets/top-down-shooter). UI button sounds from [Kenney UI Pack](https://www.kenney.nl/assets/ui-pack); shot, hurt and death sounds from Kenney's [Sci-Fi Sounds](https://www.kenney.nl/assets/sci-fi-sounds) and [Impact Sounds](https://www.kenney.nl/assets/impact-sounds) (all CC0). See [CREDITS.md](CREDITS.md) for every asset pack and library with its license; it ships with the game, and the CREDITS page in the main menu lists the same packs.
 
 Standoff began years ago as a project following KidsCanCode's
 [Tile-based game](https://www.youtube.com/watch?v=3UxnelT9aCo&list=PLsk-HSGFjnaGQq7ybM8Lgkh5EMxUWPm2i)
@@ -183,21 +130,12 @@ When you add, replace or remove an asset:
 Only ship assets whose license allows bundling them in a distributed game; resolve every
 `unknown` entry before the next release.
 
-## Contributing
-
-1. Fork this repository.
-2. Clone your fork: `git clone --recurse-submodules https://github.com/<you>/standoff.git`
-3. Set up dev tooling: `uv sync --group dev` (see "Before pushing" above for the checks CI runs).
-4. Create a branch: `git checkout -b feature/<your-feature>`
-5. Commit + push: `git commit -am "<message>" && git push origin feature/<your-feature>`
-6. Open a pull request.
-
 ## Author
 
-Umutcan Ekinci — [umutcannekinci@gmail.com](mailto:umutcannekinci@gmail.com)
+[Umutcan Ekinci](https://www.linkedin.com/in/umutcanekinci/)
 
-See also the [contributors](https://github.com/vectorviolet/standoff/contributors).
+Built with Claude Code as a coding assistant; game design, playtesting and review by me.
 
 ## License
 
-See [LICENSE](LICENSE).
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file.

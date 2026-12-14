@@ -25,7 +25,7 @@ assets/                Images, sounds, Tiled maps (every file listed in assets/S
 tests/                 Test suite — protocol/transport/game-server, unit → e2e
 bench/                 Headless performance benchmarks (mob capacity)
 packaging/             Inno Setup script for the Windows installer (standoff.iss)
-scripts/               Smoke test, credits generator, Windows launchers (Standoff.bat, server.bat, build-android.ps1)
+scripts/               Smoke test, credits and store page generators, README media capture, Windows launchers (Standoff.bat, server.bat, build-android.ps1)
 tools/                 Build helpers (build_android.sh)
 docs/                  Devlog, decision records, screenshots, store page text
 ```
