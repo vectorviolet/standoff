@@ -92,11 +92,13 @@ install_instructions: |
   Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, standoff-windows-setup.exe, from the GitHub releases page: https://github.com/vectorviolet/standoff/releases/latest
 
   Windows: run standoff.exe. The game isn't code-signed, so the first launch may show "Windows protected your PC": click More info, then Run anyway.
-  macOS: open Standoff.app. The app isn't signed, so the first launch needs right-click, then Open.
+  macOS: open Standoff.app. The app isn't signed, so macOS blocks the first launch: open System Settings > Privacy & Security, click Open Anyway next to Standoff, then Open.
   Linux: run ./standoff/standoff from the unzipped folder.
-  Android: download standoff-android-debug.apk, allow installing from unknown sources and install it. It connects to a desktop host on your network.
+  Android: download standoff-android-debug.apk, allow installing from unknown sources and install it. It joins a game hosted on a computer on your network.
 
-  To play with friends, one player hosts a room in the game (Create Room) and the others join it with the room ID. On the same network they connect directly to the host's IP.
+  To play with friends, one player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join the room. Over the internet the host's port 5050 must be reachable (a VPN such as Tailscale works).
+
+  Your window mode, window size and volumes are kept in your user-data folder.
 
 community:
   comments: true
@@ -112,6 +114,7 @@ media:
   banner_preview: null
   icon: null
   social_preview: null
+  preview_gif: docs/preview.gif
   # In upload order; itch.io wants at least 3 (4 or more is better), 1920x1080.
   screenshots:
     - docs/screenshots/03_gameplay.png
@@ -135,46 +138,47 @@ theme:
 description:
   - heading: Survive the swarm
     blocks:
-      - p: Standoff is a 2D networked multiplayer top-down shooter. Pick one of 8 characters, host or join a room over the network (or play offline), then move, aim and shoot your way through endless waves of zombies on a Tiled-authored map.
+      - p: Standoff is a top-down zombie shooter you can play alone or with up to three friends. Pick one of 8 characters, host a room or join one, then move, aim and shoot your way through the swarm.
       - image:
-          src: https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/screenshots/03_gameplay.png
-          alt: Zombies swarming a player on the Standoff map
+          src: https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/preview.gif
+          alt: A player shooting at zombies that close in around two buildings
   - heading: How to play
     blocks:
       - ul:
-          - "**New Game:** play offline on your own."
-          - "**Create Room:** host an online room others can join (up to 4 players)."
-          - "**Connect:** join an existing room by its room ID."
-      - p: Players and zombies start with 100 HP. Zombies home in on the nearest player (and fall back to your base when out of range). Shooting kicks back and emits a muzzle flash.
+          - "**PLAY OFFLINE:** a solo match, no server needed."
+          - "**HOST:** run a room on your own computer, then create it. Friends can join it, even while the match is running."
+          - "**CONNECT:** join a friend's room by their IP address, from the room list or with its room ID."
+      - p: Zombies head for the nearest player and steer around walls. Shoot to hold them off, and survive. If you go down you can respawn after a few seconds, or watch a teammate.
   - heading: Features
     blocks:
       - ul:
-          - "**8 playable characters**, twin-stick style: WASD plus mouse aim, hold to auto-fire."
-          - "**Online multiplayer** for up to 4 players, with a room browser and join-in-progress."
-          - "**Endless zombies** that path around walls and swarm the nearest player."
-          - "**Offline mode** for solo play, no server needed."
-          - "**Android build** with on-screen touch controls."
+          - "**8 playable characters**, WASD and mouse aim, hold the button to keep firing."
+          - "**Up to 4 players** in a room, with a room list and join in progress."
+          - "**Endless zombies** that chase the nearest player and find their way around walls."
+          - "**Sound for every shot, hit and kill**, quieter the farther away it is."
+          - "**An Android version** with on-screen touch controls."
   - heading: Controls
     blocks:
       - ul:
-          - "**Move:** `W` `A` `S` `D` or the arrow keys."
+          - "**Move:** WASD or the arrow keys."
           - "**Aim:** the mouse."
-          - "**Shoot:** left click (hold to auto-fire)."
-          - "**Back or menu:** `Esc`. **Fullscreen:** `F11`."
+          - "**Shoot:** left click (hold to keep firing)."
+          - "**Pause:** the pause button, top left. **Leave the match:** `Esc`. **Fullscreen:** `F11`."
   - heading: Multiplayer
     blocks:
-      - p: One player hosts a room in the game (Create Room) and the others connect with the room ID. On the same network, clients connect directly to the host's IP. For play over the internet, the host's server port must be reachable from outside, for example through a mesh VPN such as [Tailscale](https://tailscale.com/), a tunnel such as [playit.gg](https://playit.gg/), or router port forwarding. A dedicated server window is available from source (`server.py`, see the GitHub readme).
+      - p: One player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join. On the same network they connect directly. For play over the internet the host's port 5050 must be reachable from outside, for example through a VPN such as [Tailscale](https://tailscale.com/), a tunnel such as [playit.gg](https://playit.gg/), or router port forwarding.
   - heading: Installing
     blocks:
       - p: Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, `standoff-windows-setup.exe`, from the [GitHub releases]({{repo}}/releases/latest). On Android, install the APK.
       - ul:
           - "**Windows:** run `standoff.exe`. The game isn't code-signed, so the first launch may show \"Windows protected your PC\": click **More info**, then **Run anyway**."
-          - "**macOS:** open `Standoff.app`. The app isn't signed, so the first launch needs **right-click, then Open**."
+          - "**macOS:** open `Standoff.app`. The app isn't signed, so macOS blocks the first launch: open **System Settings → Privacy & Security**, click **Open Anyway** next to Standoff, then **Open**."
           - "**Linux:** run `./standoff/standoff`."
           - "**Android:** download `standoff-android-debug.apk`, allow installing from unknown sources and install it."
+      - p: "Your window mode, window size and volumes are kept in your user-data folder."
   - heading: Credits
     blocks:
-      - p: "Character and tile art from [Kenney](https://www.kenney.nl/assets/top-down-shooter) (CC0). The full list with licenses is in [CREDITS.md]({{repo}}/blob/main/CREDITS.md). The game began as KidsCanCode's tile-based game series."
+      - p: "Character and tile art, UI sounds and the shot, hit and death sounds are from [Kenney](https://www.kenney.nl/) (CC0). The full list with licenses is in [CREDITS.md]({{repo}}/blob/main/CREDITS.md). Standoff began as a project following KidsCanCode's tile-based game series."
   - heading: Source code
     blocks:
       - p: "Standoff is open source (MIT) and built with Python and [pygame-ce](https://github.com/pygame-community/pygame-ce). The code, devlog and changelog are on [GitHub]({{repo}}); bug reports and ideas are welcome in its issues."

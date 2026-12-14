@@ -68,11 +68,13 @@ Paste into the field:
 Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, standoff-windows-setup.exe, from the GitHub releases page: https://github.com/vectorviolet/standoff/releases/latest
 
 Windows: run standoff.exe. The game isn't code-signed, so the first launch may show "Windows protected your PC": click More info, then Run anyway.
-macOS: open Standoff.app. The app isn't signed, so the first launch needs right-click, then Open.
+macOS: open Standoff.app. The app isn't signed, so macOS blocks the first launch: open System Settings > Privacy & Security, click Open Anyway next to Standoff, then Open.
 Linux: run ./standoff/standoff from the unzipped folder.
-Android: download standoff-android-debug.apk, allow installing from unknown sources and install it. It connects to a desktop host on your network.
+Android: download standoff-android-debug.apk, allow installing from unknown sources and install it. It joins a game hosted on a computer on your network.
 
-To play with friends, one player hosts a room in the game (Create Room) and the others join it with the room ID. On the same network they connect directly to the host's IP.
+To play with friends, one player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join the room. Over the internet the host's port 5050 must be reachable (a VPN such as Tailscale works).
+
+Your window mode, window size and volumes are kept in your user-data folder.
 ```
 
 ## Screenshots

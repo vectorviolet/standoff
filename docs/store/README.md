@@ -8,7 +8,9 @@ no API for editing a game page. What goes into it lives in data, not prose:
 - [`CHECKLIST.md`](CHECKLIST.md) and [`description.html`](description.html): generated from it. The
   checklist says field by field what to set on the edit page; the description is pasted in HTML mode.
   Don't edit them by hand.
-- `cover_itchio.png` (630x500) is the cover; `cover.png` is its full-size source.
+- `cover_itchio.png` (630x500) is the cover (the README header too); `cover.png` is its full-size source.
+- The description embeds `docs/preview.gif` from the `main` branch on GitHub (it shows once the GIF is merged).
+  The pictures come from `scripts/capture_readme.py`, see [CONTRIBUTING.md](../../CONTRIBUTING.md#readme-media).
 
 ## Changing the page
 

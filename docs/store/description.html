@@ -1,46 +1,47 @@
 <h2>Survive the swarm</h2>
-<p>Standoff is a 2D networked multiplayer top-down shooter. Pick one of 8 characters, host or join a room over the network (or play offline), then move, aim and shoot your way through endless waves of zombies on a Tiled-authored map.</p>
-<p><img src="https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/screenshots/03_gameplay.png" alt="Zombies swarming a player on the Standoff map"></p>
+<p>Standoff is a top-down zombie shooter you can play alone or with up to three friends. Pick one of 8 characters, host a room or join one, then move, aim and shoot your way through the swarm.</p>
+<p><img src="https://raw.githubusercontent.com/vectorviolet/standoff/main/docs/preview.gif" alt="A player shooting at zombies that close in around two buildings"></p>
 
 <h2>How to play</h2>
 <ul>
-  <li><strong>New Game:</strong> play offline on your own.</li>
-  <li><strong>Create Room:</strong> host an online room others can join (up to 4 players).</li>
-  <li><strong>Connect:</strong> join an existing room by its room ID.</li>
+  <li><strong>PLAY OFFLINE:</strong> a solo match, no server needed.</li>
+  <li><strong>HOST:</strong> run a room on your own computer, then create it. Friends can join it, even while the match is running.</li>
+  <li><strong>CONNECT:</strong> join a friend's room by their IP address, from the room list or with its room ID.</li>
 </ul>
-<p>Players and zombies start with 100 HP. Zombies home in on the nearest player (and fall back to your base when out of range). Shooting kicks back and emits a muzzle flash.</p>
+<p>Zombies head for the nearest player and steer around walls. Shoot to hold them off, and survive. If you go down you can respawn after a few seconds, or watch a teammate.</p>
 
 <h2>Features</h2>
 <ul>
-  <li><strong>8 playable characters</strong>, twin-stick style: WASD plus mouse aim, hold to auto-fire.</li>
-  <li><strong>Online multiplayer</strong> for up to 4 players, with a room browser and join-in-progress.</li>
-  <li><strong>Endless zombies</strong> that path around walls and swarm the nearest player.</li>
-  <li><strong>Offline mode</strong> for solo play, no server needed.</li>
-  <li><strong>Android build</strong> with on-screen touch controls.</li>
+  <li><strong>8 playable characters</strong>, WASD and mouse aim, hold the button to keep firing.</li>
+  <li><strong>Up to 4 players</strong> in a room, with a room list and join in progress.</li>
+  <li><strong>Endless zombies</strong> that chase the nearest player and find their way around walls.</li>
+  <li><strong>Sound for every shot, hit and kill</strong>, quieter the farther away it is.</li>
+  <li><strong>An Android version</strong> with on-screen touch controls.</li>
 </ul>
 
 <h2>Controls</h2>
 <ul>
-  <li><strong>Move:</strong> <code>W</code> <code>A</code> <code>S</code> <code>D</code> or the arrow keys.</li>
+  <li><strong>Move:</strong> WASD or the arrow keys.</li>
   <li><strong>Aim:</strong> the mouse.</li>
-  <li><strong>Shoot:</strong> left click (hold to auto-fire).</li>
-  <li><strong>Back or menu:</strong> <code>Esc</code>. <strong>Fullscreen:</strong> <code>F11</code>.</li>
+  <li><strong>Shoot:</strong> left click (hold to keep firing).</li>
+  <li><strong>Pause:</strong> the pause button, top left. <strong>Leave the match:</strong> <code>Esc</code>. <strong>Fullscreen:</strong> <code>F11</code>.</li>
 </ul>
 
 <h2>Multiplayer</h2>
-<p>One player hosts a room in the game (Create Room) and the others connect with the room ID. On the same network, clients connect directly to the host's IP. For play over the internet, the host's server port must be reachable from outside, for example through a mesh VPN such as <a href="https://tailscale.com/">Tailscale</a>, a tunnel such as <a href="https://playit.gg/">playit.gg</a>, or router port forwarding. A dedicated server window is available from source (<code>server.py</code>, see the GitHub readme).</p>
+<p>One player chooses HOST and creates a room; the others choose CONNECT, type the host's IP address and join. On the same network they connect directly. For play over the internet the host's port 5050 must be reachable from outside, for example through a VPN such as <a href="https://tailscale.com/">Tailscale</a>, a tunnel such as <a href="https://playit.gg/">playit.gg</a>, or router port forwarding.</p>
 
 <h2>Installing</h2>
 <p>Download the zip for your system, unzip it and run the game. No Python needed. On Windows you can also use the installer, <code>standoff-windows-setup.exe</code>, from the <a href="https://github.com/vectorviolet/standoff/releases/latest">GitHub releases</a>. On Android, install the APK.</p>
 <ul>
   <li><strong>Windows:</strong> run <code>standoff.exe</code>. The game isn't code-signed, so the first launch may show "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
-  <li><strong>macOS:</strong> open <code>Standoff.app</code>. The app isn't signed, so the first launch needs <strong>right-click, then Open</strong>.</li>
+  <li><strong>macOS:</strong> open <code>Standoff.app</code>. The app isn't signed, so macOS blocks the first launch: open <strong>System Settings → Privacy &amp; Security</strong>, click <strong>Open Anyway</strong> next to Standoff, then <strong>Open</strong>.</li>
   <li><strong>Linux:</strong> run <code>./standoff/standoff</code>.</li>
   <li><strong>Android:</strong> download <code>standoff-android-debug.apk</code>, allow installing from unknown sources and install it.</li>
 </ul>
+<p>Your window mode, window size and volumes are kept in your user-data folder.</p>
 
 <h2>Credits</h2>
-<p>Character and tile art from <a href="https://www.kenney.nl/assets/top-down-shooter">Kenney</a> (CC0). The full list with licenses is in <a href="https://github.com/vectorviolet/standoff/blob/main/CREDITS.md">CREDITS.md</a>. The game began as KidsCanCode's tile-based game series.</p>
+<p>Character and tile art, UI sounds and the shot, hit and death sounds are from <a href="https://www.kenney.nl/">Kenney</a> (CC0). The full list with licenses is in <a href="https://github.com/vectorviolet/standoff/blob/main/CREDITS.md">CREDITS.md</a>. Standoff began as a project following KidsCanCode's tile-based game series.</p>
 
 <h2>Source code</h2>
 <p>Standoff is open source (MIT) and built with Python and <a href="https://github.com/pygame-community/pygame-ce">pygame-ce</a>. The code, devlog and changelog are on <a href="https://github.com/vectorviolet/standoff">GitHub</a>; bug reports and ideas are welcome in its issues.</p>
