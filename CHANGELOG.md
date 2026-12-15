@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-15
+
 ### Added
 
 - Combat sounds: a shot (yours and other players'), player hurt, player death, mob hurt and mob death.
