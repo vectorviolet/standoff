@@ -1,5 +1,5 @@
 # Waves, coins and a shop between waves
-<!-- index | refs: #47, #23, PR #0 | area: Gameplay, network -->
+<!-- index | refs: #47, #23, PR #50 | area: Gameplay, network -->
 
 **Date:** 2026-12-15 · **Area:** Gameplay, network · **Issues:** [#47](https://github.com/vectorviolet/standoff/issues/47), [#23](https://github.com/vectorviolet/standoff/issues/23)
 

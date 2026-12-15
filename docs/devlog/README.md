@@ -19,7 +19,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-14 | [Network messages are handled on the main loop](2026-12-14-network-thread.md) | Network | #37, #40, PR #39 |
 | 2026-12-14 | [The map has no grid lines](2026-12-14-no-grid-lines.md) | Visual | PR #34 |
 | 2026-12-15 | [The Outpost: a small town with a base to protect](2026-12-15-outpost-map.md) | Gameplay, network | #45, PR #46 |
-| 2026-12-15 | [Waves, coins and a shop between waves](2026-12-15-waves-and-shop.md) | Gameplay, network | #47, #23, PR #0 |
+| 2026-12-15 | [Waves, coins and a shop between waves](2026-12-15-waves-and-shop.md) | Gameplay, network | #47, #23, PR #50 |
 <!-- index:end -->
 
 ## Adding an entry
