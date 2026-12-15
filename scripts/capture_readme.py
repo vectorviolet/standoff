@@ -40,7 +40,7 @@ from pygame.math import Vector2 as Vec  # noqa: E402
 
 from gameplay.controls import Controls  # noqa: E402
 from net.player_info import MobInfo  # noqa: E402
-from util.constants import CHARACTER_LIST, FPS, Mode  # noqa: E402
+from util.constants import CHARACTER_LIST, DEFAULT_MAP, FPS, Mode  # noqa: E402
 
 if TYPE_CHECKING:
     from app.gameplay_scene import GameplayScene
@@ -55,9 +55,10 @@ PALETTE_SAMPLES = 12
 # (five seconds), and the README's gameplay picture is the best frame of its second half.
 CLIP_STRIDE = 5
 CLIP_FRAMES = 300
-# Where the fight is staged: the alley between the two buildings of level2, next to the
-# first base (1568, 1568). Walls are drawn by the map; see assets/maps/level2.tmx.
-PLAYER_START = (1640, 1860)
+# Where the fight is staged: the east street of the Outpost, a little way from the base in
+# the middle of the map (1280, 1280). Walls are drawn by the map; see
+# scripts/make_outpost_map.py.
+PLAYER_START = (1560, 1250)
 PLAYER_NAME = "Rook"
 CHARACTER = "hitman"
 
@@ -180,11 +181,11 @@ def character_select(studio: Studio) -> Image.Image:
 
 
 def start_match(studio: Studio) -> GameplayScene:
-    """An offline match on level2 (what PLAY OFFLINE builds)."""
+    """An offline match on the Outpost (what PLAY OFFLINE builds)."""
     game = studio.game
     game.mode = Mode.OFFLINE
     game.lobby.set_player(PLAYER_NAME, CHARACTER)
-    game.lobby.create_room("level2")
+    game.lobby.create_room(DEFAULT_MAP)
     scene = game.gameplay
     assert scene is not None and game.player_info is not None
     assert game.player_info.room is not None
@@ -196,17 +197,17 @@ def start_match(studio: Studio) -> GameplayScene:
 def spawn_zombies(scene, points: list[tuple[int, int]]) -> None:
     room = scene.game.player_info.room
     for i, point in enumerate(points, 1):
-        scene.spawn_mob(MobInfo(i, room, scene.game.player_info.base_point, point))
+        scene.spawn_mob(MobInfo(i, room, room.core_point, point))
 
 
-# A group closing in from the east end of the alley, one after the other.
+# A group closing in along the east street, one after the other.
 ZOMBIES = [
-    (1930, 1800),
-    (1990, 1910),
-    (2080, 1840),
-    (2200, 1790),
-    (2330, 1900),
-    (2460, 1830),
+    (1900, 1240),
+    (1960, 1320),
+    (2060, 1270),
+    (2180, 1230),
+    (2290, 1330),
+    (2400, 1260),
 ]
 
 

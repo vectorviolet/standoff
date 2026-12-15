@@ -18,6 +18,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-14 | [Debug borders on F2, the info panel on F1](2026-12-14-debug-keys.md) | Tooling | #35 |
 | 2026-12-14 | [Network messages are handled on the main loop](2026-12-14-network-thread.md) | Network | #37, #40, PR #39 |
 | 2026-12-14 | [The map has no grid lines](2026-12-14-no-grid-lines.md) | Visual | PR #34 |
+| 2026-12-15 | [The Outpost: a small town with a base to protect](2026-12-15-outpost-map.md) | Gameplay, network | #45, PR #46 |
 <!-- index:end -->
 
 ## Adding an entry

@@ -9,6 +9,14 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The Outpost map (`assets/maps/outpost.tmx`, 40x40 tiles, written by `scripts/make_outpost_map.py`):
+  a small town with eight enterable houses and a 2x2 base in the middle that all players protect.
+  The base has 1000 HP and a zombie at it takes 10 off once a second; zombies spawn at the edge
+  entrances (one per living player every 2 seconds), walk to the base and turn on a player who comes
+  close. An HP bar at the top center shows the base, and when it reaches 0 the match ends for everyone
+  with a BASE DESTROYED screen, the time survived and a MAIN MENU button. Online, the server owns the
+  base's HP (new `BASE_HP` and `GAME_OVER` messages); offline works the same way. The numbers are
+  `CORE_*` in `src/util/constants.py`. A map without a `core` object keeps one base per player.
 - Combat sounds: a shot (yours and other players'), player hurt, player death, mob hurt and mob death.
   They play through the SFX pool, so the SFX volume slider covers them; a sound is dropped when every
   channel is busy. Other players' and mobs' sounds fade out with distance from you and are silent
@@ -40,6 +48,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- HOST, CREATE ROOM and PLAY OFFLINE all play on the Outpost (`DEFAULT_MAP`). `level2` stays in the
+  repo but is not offered. The README pictures show the Outpost.
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a
   match, object counts) and F2 shows only the borders, like the other games: the menus' buttons and
   panels (also on the pause and death screens), and in a match the players, zombies, bullets, walls and

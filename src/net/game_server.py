@@ -21,8 +21,18 @@ import threading
 import time
 from typing import Any, Callable, Iterable
 
-from gameplay.pathfinding import Navigator, load_map_bases, load_map_navigator
+import pygame
+
+from gameplay.pathfinding import (
+    Navigator,
+    Outpost,
+    load_map_bases,
+    load_map_navigator,
+    load_map_outpost,
+)
 from util.constants import (
+    CORE_ATTACK_COOLDOWN,
+    CORE_DAMAGE,
     MOB_HIT_RECT,
     MOB_SPEEDS,
     RANGE_RADIUS,
@@ -71,6 +81,17 @@ def load_room_bases(map_name: str) -> dict[int, tuple[float, float]]:
     return load_map_bases(path)
 
 
+def load_room_outpost(map_name: str) -> Outpost | None:
+    """The shared base of a lobby map, None if it has one base per player (see
+    `load_room_navigator` for the name rules)."""
+    if not is_map_name(map_name):
+        raise ValueError(f"invalid map name {map_name!r}")
+    path = resource_path("assets", "maps", f"{map_name}.tmx")
+    if not path.is_file():
+        raise FileNotFoundError(f"no such map: {map_name!r}")
+    return load_map_outpost(path)
+
+
 def _base_of(player: PlayerInfo) -> tuple:
     """A room member's base point; Room.add_player sets it for every member."""
     assert player.base_point is not None
@@ -86,12 +107,15 @@ class GameServer:
         on_status: Callable[[str], None] | None = None,
         navigator_loader: Callable[[str], Navigator] = load_room_navigator,
         bases_loader: Callable[[str], dict[int, tuple[float, float]]] = load_room_bases,
+        outpost_loader: Callable[[str], Outpost | None] = load_room_outpost,
     ) -> None:
         self._log = on_status or (lambda _msg: None)
         # Builds a room's wall navigator from its map name (swapped out in tests).
         self._load_navigator = navigator_loader
         # The map's own bases, which a room's base numbers must be taken from.
         self._load_bases = bases_loader
+        # The map's shared base and zombie entrances (None: a base per player).
+        self._load_outpost = outpost_loader
         self._navigators: dict[int, Navigator] = {}  # room_id : its map's walls
 
         # Identity maps. A Connection is the network handle; PlayerInfo is the
@@ -323,6 +347,8 @@ class GameServer:
             return
         if room.started:
             self._send(player, Command.START_GAME)
+            if room.has_core:
+                self._send(player, Command.BASE_HP, room.core_hp)
             for mob in self._room_mobs(room):
                 self._send(player, Command.SPAWN, mob)
         else:
@@ -392,6 +418,7 @@ class GameServer:
         # Load the map first: a bad map name or base must leave no half-made room.
         navigator = self._load_navigator(map_name)
         map_bases = self._load_bases(map_name)
+        outpost = self._load_outpost(map_name)
         numbers = {base_number(key) for key in base_points}
         if None in numbers or not numbers <= set(map_bases):
             raise ValueError(f"base numbers do not match the map {map_name!r}")
@@ -404,7 +431,7 @@ class GameServer:
             room_id = self._next_room_id
         self._navigators[room_id] = navigator
         self.room_list[room_id] = Room(
-            room_id, map_name, base_points, is_public=is_public
+            room_id, map_name, base_points, is_public=is_public, outpost=outpost
         )
 
     def leave_room(self, player: PlayerInfo) -> None:
@@ -462,15 +489,42 @@ class GameServer:
             now = time.time()
             dt, last = now - last, now
             try:
+                room.survived_ms += dt * 1000
                 room.update(self.spawn_mob)
+                hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)
+                if room.core_hp != hp_before:
+                    self._send(room, Command.BASE_HP, room.core_hp)
+                if room.core_destroyed:
+                    self._end_match(room)
+                    return  # this match is over; START_GAME begins a new one
             except Exception:
                 # One failing tick must not end the room's simulation (the
                 # mobs would freeze for everyone in it); the tests re-raise.
                 if self.reraise_handler_errors:
                     raise
                 logging.exception("Simulating room %s failed", room.id)
+
+    def _end_match(self, room: Room) -> None:
+        """The shared base is down: tell the room how long it held, drop its zombies
+        and put the room back to waiting (like a fresh one: the ruler may start a new
+        match, the others are not ready, the base is whole again). Players on the end
+        screen keep it until they leave with MAIN MENU."""
+        self._send(room, Command.GAME_OVER, int(room.survived_ms))
+        self._log(
+            f"Room {room.id}: the base was destroyed after "
+            f"{int(room.survived_ms / 1000)} s."
+        )
+        with self._lock:
+            for mob_id in [m.id for m in self.mobs.values() if m.room is room]:
+                del self.mobs[mob_id]
+        room.started = False
+        room.reset_core()
+        for member in room:
+            member.is_ready = member.is_ruler
+        for member in room:
+            self._send(member, Command.UPDATE_ROOM, member)
 
     def _room_mobs(self, room: Room) -> list:
         # Snapshot under the lock: HIT_MOB can `del` from self.mobs on another
@@ -480,8 +534,11 @@ class GameServer:
 
     def _simulate_mobs(self, room: Room, dt: float) -> None:
         players = [p for p in room if p.alive]  # dead players stop attracting mobs
-        alive_bases = [_base_of(p) for p in players]  # ...and so do their bases
-        dead_bases = {_base_of(p) for p in room if not p.alive}
+        shared_base = room.has_core  # one base for everyone: nobody's base is "down"
+        alive_bases = [] if shared_base else [_base_of(p) for p in players]
+        dead_bases = (
+            set() if shared_base else {_base_of(p) for p in room if not p.alive}
+        )
         mobs = self._room_mobs(room)
         navigator = self._navigators.get(room.id)
         if navigator is None:
@@ -508,25 +565,17 @@ class GameServer:
                     sep_y[j] -= uy
 
         for i, mob in enumerate(mobs):
-            chasing = False  # only a player is a moving target
-            if players:
-                nearest = min(players, key=lambda p: _dist_sq(p.position, mob.position))
-                if _dist_sq(nearest.position, mob.position) < RANGE_RADIUS**2:
-                    target = nearest.position  # in range: chase the player
-                    chasing = True
-                elif mob.target_base in dead_bases:
-                    # Its base's owner is down: peel off to the nearest living base
-                    # instead of piling onto a corpse.
-                    target = min(alive_bases, key=lambda b: _dist_sq(b, mob.position))
-                else:
-                    target = mob.target_base  # keep defending its assigned base
-            else:
-                target = mob.target_base  # everyone down: fall back to spawn base
+            target, chasing = self._mob_target(mob, players, alive_bases, dead_bases)
 
             # Unit chase direction routed around walls (none once basically on
             # target), blended with the separation push, then renormalized so
             # speed stays constant.
             cx, cy = navigator.direction(mob.position, target, chasing)
+
+            if shared_base and self._at_core(room, mob, half_w, half_h):
+                self._hit_core(room, mob)
+                if not chasing:
+                    continue  # at the base: stand and hit it
 
             dir_x = cx + MOB_SEPARATION * sep_x[i]
             dir_y = cy + MOB_SEPARATION * sep_y[i]
@@ -541,6 +590,34 @@ class GameServer:
                     half_w,
                     half_h,
                 )
+
+    @staticmethod
+    def _mob_target(mob, players, alive_bases, dead_bases) -> tuple[tuple, bool]:
+        """Where a zombie heads this tick and whether it is a (moving) player."""
+        if not players:
+            return mob.target_base, False  # everyone down: fall back to spawn base
+        nearest = min(players, key=lambda p: _dist_sq(p.position, mob.position))
+        if _dist_sq(nearest.position, mob.position) < RANGE_RADIUS**2:
+            return nearest.position, True  # in range: chase the player
+        if mob.target_base in dead_bases:
+            # Its base's owner is down: peel off to the nearest living base
+            # instead of piling onto a corpse.
+            return min(alive_bases, key=lambda b: _dist_sq(b, mob.position)), False
+        return mob.target_base, False  # keep defending its assigned base
+
+    @staticmethod
+    def _at_core(room: Room, mob, half_w: float, half_h: float) -> bool:
+        box = pygame.Rect(0, 0, round(2 * half_w), round(2 * half_h))
+        box.center = (round(mob.position[0]), round(mob.position[1]))
+        return room.reaches_core(box)
+
+    @staticmethod
+    def _hit_core(room: Room, mob) -> None:
+        """One zombie's hit on the shared base, at most once per CORE_ATTACK_COOLDOWN."""
+        now = time.monotonic()
+        if now - mob.last_core_attack >= CORE_ATTACK_COOLDOWN / 1000:
+            mob.last_core_attack = now
+            room.damage_core(CORE_DAMAGE)
 
     def _broadcast_mobs(self, room: Room) -> None:
         mobs = [(mob.id, mob.position, mob.hp) for mob in self._room_mobs(room)]

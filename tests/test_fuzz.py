@@ -106,6 +106,8 @@ TO_CLIENT = {
     Command.SPAWN: MOB,
     Command.UPDATE_MOBS: [[5, [310, 310], 90]],
     Command.KILL_MOB: 5,
+    Command.BASE_HP: 640,
+    Command.GAME_OVER: 95_000,
     Command.DISCONNECT: 3,
 }
 

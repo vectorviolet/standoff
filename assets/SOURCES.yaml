@@ -256,6 +256,9 @@ files:
   "maps/level2.tmx":
     source: own
     note: "Tiled map made for this game (uses the Top-Down Shooter tiles)"
+  "maps/outpost.tmx":
+    source: own
+    note: "Tiled map made for this game by scripts/make_outpost_map.py (uses the Top-Down Shooter tiles)"
   "maps/tileset.tsx":
     source: own
     note: "Tiled map made for this game (uses the Top-Down Shooter tiles)"

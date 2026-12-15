@@ -31,7 +31,6 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "src" / "pygamine"))
 
-MAP_NAME = "level2"
 ROOM_ID = 1  # the server numbers the first created room 1
 
 # Autopilot schedule, in seconds after the shared start time t0. Generous gaps so
@@ -63,7 +62,7 @@ def run_client(  # noqa: C901 -- dev tool: one linear script with nested helper 
     import pygame
     from pygamine import Application
     from app.game import Game
-    from util.constants import WINDOW_TITLE, CHARACTER_LIST, Mode
+    from util.constants import DEFAULT_MAP, WINDOW_TITLE, CHARACTER_LIST, Mode
     from net.commands import Command
 
     # The engine opens fullscreen in Application.__init__; we need windowed so four
@@ -124,7 +123,7 @@ def run_client(  # noqa: C901 -- dev tool: one linear script with nested helper 
                 d.phase = 1
             elif d.phase == 1 and elapsed >= T_CREATE_ROOM:
                 if role == "host":
-                    self.lobby.create_room(MAP_NAME)
+                    self.lobby.create_room(DEFAULT_MAP)
                 d.phase = 2
             elif d.phase == 2 and elapsed >= T_JOIN_ROOM:
                 if role == "joiner":

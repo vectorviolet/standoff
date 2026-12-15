@@ -159,3 +159,73 @@ def test_hosting_through_the_menus_keeps_the_name_and_starts_a_match(
     finally:
         game.stop_hosting()
         game.client.disconnect()
+
+
+def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch):
+    """A host and a guest in one match on the Outpost: the server's zombies take the
+    base's HP down, both players see the same value, and GAME_OVER reaches both."""
+    import pygame
+
+    from app.game import Game
+    from net.commands import Command
+    from net.player_info import MobInfo
+    from util.constants import CORE_MAX_HP, DEFAULT_MAP, Mode
+
+    host, frames, _ = _hosting_game(free_port, monkeypatch)
+    guest = Game()
+    guest.mode = Mode.ONLINE
+
+    def both(done, timeout=8.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not done():
+            pygame.event.pump()
+            host.update()
+            guest.update()
+            time.sleep(0.005)
+        return done()
+
+    try:
+        host.lobby.set_player("Rook", "hitman")
+        host.lobby.open_panel("mode_menu")
+        host.lobby._host_game()
+        assert frames(
+            lambda: host.lobby.panel_manager.current_panel == "server_lobby_menu"
+        )
+        host.lobby.create_room(DEFAULT_MAP)
+        assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
+        guest.lobby.set_player("Bob", "robot")
+        guest.connect_to_server("127.0.0.1", free_port)
+        assert both(lambda: guest.client.is_connected)
+        guest.lobby.join_room(1)
+        assert both(
+            lambda: (
+                guest.player_info is not None
+                and guest.player_info.room is not None
+                and len(guest.player_info.room) == 2
+            )
+        )
+        guest.client.send(Command.GET_READY)
+        host.client.send(Command.START_GAME)
+        assert both(lambda: host.is_game_started and guest.is_game_started)
+        assert host.server is not None
+        room = host.server.room_list[1]
+
+        room.core_hp = 60  # three hits from the end
+        for i in range(3):
+            core_x, core_y = room.core_point
+            mob = MobInfo(
+                900 + i, room, room.core_point, (core_x + 70 * (i - 1), core_y + 70)
+            )
+            host.server.spawn_mob(room, mob)
+        assert host.gameplay is not None and guest.gameplay is not None
+        assert both(lambda: host.gameplay.core_hp < 60 and guest.gameplay.core_hp < 60)
+        assert both(lambda: host.gameplay._game_over_ms is not None)
+        assert both(lambda: guest.gameplay._game_over_ms is not None)
+
+        assert host.gameplay.core_hp == guest.gameplay.core_hp == 0
+        assert host.gameplay._game_over_ms == guest.gameplay._game_over_ms
+        assert not room.started and room.core_hp == CORE_MAX_HP  # waiting again
+    finally:
+        host.stop_hosting()
+        host.client.disconnect()
+        guest.client.disconnect()

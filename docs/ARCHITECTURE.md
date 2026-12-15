@@ -45,6 +45,16 @@ Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamin
   state therefore changes on the main thread only; a new message handler needs no locking. See
   [ADR 0003](decisions/0003-network-events-on-the-main-loop.md).
 
+## The Outpost and the shared base
+
+The lobby plays on `outpost` (`DEFAULT_MAP`), written by `scripts/make_outpost_map.py`. A map that has a
+`core` object (a 2x2 base) and `entranceN` objects gives its room an `Outpost` (`gameplay/pathfinding.py`):
+the base's center and where zombies come in. `Room.handle_spawner` then spawns each wave at a random
+entrance with the base as the zombies' target, and the base's HP (`Room.core_hp`, tuned by the `CORE_*`
+constants) is owned by whoever simulates the room: `GameServer` online (it sends `BASE_HP` on every change
+and `GAME_OVER` at 0), the offline `GameplayScene` otherwise. A map without a `core` object keeps one base
+per player, as `level2` does.
+
 ## The menus and the CREDITS page
 
 Every menu page is a panel in `config/panels.yaml`, loaded by `LobbyScene._load_panels`; the pages

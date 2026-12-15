@@ -14,12 +14,14 @@ from util.constants import CHARACTER_LIST, RANGE_RADIUS
 from _util import FakeConnection
 
 
-def make_server(walls=(), bases=None) -> GameServer:
+def make_server(walls=(), bases=None, outpost=None) -> GameServer:
     """A server whose rooms all get the same small map with the given walls, so
-    tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom)."""
+    tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom).
+    `outpost` (an Outpost) gives the map a shared base; by default it has none."""
     return GameServer(
         navigator_loader=lambda _name: Navigator(NavGrid(100, 100, 64, walls)),
         bases_loader=lambda _name: bases or {i: (i * 10, i * 10) for i in range(33)},
+        outpost_loader=lambda _name: outpost,
     )
 
 

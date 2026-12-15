@@ -18,6 +18,7 @@ from pygamine import Debug
 from net.commands import Command
 from util.constants import (
     BULLET_BORDER_COLOR,
+    CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
     RESPAWN_DELAY,
@@ -191,6 +192,21 @@ class FakeGame:
         self.combat_sfx = SimpleNamespace(play=Spy())
 
 
+class FakePanel:
+    """A PanelManager with one tab of text objects, as the end screen builds it."""
+
+    def __init__(self):
+        self.texts = {"time": SimpleNamespace(text=None, set_text=self._set_time)}
+        self.handle_event = Spy()
+        self.draw = Spy()
+
+    def _set_time(self, text):
+        self.texts["time"].text = text
+
+    def __getitem__(self, tab):
+        return self.texts
+
+
 def make_scene(**overrides):
     scene = object.__new__(GameplayScene)
     scene.game = FakeGame()
@@ -222,6 +238,13 @@ def make_scene(**overrides):
     scene._pause_mainmenu_button = FakeButton()
     scene._death_panel = SimpleNamespace(handle_event=Spy(), draw=Spy())
     scene._pause_panel = SimpleNamespace(handle_event=Spy(), draw=Spy())
+    scene._game_over_ms = None
+    scene.core_rect = None  # a map with a base per player
+    scene.core_hp = CORE_MAX_HP
+    scene._game_over_menu_button = FakeButton()
+    scene._game_over_panel = FakePanel()
+    scene._core_bar = pygame.Rect(0, 0, 300, 20)
+    scene._core_font = pygame.font.Font(None, 18)
     scene.delta_time = 0.0
     scene.mouse_position = (0, 0)
     for key, value in overrides.items():

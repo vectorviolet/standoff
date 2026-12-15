@@ -17,6 +17,7 @@ import math
 from collections import OrderedDict
 from collections.abc import Iterable
 from pathlib import Path
+from typing import NamedTuple
 
 import pytmx
 from xml.etree import ElementTree
@@ -56,6 +57,16 @@ MOB_HALF = MOB_HIT_RECT.width / 2
 def is_wall_object(obj) -> bool:
     """True for a Tiled object that is a wall (the map names them "wall")."""
     return "wall" in (obj.name or "")
+
+
+def is_core_object(obj) -> bool:
+    """True for the Tiled object that is the shared base (named "core")."""
+    return (obj.name or "") == "core"
+
+
+def is_entrance_object(obj) -> bool:
+    """True for a Tiled object that is a zombie entrance ("entrance1", ...)."""
+    return (obj.name or "").startswith("entrance")
 
 
 def wall_box(obj) -> Box:
@@ -323,6 +334,44 @@ def load_map_bases(tmx_path: str | Path) -> dict[int, tuple[float, float]]:
             if "spawnPoint" in name:
                 spawns.add(int(name[-1:]))
         return {n: point for n, point in bases.items() if n in spawns}
+    except (
+        ElementTree.ParseError,
+        KeyError,
+        AttributeError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise ValueError(f"corrupt map {tmx_path}: {exc!r}") from exc
+
+
+class Outpost(NamedTuple):
+    """The shared base of a map and where zombies come in (see `load_map_outpost`)."""
+
+    core: tuple[float, float]  # the base's center
+    entrances: tuple[Point, ...]  # tile centers
+
+
+def outpost_of(tmx) -> Outpost | None:
+    """The Outpost of a loaded pytmx map, None when it has no "core" object."""
+    core: tuple[float, float] | None = None
+    entrances = []
+    for obj in tmx.objects:
+        if is_core_object(obj):
+            core = (obj.x + obj.width / 2, obj.y + obj.height / 2)
+        elif is_entrance_object(obj):
+            entrances.append((obj.x + tmx.tilewidth / 2, obj.y + tmx.tileheight / 2))
+    if core is None:
+        return None
+    if not entrances:
+        raise ValueError("a map with a core needs zombie entrances")
+    return Outpost(core, tuple(entrances))
+
+
+def load_map_outpost(tmx_path: str | Path) -> Outpost | None:
+    """The shared base and the zombie entrances of a .tmx map; None for a map with
+    one base per player (no "core" object)."""
+    try:
+        return outpost_of(pytmx.TiledMap(str(tmx_path)))
     except (
         ElementTree.ParseError,
         KeyError,

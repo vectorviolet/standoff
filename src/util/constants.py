@@ -74,6 +74,8 @@ class Mode(StrEnum):
 
 
 MAX_ROOM_SIZE = 4
+# The map the lobby creates rooms on (assets/maps/<name>.tmx).
+DEFAULT_MAP = "outpost"
 HEALTH_BAR_SIZE = (60, 15)
 
 # Tile
@@ -120,6 +122,7 @@ FLASH_DURATOION = 40
 # Mob
 MOB_MAX_HP = 100
 MOB_HIT_RECT = pygame.Rect(0, 0, 30, 30)
+# Zombies spawn at this rate (ms), one per living player each time.
 SPAWN_RATE = 2000
 RANGE_RADIUS = 5 * TILE_WIDTH  # aggro range: switch from base to nearest player
 AVOID_RADIUS = 50
@@ -129,6 +132,13 @@ MOB_SEPARATION = 1.5
 MOB_SPEEDS = [1.2, 1.3, 1.4, 1.1]
 MOB_KNOCKBACK = 20  # total knockback distance (px), spread smoothly over frames
 KNOCKBACK_DECAY = 0.8  # per-frame falloff of the knockback impulse (0..1)
+
+# The shared base ("core") of a map that has one (the Outpost): every number that tunes it.
+CORE_MAX_HP = 1000
+CORE_DAMAGE = 10  # what a zombie at the base takes off its HP per hit
+CORE_ATTACK_COOLDOWN = 1000  # ms between one zombie's hits
+CORE_SIZE = 2 * TILE_WIDTH  # the base is 2x2 tiles
+CORE_REACH = 6  # px: a zombie this close to the base's edge is at it
 
 # Sprite layers
 WALL_LAYER = 1

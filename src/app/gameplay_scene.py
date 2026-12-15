@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from util.constants import (
     BULLET_BORDER_COLOR,
+    CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
     TILE_WIDTH,
@@ -89,6 +90,13 @@ class GameplayScene(Scene):
                 ],
             )
         )
+        # The shared base of a map that has one (None: a base per player). Zombies read
+        # core_rect; its HP is the room's offline, and the server's BASE_HP messages online.
+        self.core_rect: pygame.Rect | None = self.map.core_rect
+        self.core_hp = CORE_MAX_HP
+        self._game_over_ms: int | None = None  # set when the base is destroyed
+        if game.mode == Mode.OFFLINE and self.core_rect is not None:
+            self._room.reset_core()  # a restarted match starts with a whole base
         self.players = Players(self)
         self.mobs = Mobs(self)
         self.mob_grid = SpatialGrid(AVOID_RADIUS)
@@ -130,6 +138,7 @@ class GameplayScene(Scene):
         self._build_roster()
         self._paused = False
         self._build_pause_ui()
+        self._build_core_ui()
 
     def _build_death_ui(self) -> None:
         # A gray wash + "YOU DIED" + buttons, drawn over the live game while dead.
@@ -212,6 +221,60 @@ class GameplayScene(Scene):
         self._pause_panel.add_object("pause", "continue", self._continue_button)
         self._pause_panel.add_object("pause", "mainmenu", self._pause_mainmenu_button)
 
+    def _build_core_ui(self) -> None:
+        # The base's HP bar (top center) and, once the base falls, the BASE DESTROYED
+        # screen. Sized by fraction of the logical window like the other panels.
+        w, h = self.game.size
+        bar_w = min(560, int(w * 0.36))
+        bar_h = max(22, h // 30)
+        self._core_bar = pygame.Rect((w - bar_w) // 2, max(10, h // 80), bar_w, bar_h)
+        self._core_font = pygame.font.Font(None, max(20, bar_h - 4))
+        screen = Transform((0, 0), self.game.size)
+        self._game_over_panel = PanelManager(starting_tab="game_over")
+        self._game_over_panel.add_object(
+            "game_over",
+            "title",
+            TextObject(
+                screen,
+                ("CENTER", int(h * 0.28)),
+                "BASE DESTROYED",
+                pygame.font.Font(None, max(36, h // 12)),
+                Red,
+            ),
+        )
+        self._game_over_panel.add_object(
+            "game_over",
+            "time",
+            TextObject(
+                screen,
+                ("CENTER", int(h * 0.42)),
+                "Time survived: 0:00",
+                pygame.font.Font(None, max(28, h // 18)),
+                White,
+            ),
+        )
+        self._game_over_menu_button = ShapeButton(
+            screen,
+            ("CENTER", int(h * 0.56)),
+            (min(360, w - 40), 60),
+            normal_color=Green,
+            hover_color=Red,
+            text="MAIN MENU",
+            text_size=32,
+        )
+        self._game_over_panel.add_object(
+            "game_over", "mainmenu", self._game_over_menu_button
+        )
+
+    @staticmethod
+    def format_survived(milliseconds: int) -> str:
+        """The time survived as m:ss (h:mm:ss from an hour)."""
+        minutes, seconds = divmod(milliseconds // 1000, 60)
+        hours, minutes = divmod(minutes, 60)
+        if hours:
+            return f"{hours}:{minutes:02d}:{seconds:02d}"
+        return f"{minutes}:{seconds:02d}"
+
     @staticmethod
     def _grayscale(surface: pygame.Surface) -> pygame.Surface:
         try:
@@ -293,6 +356,12 @@ class GameplayScene(Scene):
     # Loop hooks (driven by Game while this scene is active)
 
     def handle_event(self, event) -> None:
+        if self._game_over_ms is not None:
+            mouse = self.game.mouse.position
+            self._game_over_panel.handle_event(event, mouse)
+            if self._game_over_menu_button.is_clicked(event, mouse):
+                self._main_menu()
+            return
         if self._paused:
             self._handle_pause_panel(event)
             return
@@ -332,6 +401,8 @@ class GameplayScene(Scene):
 
         if self._paused:
             return  # frozen: skip world sim, networking, and spawning while paused
+        if self._game_over_ms is not None:
+            return  # the base fell: the world stays as it was under the end screen
 
         if self._was_alive and not self.player.alive:
             # Just died: surface the death panel and start the respawn cooldown.
@@ -380,6 +451,10 @@ class GameplayScene(Scene):
             )
         elif self.game.mode == Mode.OFFLINE:
             self._room.update(self.spawn_mob)
+            if self.core_rect is not None:
+                self._room.survived_ms += self.game.clock.get_time()
+                if self._room.core_destroyed:
+                    self.game_over(int(self._room.survived_ms))
 
     def debug_lines(self) -> list[str]:
         """F1: what the match holds."""
@@ -391,6 +466,8 @@ class GameplayScene(Scene):
     def debug_panel_manager(self) -> PanelManager | None:
         """The pause or death panel while it is on screen, for the engine's F2
         outlines and F1 lines; None while playing."""
+        if self._game_over_ms is not None:
+            return self._game_over_panel
         if self._paused:
             return self._pause_panel
         if not self.player.alive and self._showing_death_panel:
@@ -423,6 +500,8 @@ class GameplayScene(Scene):
         window, camera = self.game.window, self.camera
 
         camera.draw(window, [self.map])
+        if self.core_rect is not None:
+            self._draw_core(window)
         camera.draw(window, self.mobs)
         camera.draw(window, self.players)
         camera.draw(window, self.bullets)
@@ -436,7 +515,13 @@ class GameplayScene(Scene):
             player.draw_name(window, camera)
             player.draw_health_bar(window, camera)
 
-        if self._paused:
+        if self.core_rect is not None:
+            self._draw_core_label(window)  # above the zombies standing on the base
+
+        if self._game_over_ms is not None:
+            window.blit(self._tint, (0, 0))
+            self._game_over_panel.draw(window)
+        elif self._paused:
             self._draw_pause_ui(window)
         elif self.player.alive:
             self.controls.draw(window)  # touch HUD (no-op on desktop); hidden when dead
@@ -445,6 +530,38 @@ class GameplayScene(Scene):
             self._draw_death_ui(window)
 
         self._draw_roster(window)  # always on top, readable in any state
+        if self.core_rect is not None:
+            self._draw_core_bar(window)
+
+    def _draw_core(self, window) -> None:
+        # The shared base: an outline over the map's 2x2 pad, so it reads as the thing
+        # to protect (its label is drawn last, above the zombies: _draw_core_label).
+        assert self.core_rect is not None
+        rect = self.camera.apply(self.core_rect)
+        pygame.draw.rect(window, White, rect.inflate(8, 8), 4, border_radius=10)
+
+    def _draw_core_label(self, window) -> None:
+        assert self.core_rect is not None
+        rect = self.camera.apply(self.core_rect)
+        label = self._core_font.render("BASE", True, White)
+        shadow = self._core_font.render("BASE", True, (20, 20, 20))
+        spot = label.get_rect(midbottom=(rect.centerx, rect.top - 8))
+        window.blit(shadow, spot.move(2, 2))
+        window.blit(label, spot)
+
+    def _draw_core_bar(self, window) -> None:
+        bar = self._core_bar
+        ratio = max(0.0, min(1.0, self.core_hp / CORE_MAX_HP))
+        pygame.draw.rect(window, (20, 20, 20), bar.inflate(8, 8), border_radius=8)
+        color = Green if ratio > 0.5 else Yellow if ratio > 0.25 else Red
+        fill = bar.copy()
+        fill.width = round(bar.width * ratio)
+        if fill.width:
+            pygame.draw.rect(window, color, fill, border_radius=5)
+        label = self._core_font.render(
+            f"BASE  {max(0, self.core_hp)} / {CORE_MAX_HP}", True, White
+        )
+        window.blit(label, label.get_rect(center=bar.center))
 
     def _draw_pause_button(self, window) -> None:
         r = self._pause_rect
@@ -561,8 +678,9 @@ class GameplayScene(Scene):
                 f"Space: {respawn}    R: room    Esc: menu"
             )
             surface = self._spectate_font.render(hint, True, White)
+            top = 18 if self.core_rect is None else self._core_bar.bottom + 14
             window.blit(
-                surface, (self.game.size[0] // 2 - surface.get_width() // 2, 18)
+                surface, (self.game.size[0] // 2 - surface.get_width() // 2, top)
             )
 
     # Gameplay actions (called by the loop + Game's network message router)
@@ -580,6 +698,26 @@ class GameplayScene(Scene):
         one being spectated after death (config/sfx.yaml)."""
         distance = (Vec(position) - Vec(self._view_target.position)).length()
         self.game.combat_sfx.play(key, distance)
+
+    def hit_core(self, damage: int) -> None:
+        """An offline zombie hits the base (online the server does, see set_core_hp)."""
+        self._room.damage_core(damage)
+        self.core_hp = self._room.core_hp
+
+    def set_core_hp(self, hp: int) -> None:
+        """The server's value of the base's HP."""
+        self.core_hp = hp
+
+    def game_over(self, survived_ms: int) -> None:
+        """The base is destroyed: show the end screen with the time the match lasted.
+        The server's GAME_OVER online; the offline match calls it itself."""
+        if self._game_over_ms is not None:
+            return  # already over (a repeated message)
+        self._game_over_ms = survived_ms
+        self.core_hp = 0
+        self.player.is_shooting = False
+        time_text = self._game_over_panel["game_over"]["time"]
+        time_text.set_text(f"Time survived: {self.format_survived(survived_ms)}")
 
     def spawn_mob(self, mob_info) -> None:
         # The server answers every JOIN_GAME for a running match with one SPAWN
