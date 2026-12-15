@@ -1,9 +1,9 @@
 # 0003. Network events are handled on the main loop
-<!-- index | refs: #37, #40, #47, #48, PR #39, PR #50, PR #PR -->
+<!-- index | refs: #37, #40, #47, #48, PR #39, PR #50, PR #51 -->
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
-- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [#47](https://github.com/vectorviolet/standoff/issues/47), [#48](https://github.com/vectorviolet/standoff/issues/48), [PR #39](https://github.com/vectorviolet/standoff/pull/39), [PR #50](https://github.com/vectorviolet/standoff/pull/50), [PR #PR](https://github.com/vectorviolet/standoff/pull/PR)
+- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [#47](https://github.com/vectorviolet/standoff/issues/47), [#48](https://github.com/vectorviolet/standoff/issues/48), [PR #39](https://github.com/vectorviolet/standoff/pull/39), [PR #50](https://github.com/vectorviolet/standoff/pull/50), [PR #51](https://github.com/vectorviolet/standoff/pull/51)
 
 ## Context
 

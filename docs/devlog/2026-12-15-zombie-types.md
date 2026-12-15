@@ -1,5 +1,5 @@
 # Runner, tank and boss zombies
-<!-- index | refs: #48, PR #PR | area: Gameplay, network -->
+<!-- index | refs: #48, PR #51 | area: Gameplay, network -->
 
 **Date:** 2026-12-15 · **Area:** Gameplay, network · **Issues:** [#48](https://github.com/vectorviolet/standoff/issues/48)
 
