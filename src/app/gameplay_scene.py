@@ -430,24 +430,29 @@ class GameplayScene(Scene):
             and self._pause_rect.collidepoint(event.pos)
         )
 
+    def _handle_shop_key(self, key) -> bool:
+        """B toggles the shop; 1 to 4 buy while it is open. True if the key was the shop's."""
+        if key == pygame.K_b:
+            self.toggle_shop()
+            return True
+        keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
+        if self.shop_open and key in keys:
+            index = keys.index(key)
+            if index < len(self._shop.items):
+                self.buy(self._shop.items[index])
+            return True
+        return False
+
     def _handle_shop_event(self, event) -> bool:
         """The shop's keys and clicks while the player is alive; True if it took the event
         (so the gun does not fire at a click on the panel)."""
-        mouse = self.game.mouse.position
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_b:
-                self.toggle_shop()
-                return True
-            keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
-            if self.shop_open and event.key in keys:
-                index = keys.index(event.key)
-                if index < len(self._shop.items):
-                    self.buy(self._shop.items[index])
-                return True
-            return False
+            return self._handle_shop_key(event.key)
         if not self.in_break:
             return False
-        action = self._shop.handle_event(event, mouse, self.shop_open)
+        action = self._shop.handle_event(
+            event, self.game.mouse.position, self.shop_open
+        )
         if action == shop_panel.OPEN:
             self.open_shop()
         elif action == shop_panel.CLOSE:
