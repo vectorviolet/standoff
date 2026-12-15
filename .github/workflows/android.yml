@@ -51,13 +51,21 @@ jobs:
           # own entrypoint (which does the UID-mapping + sudo dance down to
           # the unprivileged build user — apt packages land in /usr/bin, on
           # PATH for every user, so installing as root here is enough).
+          # buildozer 1.6.0 installs the newest build tools sdkmanager lists, and
+          # turns a pre-release like build-tools;38.0.0-rc1 into "38.0.0rc1", a
+          # name sdkmanager doesn't know (#43). Skip pre-releases: keep the newest
+          # stable. Drop this once buildozer handles them.
           yes | docker run --rm --interactive \
             --volume "$HOME/.buildozer":/home/user/.buildozer \
             --volume "$PWD":/home/user/hostcwd \
             --env PIP_CONSTRAINT=/home/user/.buildozer/pip-constraint.txt \
             --entrypoint bash \
             ghcr.io/kivy/buildozer:latest \
-            -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends patchelf && exec /usr/local/bin/entrypoint.sh -v android debug'
+            -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends patchelf \
+              && BZ=$(/home/user/.venv/bin/python -c "import buildozer.targets.android as m; print(m.__file__)") \
+              && sed -i "s/build_tools_versions.append(parse(version))/build_tools_versions.extend([] if parse(version).is_prerelease else [parse(version)])/" "$BZ" \
+              && grep -q "parse(version).is_prerelease" "$BZ" \
+              && exec /usr/local/bin/entrypoint.sh -v android debug'
 
       - name: Locate APK
         id: apk
