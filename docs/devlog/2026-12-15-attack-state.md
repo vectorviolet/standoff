@@ -1,5 +1,5 @@
 # A solid base and a zombie attack state
-<!-- index | refs: #52, PR #0 | area: Gameplay, network -->
+<!-- index | refs: #52, PR #55 | area: Gameplay, network -->
 
 **Date:** 2026-12-15 · **Area:** Gameplay, network · **Issues:** [#52](https://github.com/vectorviolet/standoff/issues/52)
 
