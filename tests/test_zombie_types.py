@@ -21,7 +21,7 @@ from net.room import Room
 from util.constants import (
     BOSS_EVERY_WAVES,
     COINS_PER_KILL,
-    CORE_ATTACK_COOLDOWN,
+    ATTACK_COOLDOWN_MS,
     CORE_DAMAGE,
     CORE_MAX_HP,
     DEFAULT_MAP,
@@ -277,21 +277,6 @@ def test_a_tinted_sprite_is_made_once_and_shared(assets):
     assert checked >= 2
 
 
-def test_a_boss_hits_a_player_for_forty_and_a_runner_for_five(assets, monkeypatch):
-    from test_mob import FakePlayer
-
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 5000)
-    for kind, damage in (("boss", 40), ("runner", 5), ("tank", 25), ("normal", 10)):
-        world = FakeWorld(assets)
-        player = FakePlayer((500, 500))
-        world.players.append(player)
-        mob = Mob(2, "m", (500, 500), 1.0, (0, 0), "zombie", world, kind=kind)
-
-        mob._try_attack()
-
-        assert player.hp_losses == [damage]
-
-
 # ── the server: coins, base damage, the box ──────────────────────────────────
 
 
@@ -316,27 +301,35 @@ def test_a_kill_pays_the_shooter_what_its_type_is_worth(kind, coins):
 
 
 @pytest.mark.parametrize(
-    ("kind", "damage"), [("normal", 10), ("runner", 5), ("tank", 25), ("boss", 40)]
+    ("kind", "damage", "windup_ticks"),
+    [("normal", 10, 8), ("runner", 5, 8), ("tank", 25, 12), ("boss", 40, 12)],
 )
-def test_a_zombie_at_the_base_takes_off_what_its_type_hits_for(kind, damage):
+def test_a_zombie_at_the_base_takes_off_what_its_type_hits_for_after_its_windup(
+    kind, damage, windup_ticks
+):
     gs = make_server(outpost=OUTPOST)
     host, guest, room = _match(gs)
     mob = _zombie_at_the_base(gs, room)
     mob.kind = kind
 
+    for _ in range(windup_ticks):  # the first tick starts the wind-up
+        gs._simulate_mobs(room, 0.05)
+    assert room.core_hp == CORE_MAX_HP
     gs._simulate_mobs(room, 0.05)
 
     assert room.core_hp == CORE_MAX_HP - damage
     assert (
-        CORE_DAMAGE == 10 and CORE_ATTACK_COOLDOWN == 1000
+        CORE_DAMAGE == 10 and ATTACK_COOLDOWN_MS == 1000
     )  # the normal one is unchanged
 
 
 # ── a boss fits through the Outpost ──────────────────────────────────────────
 
 
-@pytest.mark.parametrize("kind", ["tank", "boss"])
-def test_a_big_zombie_walks_from_every_entrance_to_the_base_on_the_real_map(kind):
+@pytest.mark.parametrize("kind", ["normal", "runner", "tank", "boss"])
+def test_a_zombie_of_every_type_walks_from_every_entrance_to_the_base_on_the_real_map(
+    kind,
+):
     """The 1.8x boss (and the 1.4x tank) is not stopped by a doorway, a gap between houses
     or a crate: from each of the map's entrances it reaches and hits the base."""
     gs = GameServer()
@@ -352,11 +345,12 @@ def test_a_big_zombie_walks_from_every_entrance_to_the_base_on_the_real_map(kind
         mob = MobInfo(number, room, room.outpost.core, entrance)
         mob.kind = kind
         gs.spawn_mob(room, mob)
+        hp = room.core_hp
         for _ in range(60 * 40):
             gs._simulate_mobs(room, 0.05)
-            if mob.last_core_attack > float("-inf"):
+            if room.core_hp < hp:
                 break
-        assert mob.last_core_attack > float("-inf"), f"{kind} from {entrance} got stuck"
+        assert room.core_hp < hp, f"{kind} from {entrance} got stuck"
         del gs.mobs[mob.id]
 
 

@@ -48,6 +48,7 @@ from gameplay import economy
 from gameplay.map import Map
 from gameplay.bullet import Bullet
 from gameplay.muzzle_flash import MuzzleFlash
+from gameplay.attack import CODE_CHASE
 from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
 from gameplay.player import Player, Players
@@ -96,10 +97,16 @@ class GameplayScene(Scene):
                 ],
             )
         )
+        if self.map.outpost is not None:
+            self.navigator.set_core(self.map.outpost.core)  # the base is solid
         # The shared base of a map that has one (None: a base per player). Zombies read
         # core_rect; its HP is the room's offline, and the server's BASE_HP messages online.
         self.core_rect: pygame.Rect | None = self.map.core_rect
         self.core_hp = CORE_MAX_HP
+        # Online: True once the server has sent its zombies' attack state (MOB_ATTACKS), which
+        # then times every lunge and hit on a player. Before that (an older server) each
+        # client decides its own zombies' hits on players.
+        self.server_attacks = False
         self._game_over_ms: int | None = None  # set when the base is destroyed
         if game.mode == Mode.OFFLINE:
             self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
@@ -1008,6 +1015,17 @@ class GameplayScene(Scene):
             if mob:  # ignore ids we've already killed locally
                 mob.target_position = Vec(position)
                 mob.set_hp(hp)  # server only sends living mobs, so hp > 0 (no kill)
+
+    def update_mob_attacks(self, attacks) -> None:
+        """The server's attack state of its zombies: (mob id, code) for each one that is
+        winding up or cooling down; any other zombie is chasing."""
+        if not self.server_attacks:
+            self.server_attacks = True
+            for mob in self.mobs:
+                mob.attack.reset()  # what this client guessed until now is void
+        codes = dict(attacks)
+        for mob in self.mobs:
+            mob.set_attack_code(codes.get(mob.id, CODE_CHASE))
 
     def kill_mob(self, mob_id) -> None:
         mob = self.mobs.get_mob_from_id(mob_id)

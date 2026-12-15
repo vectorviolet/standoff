@@ -15,7 +15,14 @@ from net.fields import (
     is_point,
     is_zombie_kind,
 )
-from util.constants import CHARACTER_LIST, DEFAULT_ZOMBIE_KIND, MOB_MAX_HP
+from gameplay.attack import Attack
+from gameplay.zombies import kind_of
+from util.constants import (
+    ATTACK_COOLDOWN_MS,
+    CHARACTER_LIST,
+    DEFAULT_ZOMBIE_KIND,
+    MOB_MAX_HP,
+)
 
 
 def known_character(name: object) -> str:
@@ -177,8 +184,16 @@ class MobInfo:
         # Server and offline only (a client's zombie follows the server's positions):
         # what the zombie's speed is multiplied by (gameplay.waves.zombie_speed_scale).
         self.speed_scale = 1.0
-        # Server only: when (time.monotonic) this zombie last hit the shared base.
-        self.last_core_attack = float("-inf")
+        # Server only: this zombie's attack state (see the `attack` property).
+        self._attack: Attack | None = None
+
+    @property
+    def attack(self) -> Attack:
+        """Server only: the zombie's chase -> wind-up -> hit -> cooldown, made when first
+        asked, so it uses the type the zombie was given (`kind` is set after the zombie is)."""
+        if self._attack is None:
+            self._attack = Attack(kind_of(self.kind).windup_ms, ATTACK_COOLDOWN_MS)
+        return self._attack
 
     # Wire form (TypedJSONCodec). The client only needs id/position/size/target_base
     # to spawn a mob; room/target_player are server-only, so they don't cross.

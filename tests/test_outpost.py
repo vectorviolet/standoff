@@ -1,6 +1,8 @@
 """The Outpost map and the shared base: the map's layout, the base's HP (server and
 offline), the end of the match, and the messages that carry them."""
 
+from types import SimpleNamespace
+
 import pygame
 import pytest
 
@@ -19,7 +21,7 @@ from net.player_info import MobInfo, PlayerInfo
 from net.room import Room
 from net.validate import check_from_server
 from util.constants import (
-    CORE_ATTACK_COOLDOWN,
+    ATTACK_COOLDOWN_MS,
     CORE_DAMAGE,
     CORE_MAX_HP,
     DEFAULT_MAP,
@@ -210,30 +212,34 @@ def _match(gs: GameServer):
     return host, guest, gs.room_list[1]
 
 
-def _zombie_at_the_base(gs, room, offset=(0, 0)):
+def _zombie_at_the_base(gs, room, offset=(0, 80)):
+    """A normal zombie standing flush against the base's lower side (it is solid, so a
+    zombie can't stand in it): 64 px to its edge plus the zombie's 15."""
     mob = MobInfo(1, room, CENTER, (CENTER[0] + offset[0], CENTER[1] + offset[1]))
     gs.spawn_mob(room, mob)
     return mob
 
 
-def test_a_zombie_at_the_base_hits_it_once_a_second(monkeypatch):
+def _ticks(gs, room, count):
+    for _ in range(count):
+        gs._simulate_mobs(room, 0.05)
+
+
+def test_a_zombie_at_the_base_winds_up_then_hits_it_once_a_second():
     gs = make_server(outpost=OUTPOST)
     host, guest, room = _match(gs)
     mob = _zombie_at_the_base(gs, room)
-    clock = [100.0]
-    monkeypatch.setattr("net.game_server.time.monotonic", lambda: clock[0])
 
-    gs._simulate_mobs(room, 0.05)
+    _ticks(gs, room, 8)  # 7 steps of wind-up so far: 350 of 400 ms
+    assert room.core_hp == CORE_MAX_HP  # no damage on mere contact
+    _ticks(gs, room, 1)
+    assert room.core_hp == CORE_MAX_HP - CORE_DAMAGE  # the hit, once
+
+    _ticks(gs, room, 27)  # the cooldown (20 ticks) and 7 steps of the next wind-up
     assert room.core_hp == CORE_MAX_HP - CORE_DAMAGE
-
-    clock[0] += CORE_ATTACK_COOLDOWN / 1000 - 0.1  # too soon for the next hit
-    gs._simulate_mobs(room, 0.05)
-    assert room.core_hp == CORE_MAX_HP - CORE_DAMAGE
-
-    clock[0] += 0.1
-    gs._simulate_mobs(room, 0.05)
+    _ticks(gs, room, 1)
     assert room.core_hp == CORE_MAX_HP - 2 * CORE_DAMAGE
-    assert mob.id in gs.mobs
+    assert ATTACK_COOLDOWN_MS == 1000 and mob.id in gs.mobs
 
 
 def test_a_zombie_far_from_the_base_does_not_hit_it():
@@ -249,20 +255,20 @@ def test_a_zombie_far_from_the_base_does_not_hit_it():
 def test_a_zombie_standing_at_the_base_stays_there():
     gs = make_server(outpost=OUTPOST)
     _host, _guest, room = _match(gs)
-    mob = _zombie_at_the_base(gs, room, offset=(0, 70))  # touching the base's edge
+    mob = _zombie_at_the_base(gs, room, offset=(0, 80))  # at the base's edge
 
     for _ in range(5):
         gs._simulate_mobs(room, 0.05)
 
-    assert mob.position == (CENTER[0], CENTER[1] + 70)
+    assert mob.position == (CENTER[0], CENTER[1] + 80)
 
 
 def test_a_zombie_chases_a_player_who_comes_close_even_at_the_base():
     gs = make_server(outpost=OUTPOST)
     host, _guest, room = _match(gs)
     player = gs._players_by_connection[host]
-    player.position = (CENTER[0] + 200, CENTER[1] + 70)
-    mob = _zombie_at_the_base(gs, room, offset=(0, 70))
+    player.position = (CENTER[0] + 200, CENTER[1] + 80)
+    mob = _zombie_at_the_base(gs, room)
 
     gs._simulate_mobs(room, 0.05)
 
@@ -274,11 +280,11 @@ def test_a_dead_players_base_is_not_a_reason_to_leave_the_shared_base():
     host, guest, room = _match(gs)
     gs._players_by_connection[host].alive = False
     gs._players_by_connection[guest].position = (CENTER[0], CENTER[1] + 3000)
-    mob = _zombie_at_the_base(gs, room, offset=(0, 70))
+    mob = _zombie_at_the_base(gs, room)
 
     gs._simulate_mobs(room, 0.05)
 
-    assert mob.position == (CENTER[0], CENTER[1] + 70)
+    assert mob.position == (CENTER[0], CENTER[1] + 80)
 
 
 def test_both_players_get_the_base_hp_when_it_changes_and_game_over_at_zero(
@@ -428,6 +434,9 @@ def offline_match(monkeypatch):
     monkeypatch.setattr(pygame.time, "get_ticks", lambda: clock[0])
     game = Game()
     game.mode = Mode.OFFLINE
+    game.clock = SimpleNamespace(
+        get_time=lambda: 25
+    )  # every frame is 25 ms: the longest the scene steps
     game.lobby.set_player("Tester", "robot")
     game.lobby.create_room(DEFAULT_MAP)
     assert isinstance(game.gameplay, GameplayScene)
@@ -437,9 +446,12 @@ def offline_match(monkeypatch):
 def test_an_offline_zombie_at_the_base_hits_it_and_the_hp_bar_follows(offline_match):
     game, scene, clock = offline_match
     assert scene.core_rect is not None and scene.core_hp == CORE_MAX_HP
-    scene.mobs.add_mob(MobInfo(1, None, CENTER, (CENTER[0], CENTER[1] + 70)))
-    clock[0] = 5000
+    scene.player.update_position((100, 100))  # far away: the zombie is not after them
+    scene.mobs.add_mob(MobInfo(1, None, CENTER, (CENTER[0], CENTER[1] + 80)))
 
+    for _ in range(16):  # the wind-up: no damage yet
+        scene.update()
+    assert scene.core_hp == CORE_MAX_HP
     scene.update()
 
     assert scene.core_hp == CORE_MAX_HP - CORE_DAMAGE
@@ -451,10 +463,11 @@ def test_offline_game_over_shows_the_time_survived_and_freezes_the_world(offline
     game, scene, clock = offline_match
     scene._room.core_hp = CORE_DAMAGE
     scene._room.survived_ms = 61_000
-    scene.mobs.add_mob(MobInfo(1, None, CENTER, (CENTER[0], CENTER[1] + 70)))
-    clock[0] = 5000
+    scene.player.update_position((100, 100))  # far away: the zombie is not after them
+    scene.mobs.add_mob(MobInfo(1, None, CENTER, (CENTER[0], CENTER[1] + 80)))
 
-    scene.update()
+    for _ in range(17):
+        scene.update()
 
     assert scene.core_hp == 0
     assert scene._game_over_ms is not None and scene._game_over_ms >= 61_000
@@ -527,9 +540,10 @@ def test_a_zombie_from_every_entrance_walks_to_the_base_and_hits_it():
     for number, entrance in enumerate(room.outpost.entrances, 1):
         mob = MobInfo(number, room, room.outpost.core, entrance)
         gs.spawn_mob(room, mob)
+        hp = room.core_hp
         for _ in range(60 * 20):  # up to a minute, 20 ticks a second
             gs._simulate_mobs(room, 0.05)
-            if mob.last_core_attack > float("-inf"):
+            if room.core_hp < hp:
                 break
-        assert mob.last_core_attack > float("-inf"), f"{entrance} never got there"
+        assert room.core_hp < hp, f"{entrance} never got there"
         del gs.mobs[mob.id]

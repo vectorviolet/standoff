@@ -22,6 +22,8 @@ def _rect_at(center, size=(10, 10)):
 class _Rectish:
     """A wall/mob with only the .rect the bullet collides against."""
 
+    blocks_bullets = True
+
     def __init__(self, center):
         self.rect = _rect_at(center)
 
