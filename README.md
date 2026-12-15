@@ -18,7 +18,7 @@ Standoff is a top-down zombie shooter you can play alone or with up to three fri
 
 ## Gameplay
 
-Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. The match is set in the Outpost, a small town with a base in the middle that everyone protects. Zombies come in from the edges of the map and head for the base, steering around the houses, and turn on any player who gets close; the base has 1000 HP and every zombie at it takes a bite each second. Zombies come in waves, each bigger, tougher and faster than the last, with a 20 second break between them. Every kill pays you 5 coins; in a break press `B` (or the SHOP button) to spend them on repairing the base, a stronger gun, a faster gun or more health. Shoot to hold them off (the gun kicks back as it fires) and keep the base standing: when it falls, the match is over and the screen shows the wave you reached and how long you survived; the main menu keeps your best wave. If you go down you can respawn after a few seconds, or spectate a teammate.
+Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. The match is set in the Outpost, a small town with a base in the middle that everyone protects. Zombies come in from the edges of the map and head for the base, steering around the houses, and turn on any player who gets close; the base has 1000 HP and every zombie at it takes a bite each second. Zombies come in waves, each bigger, tougher and faster than the last, with a 20 second break between them. Fast green runners join from wave 3, big dark tanks from wave 5, and every tenth wave brings a boss with its own health bar. A normal kill pays you 5 coins, a runner 5, a tank 20 and a boss 100; in a break press `B` (or the SHOP button) to spend them on repairing the base, a stronger gun, a faster gun or more health. Shoot to hold them off (the gun kicks back as it fires) and keep the base standing: when it falls, the match is over and the screen shows the wave you reached and how long you survived; the main menu keeps your best wave. If you go down you can respawn after a few seconds, or spectate a teammate.
 
 ## Features
 
@@ -26,7 +26,7 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 - Online rooms for up to 4 players, with a room browser and join in progress, or solo play offline.
 - A small town to defend: houses to hide in, a shared base with an HP bar, and the wave you reached when it falls.
 - Endless waves of zombies, a break between them and a shop (coins from kills) for repairs and upgrades.
-- Zombies that head for the base, chase a player who comes close and path around walls.
+- Zombies that head for the base, chase a player who comes close and path around walls; runners, tanks and a boss every tenth wave.
 - Shots, hits and deaths have their own sounds, quieter the farther away they are.
 - Respawn after a few seconds, or spectate a teammate.
 - On-screen touch controls on Android.

@@ -5,6 +5,7 @@ from pygame.math import Vector2 as Vec
 
 from util.constants import (
     Red,
+    DEFAULT_ZOMBIE_KIND,
     MOB_MAX_HP,
     MOB_HIT_RECT,
     RANGE_RADIUS,
@@ -12,12 +13,12 @@ from util.constants import (
     MOB_SPEEDS,
     MOB_KNOCKBACK,
     CORE_ATTACK_COOLDOWN,
-    CORE_DAMAGE,
     CORE_REACH,
     REMOTE_SMOOTHING,
     REMOTE_SNAP_DISTANCE,
 )
 from gameplay.entity import Entity
+from gameplay.zombies import kind_of
 
 
 class Mob(Entity):
@@ -36,28 +37,38 @@ class Mob(Entity):
         max_hp=MOB_MAX_HP,
         speed_scale=1.0,
         hp=None,
+        kind=DEFAULT_ZOMBIE_KIND,
     ) -> None:
+        # The type scales the sprite and tints it (one cached surface per type and size).
+        stats = kind_of(kind)
         super().__init__(
             entity_id,
             name,
             Red,
             position,
-            size,
+            size * stats.size,
             world.assets.image_path(f"char_{character}_idle"),
             max_hp if hp is None else hp,
             max_hp,
+            stats.tint,
         )
+        self.kind = kind
 
         self.target_base, self.character, self.world = target_base, character, world
         self.map, self.camera = world.map, world.camera
-        self.damage = 10
+        self.damage = stats.damage  # on a player and on the base
         self.range = RANGE_RADIUS
 
         # Hit rect for collisions. A spawn point inside a wall cell is moved to the
         # nearest open cell, so a mob never starts stuck in a wall.
         position = self.world.navigator.grid.open_point(position)
         self.set_position(position)
-        self.hit_rect = MOB_HIT_RECT.copy()
+        self.hit_rect = pygame.Rect(
+            0,
+            0,
+            round(MOB_HIT_RECT.width * stats.size),
+            round(MOB_HIT_RECT.height * stats.size),
+        )
         self.hit_rect.center = self.rect.center
 
         self.velocity = Vec()
@@ -119,7 +130,10 @@ class Mob(Entity):
         # the target); the sprite still faces the target (rotate_to_target).
         self.heading = Vec(
             self.world.navigator.direction(
-                self.rect.center, self.target, self.chasing_player
+                self.rect.center,
+                self.target,
+                self.chasing_player,
+                self.hit_rect.width / 2,
             )
         )
         self.acceleration = Vec(self.heading)
@@ -173,7 +187,7 @@ class Mob(Entity):
         now = pygame.time.get_ticks()
         if self._at_core() and now - self.last_core_attack >= CORE_ATTACK_COOLDOWN:
             self.last_core_attack = now
-            self.world.hit_core(CORE_DAMAGE)
+            self.world.hit_core(self.damage)
 
     def update(self) -> None:
         if self.is_network:
@@ -207,6 +221,7 @@ class Mobs(list):
             mob_info.max_hp,
             mob_info.speed_scale,
             mob_info.hp,  # a zombie met mid-fight (a late join) may be hurt already
+            mob_info.kind,
         )
         self.append(mob)
         return mob

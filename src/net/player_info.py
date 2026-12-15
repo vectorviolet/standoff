@@ -5,8 +5,17 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from net.room import Room
 
-from net.fields import MAX_HP, MAX_ID, MAX_SIZE, clean_name, is_int, is_number, is_point
-from util.constants import CHARACTER_LIST, MOB_MAX_HP
+from net.fields import (
+    MAX_HP,
+    MAX_ID,
+    MAX_SIZE,
+    clean_name,
+    is_int,
+    is_number,
+    is_point,
+    is_zombie_kind,
+)
+from util.constants import CHARACTER_LIST, DEFAULT_ZOMBIE_KIND, MOB_MAX_HP
 
 
 def known_character(name: object) -> str:
@@ -163,6 +172,8 @@ class MobInfo:
         # Server-authoritative; clients display, don't decide. max_hp is what a full
         # bar means: it grows with the wave (gameplay.waves.zombie_hp).
         self.hp = self.max_hp = MOB_MAX_HP
+        # Which zombie type this is (util.constants.ZOMBIE_KINDS); it travels in SPAWN.
+        self.kind = DEFAULT_ZOMBIE_KIND
         # Server and offline only (a client's zombie follows the server's positions):
         # what the zombie's speed is multiplied by (gameplay.waves.zombie_speed_scale).
         self.speed_scale = 1.0
@@ -182,6 +193,7 @@ class MobInfo:
             else None,
             "hp": self.hp,
             "max_hp": self.max_hp,
+            "kind": self.kind,
         }
 
     @classmethod
@@ -205,7 +217,12 @@ class MobInfo:
             raise ValueError(f"hp must be a number, got {hp!r}")
         if not is_number(max_hp, MAX_HP) or max_hp <= 0:
             raise ValueError(f"max_hp must be a positive number, got {max_hp!r}")
+        # 0.2.1 and the 0.3.0 servers before the types send no kind: a normal zombie.
+        kind = data.get("kind", DEFAULT_ZOMBIE_KIND)
+        if not is_zombie_kind(kind):
+            raise ValueError(f"not a zombie type: {kind!r}")
         mob.size = size
+        mob.kind = kind
         mob.hp = hp
         mob.max_hp = max_hp
         return mob

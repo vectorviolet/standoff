@@ -317,6 +317,12 @@ def test_a_malformed_player_object_fails_to_decode_with_a_value_error(data):
         {"id": 5, "position": [1, 2], "hp": "lots"},
         {"id": 5, "position": [1, 2], "hp": 1e300},
         {"id": 5, "position": [1, 2], "target_base": [1e300, 0]},
+        {"id": 5, "position": [1, 2], "kind": "dragon"},
+        {"id": 5, "position": [1, 2], "kind": None},
+        {"id": 5, "position": [1, 2], "kind": ["boss"]},
+        {"id": 5, "position": [1, 2], "kind": 3},
+        {"id": 5, "position": [1, 2], "kind": "Boss"},
+        {"id": 5, "position": [1, 2], "kind": "x" * 5000},
     ],
 )
 def test_a_malformed_mob_object_fails_to_decode_with_a_value_error(data):

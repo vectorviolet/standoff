@@ -8,6 +8,7 @@ from gameplay.economy import Economy
 from gameplay.pathfinding import Outpost
 from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
 from util.constants import (
+    DEFAULT_ZOMBIE_KIND,
     CORE_MAX_HP,
     CORE_REACH,
     CORE_SIZE,
@@ -164,8 +165,10 @@ class Room(list[PlayerInfo]):
             self.core_hp = min(CORE_MAX_HP, self.core_hp + SHOP_REPAIR_HP)
         return ""
 
-    def _spawn_one(self, spawn_func, wave: int) -> bool:
-        """Send one zombie of wave `wave` in: at an edge entrance of a map with a shared
+    def _spawn_one(
+        self, spawn_func, wave: int, kind: str = DEFAULT_ZOMBIE_KIND
+    ) -> bool:
+        """Send one zombie of wave `wave` and type `kind` in: at an edge entrance of a map with a shared
         base, else near a living player's own base. False when nobody is alive to come for."""
         if self.outpost is not None:
             target = self.outpost.core
@@ -187,8 +190,9 @@ class Room(list[PlayerInfo]):
             )
         self.mob_id += 1
         mob_info = MobInfo(self.mob_id, self, target, spawn_point)
-        mob_info.hp = mob_info.max_hp = zombie_hp(wave)
-        mob_info.speed_scale = zombie_speed_scale(wave)
+        mob_info.kind = kind
+        mob_info.hp = mob_info.max_hp = zombie_hp(wave, kind)
+        mob_info.speed_scale = zombie_speed_scale(wave, kind)
         self._send_spawn(spawn_func, mob_info)
         return True
 
@@ -205,7 +209,7 @@ class Room(list[PlayerInfo]):
             dt_ms,
             len(self),
             zombies_alive,
-            lambda wave: self._spawn_one(spawn_func, wave),
+            lambda wave, kind: self._spawn_one(spawn_func, wave, kind),
         )
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep

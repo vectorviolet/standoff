@@ -14,6 +14,8 @@ import re
 import unicodedata
 from typing import Any
 
+from util.constants import ZOMBIE_KINDS
+
 # World coordinates in pixels. The largest shipped map is 100 x 100 tiles of 64
 # px (6400); this is about 15 times that.
 MAX_COORD = 100_000
@@ -46,6 +48,11 @@ _MAP_NAME = re.compile(r"[A-Za-z0-9_-]{1,32}")
 def is_map_name(value: Any) -> bool:
     """A plain map name (assets/maps/<name>.tmx): letters, digits, _ and -."""
     return isinstance(value, str) and _MAP_NAME.fullmatch(value) is not None
+
+
+def is_zombie_kind(value: Any) -> bool:
+    """A zombie type the game has (`util.constants.ZOMBIE_KINDS`)."""
+    return isinstance(value, str) and value in ZOMBIE_KINDS
 
 
 def is_int(value: Any, low: int = 0, high: int = MAX_ID) -> bool:

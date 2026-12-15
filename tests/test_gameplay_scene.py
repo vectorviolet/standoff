@@ -111,6 +111,7 @@ class FakePlayer:
 class FakeMob:
     def __init__(self, mob_id, alive=True):
         self.id = mob_id
+        self.kind = "normal"
         self.alive = alive
         self.rect = pygame.Rect(0, 0, 10, 10)
         self.target_position = None

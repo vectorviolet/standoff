@@ -191,7 +191,7 @@ def start_match(studio: Studio) -> GameplayScene:
     assert game.player_info.room is not None
     # The waves never send a zombie: the fight is staged by hand, in wave 3.
     game.player_info.room.waves.wave = 3
-    game.player_info.room.waves.to_spawn = 0
+    game.player_info.room.waves.queue.clear()
     scene.player.update_position(PLAYER_START)
     return scene
 

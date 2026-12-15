@@ -67,6 +67,16 @@ SHOP button; the scene decides what a click means. Every number is in `util/cons
 (`WAVE_*`, `SHOP_*`, `COINS_PER_KILL`, and `SHARED_PURSE` for one purse per room instead of one per player).
 The best wave is `Game.best_wave`, saved by `Game.record_wave` in `progress.json`.
 
+## Zombie types
+
+A zombie is one of four types, `normal`, `runner`, `tank` and `boss` (`ZOMBIE_KINDS` in `util/constants.py`:
+HP, speed, damage, size, coins, tint, first wave and share of a wave). `gameplay/zombies.py` turns the table
+into a wave's mix (`wave_mix`; a boss comes on top of every `BOSS_EVERY_WAVES`-th wave), `WaveClock` queues
+those types and hands each to `Room._spawn_one`, whose `MobInfo.kind` travels in `SPAWN`. The type scales the
+wave's own HP and speed, the sprite (one cached tinted, scaled surface per type), the hit box (so walls, the
+pathfinder's line of sight and the reach at the base use the zombie's real size), the damage on a player and on
+the base, and the coins a kill pays. The boss's HP bar is drawn under the base's.
+
 ## The menus and the CREDITS page
 
 Every menu page is a panel in `config/panels.yaml`, loaded by `LobbyScene._load_panels`; the pages

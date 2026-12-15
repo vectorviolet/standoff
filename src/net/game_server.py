@@ -31,10 +31,9 @@ from gameplay.pathfinding import (
     load_map_outpost,
 )
 from gameplay.economy import bullet_damage
+from gameplay.zombies import kind_of
 from util.constants import (
-    COINS_PER_KILL,
     CORE_ATTACK_COOLDOWN,
-    CORE_DAMAGE,
     MOB_HIT_RECT,
     MOB_SPEEDS,
     RANGE_RADIUS,
@@ -401,6 +400,7 @@ class GameServer:
         if room is None:
             return  # a client outside any room has nothing to hit
         killed = False
+        coins = 0
         with self._lock:
             mob = self.mobs.get(mob_id)
             if mob is None or mob.room is not room:
@@ -409,9 +409,10 @@ class GameServer:
             if mob.hp <= 0:
                 del self.mobs[mob_id]
                 killed = True
+            coins = kind_of(mob.kind).coins
         if killed:
             self._send(room, Command.KILL_MOB, mob_id)
-            room.economy.earn(player.id, COINS_PER_KILL)
+            room.economy.earn(player.id, coins)
             self._send_coins(room, player)
 
     def _cmd_buy(self, player: PlayerInfo, value, _connection) -> None:
@@ -606,7 +607,6 @@ class GameServer:
         navigator = self._navigators.get(room.id)
         if navigator is None:
             return  # the room was deleted while its sim thread was between ticks
-        half_w, half_h = MOB_HIT_RECT.width / 2, MOB_HIT_RECT.height / 2
 
         # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
         # so they don't stack. Computed pairwise from this tick's positions (apply
@@ -633,7 +633,14 @@ class GameServer:
             # Unit chase direction routed around walls (none once basically on
             # target), blended with the separation push, then renormalized so
             # speed stays constant.
-            cx, cy = navigator.direction(mob.position, target, chasing)
+            # A bigger zombie (tank, boss) has a bigger box: its walls, its line of sight
+            # and its reach at the base all use it.
+            size = kind_of(mob.kind).size
+            half_w, half_h = (
+                MOB_HIT_RECT.width / 2 * size,
+                MOB_HIT_RECT.height / 2 * size,
+            )
+            cx, cy = navigator.direction(mob.position, target, chasing, half_w)
 
             if shared_base and self._at_core(room, mob, half_w, half_h):
                 self._hit_core(room, mob)
@@ -680,7 +687,7 @@ class GameServer:
         now = time.monotonic()
         if now - mob.last_core_attack >= CORE_ATTACK_COOLDOWN / 1000:
             mob.last_core_attack = now
-            room.damage_core(CORE_DAMAGE)
+            room.damage_core(kind_of(mob.kind).damage)
 
     def _broadcast_mobs(self, room: Room) -> None:
         mobs = [(mob.id, mob.position, mob.hp) for mob in self._room_mobs(room)]

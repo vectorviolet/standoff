@@ -1,9 +1,9 @@
 # 0003. Network events are handled on the main loop
-<!-- index | refs: #37, #40, #47, PR #39, PR #50 -->
+<!-- index | refs: #37, #40, #47, #48, PR #39, PR #50, PR #PR -->
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
-- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [#47](https://github.com/vectorviolet/standoff/issues/47), [PR #39](https://github.com/vectorviolet/standoff/pull/39), [PR #50](https://github.com/vectorviolet/standoff/pull/50)
+- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [#47](https://github.com/vectorviolet/standoff/issues/47), [#48](https://github.com/vectorviolet/standoff/issues/48), [PR #39](https://github.com/vectorviolet/standoff/pull/39), [PR #50](https://github.com/vectorviolet/standoff/pull/50), [PR #PR](https://github.com/vectorviolet/standoff/pull/PR)
 
 ## Context
 
@@ -67,6 +67,9 @@ zombies from a thread of its own.
   advances them every tick, and a client only shows what `WAVE`, `COINS`, `UPGRADES` and `PURCHASE_RESULT`
   say (a purchase is a `BUY` request, never a client-side change). A kill and a purchase run on a
   connection thread, so `Economy` and the base's repair take a lock of their own.
+- The zombie types (#48) are the server's choice: `Room` picks each wave's mix and `MobInfo.kind` travels in
+  `SPAWN`; the client derives the sprite, hit box and damage from the name, and a kill's coins come from the
+  server's own table (`ZOMBIE_KINDS`), never from the client.
 - A `START_GAME` carries no room, so the client can't check it against the room. `Game` remembers instead
   that it asked to leave (`request_leave_room()`, from the Leave Room button and `leave_match()`) until the
   server's `LEAVE_ROOM` answer arrives, and drops a `START_GAME` that comes in between: the server sent it
@@ -132,7 +135,7 @@ question (not a shape one) that only the safety net covers.
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |
 | `UPDATE_ROOM` | to client | player | `player_info`, room page, roster, match build | a `PlayerInfo` or `False`; id integer, name cleaned, character known, sizes 1 to 64, points inside the world, room a `Room` |
 | | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players, optional bool `started` (0.2.1 omits it). A base number the client's own map lacks is a game-data question: net |
-| `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000, optional `max_hp` above 0 and within 1,000,000 (0.2.1 omits it: the base HP); a known id refreshes the mob |
+| `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000, optional `max_hp` above 0 and within 1,000,000 (0.2.1 omits it: the base HP), optional `kind`, one of the names in `ZOMBIE_KINDS` (`normal`, `runner`, `tank`, `boss`; an older server omits it: a normal zombie; any other value drops the message); a known id refreshes the mob. Size, damage and the tint come from the kind, not the wire |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
 | `KILL_MOB` | to client | mob id | lookup | integer |
 | `BASE_HP` | to client | hp | the base's HP bar (maps with a shared base) | integer 0 to 1,000,000; sent when it changes and to a player who joins a running match |
