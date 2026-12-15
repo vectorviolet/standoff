@@ -71,8 +71,9 @@ MOB = {
     "position": [300, 300],
     "size": 1,
     "target_base": [100, 100],
-    "hp": 100,
-    "max_hp": 100,
+    "hp": 2000,
+    "max_hp": 2000,
+    "kind": "boss",
 }
 ROOM_SUMMARY = {
     "id": 1,

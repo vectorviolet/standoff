@@ -8,9 +8,12 @@ the offline match otherwise) feeds `WaveClock.update` the elapsed time. Every nu
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable
 
+from gameplay.zombies import kind_of, wave_mix
 from util.constants import (
+    DEFAULT_ZOMBIE_KIND,
     MOB_MAX_HP,
     WAVE_BASE_ZOMBIES,
     WAVE_BREAK_MS,
@@ -28,14 +31,17 @@ def wave_size(wave: int, players: int) -> int:
     return players * (WAVE_BASE_ZOMBIES + WAVE_ZOMBIES_PER_WAVE * wave)
 
 
-def zombie_hp(wave: int) -> int:
-    """A zombie's HP in wave `wave`: the base HP plus WAVE_HP_STEP of it per wave after the first."""
-    return round(MOB_MAX_HP * (1 + WAVE_HP_STEP * (wave - 1)))
+def zombie_hp(wave: int, kind: str = DEFAULT_ZOMBIE_KIND) -> int:
+    """A zombie's HP in wave `wave`: the base HP plus WAVE_HP_STEP of it per wave after the
+    first, times its type's HP."""
+    return round(MOB_MAX_HP * (1 + WAVE_HP_STEP * (wave - 1)) * kind_of(kind).hp)
 
 
-def zombie_speed_scale(wave: int) -> float:
-    """What a zombie's speed is multiplied by in wave `wave` (capped at 1 + WAVE_SPEED_CAP)."""
-    return 1 + min(WAVE_SPEED_CAP, WAVE_SPEED_STEP * (wave - 1))
+def zombie_speed_scale(wave: int, kind: str = DEFAULT_ZOMBIE_KIND) -> float:
+    """What a zombie's speed is multiplied by in wave `wave` (the wave's part capped at
+    1 + WAVE_SPEED_CAP), times its type's speed."""
+    wave_scale = 1 + min(WAVE_SPEED_CAP, WAVE_SPEED_STEP * (wave - 1))
+    return wave_scale * kind_of(kind).speed
 
 
 class WaveClock:
@@ -48,9 +54,14 @@ class WaveClock:
     def __init__(self) -> None:
         self.wave = 0
         self.break_left_ms = 0.0  # > 0 while the break after `wave` runs
-        self.to_spawn = 0  # zombies of this wave still to come in
+        self.queue: list[str] = []  # the types of this wave's zombies still to come in
         self._spawn_gap_ms = float(WAVE_MIN_SPAWN_GAP_MS)
         self._spawn_timer_ms = 0.0
+
+    @property
+    def to_spawn(self) -> int:
+        """Zombies of this wave still to come in."""
+        return len(self.queue)
 
     @property
     def in_break(self) -> bool:
@@ -61,9 +72,9 @@ class WaveClock:
         dt_ms: float,
         players: int,
         zombies_alive: int,
-        spawn_one: Callable[[int], bool],
+        spawn_one: Callable[[int, str], bool],
     ) -> None:
-        """Advance by `dt_ms`. `spawn_one(wave)` sends one zombie in and returns whether
+        """Advance by `dt_ms`. `spawn_one(wave, kind)` sends one zombie of that type in and returns whether
         it did (False: nobody to send it after yet; the zombie waits). `zombies_alive` is
         how many zombies were alive before this call."""
         if self.wave == 0:
@@ -77,10 +88,10 @@ class WaveClock:
         spawned = False
         self._spawn_timer_ms += dt_ms
         while self.to_spawn > 0 and self._spawn_timer_ms >= self._spawn_gap_ms:
-            if not spawn_one(self.wave):
+            if not spawn_one(self.wave, self.queue[0]):
                 self._spawn_timer_ms = self._spawn_gap_ms  # keep the next one ready
                 break
-            self.to_spawn -= 1
+            del self.queue[0]
             self._spawn_timer_ms -= self._spawn_gap_ms
             spawned = True
         # A zombie sent in just now is not in `zombies_alive`: the wave can't end this tick.
@@ -89,7 +100,11 @@ class WaveClock:
 
     def _begin(self, wave: int, players: int) -> None:
         self.wave = wave
-        self.to_spawn = wave_size(wave, max(1, players))
+        mix = wave_mix(wave, wave_size(wave, max(1, players)))
+        boss = ["boss"] * mix.pop("boss")
+        crowd = [name for name, count in mix.items() for _ in range(count)]
+        random.shuffle(crowd)
+        self.queue = boss + crowd  # a boss walks in first
         self._spawn_gap_ms = max(
             float(WAVE_MIN_SPAWN_GAP_MS), WAVE_SPAWN_SPAN_MS / self.to_spawn
         )

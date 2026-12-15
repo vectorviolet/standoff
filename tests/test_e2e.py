@@ -7,6 +7,7 @@ covered cheaply by the unit/integration layers.
 """
 
 import queue
+import dataclasses
 import time
 
 import pytest
@@ -231,17 +232,18 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
         guest.client.disconnect()
 
 
-@pytest.fixture
-def outpost_match(free_port, monkeypatch):
+def _outpost_match(free_port, monkeypatch):
     """A host and a guest in a started match on the Outpost, with a stepper that runs both."""
     import pygame
 
     from app.game import Game
     from net.commands import Command
-    from util.constants import DEFAULT_MAP, Mode
+    from util.constants import DEFAULT_MAP, ZOMBIE_KINDS, Mode
 
     monkeypatch.setattr("gameplay.waves.WAVE_SPAWN_SPAN_MS", 700)
-    monkeypatch.setattr("net.game_server.COINS_PER_KILL", 20)
+    monkeypatch.setitem(
+        ZOMBIE_KINDS, "normal", dataclasses.replace(ZOMBIE_KINDS["normal"], coins=20)
+    )
     host, frames, _ = _hosting_game(free_port, monkeypatch)
     guest = Game()
     guest.mode = Mode.ONLINE
@@ -283,6 +285,25 @@ def outpost_match(free_port, monkeypatch):
         host.stop_hosting()
         host.client.disconnect()
         guest.client.disconnect()
+
+
+@pytest.fixture
+def outpost_match(free_port, monkeypatch):
+    yield from _outpost_match(free_port, monkeypatch)
+
+
+@pytest.fixture
+def boss_match(free_port, monkeypatch):
+    """The same match, but wave 1 already has a boss and every type (the real waves reach
+    them at 10, 3 and 5)."""
+    from util.constants import ZOMBIE_KINDS
+
+    monkeypatch.setattr("gameplay.zombies.BOSS_EVERY_WAVES", 1)
+    for name in ("runner", "tank"):
+        monkeypatch.setitem(
+            ZOMBIE_KINDS, name, dataclasses.replace(ZOMBIE_KINDS[name], from_wave=1)
+        )
+    yield from _outpost_match(free_port, monkeypatch)
 
 
 def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
@@ -360,3 +381,59 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: host_scene.wave == 2 and guest_scene.wave == 2)
     assert not host_scene.in_break and not guest_scene.in_break
     assert room.core_hp == 300 + SHOP_REPAIR_HP < CORE_MAX_HP
+
+
+def test_both_players_see_the_same_zombie_types_and_the_boss_pays_its_killer(
+    boss_match,
+):
+    """Wave 1 of a boss match has runners, tanks and a boss. Host and guest see the same type
+    for every zombie, the boss bar shows on both, and the guest's boss kill pays the guest 100
+    (and only the guest)."""
+    from util.constants import ZOMBIE_KINDS
+
+    host, guest, both = boss_match
+    assert host.server is not None
+    server = host.server
+    host_scene, guest_scene = host.gameplay, guest.gameplay
+    assert host_scene is not None and guest_scene is not None
+
+    def kinds(scene):
+        return {mob.id: mob.kind for mob in scene.mobs}
+
+    # A wave of 7 for each of two players is 14 zombies, and the boss is on top of them.
+    assert both(lambda: len(host_scene.mobs) == 15 and len(guest_scene.mobs) == 15)
+    assert kinds(host_scene) == kinds(guest_scene)
+    assert {server_mob.id: server_mob.kind for server_mob in server.mobs.values()} == (
+        kinds(host_scene)
+    )
+    counts = {
+        name: list(kinds(host_scene).values()).count(name) for name in ZOMBIE_KINDS
+    }
+    assert counts == {"boss": 1, "runner": 3, "tank": 1, "normal": 10}
+    for scene in (host_scene, guest_scene):
+        boss = next(mob for mob in scene.mobs if mob.kind == "boss")
+        assert boss.max_hp == 2000 and boss.hit_rect.width == 54  # 20x HP, 1.8x size
+        assert next(m for m in scene.mobs if m.kind == "tank").hit_rect.width == 42
+
+    # Hurt, the boss shows its bar (drawn under the base bar) on both screens.
+    for scene in (host_scene, guest_scene):
+        scene.update()
+        scene.draw()
+
+    # The guest kills the boss: 100 coins to the guest, nothing to the host.
+    boss_id = next(
+        mob_id for mob_id, kind in kinds(guest_scene).items() if kind == "boss"
+    )
+    server.mobs[boss_id].hp = 10
+    guest_scene.hit_mob(
+        guest_scene.mobs.get_mob_from_id(boss_id), 10, guest_scene.player
+    )
+    assert both(lambda: guest_scene.coins == 100)
+    assert host_scene.coins == 0
+    assert both(
+        lambda: all(
+            mob.kind != "boss"
+            for scene in (host_scene, guest_scene)
+            for mob in scene.mobs
+        )
+    )

@@ -103,10 +103,12 @@ class Sink:
     def __init__(self, ok=True):
         self.ok = ok
         self.waves: list[int] = []
+        self.kinds: list[str] = []
 
-    def __call__(self, wave):
+    def __call__(self, wave, kind):
         if self.ok:
             self.waves.append(wave)
+            self.kinds.append(kind)
         return self.ok
 
 
@@ -172,7 +174,7 @@ def test_the_wave_does_not_end_on_the_tick_that_sends_its_last_zombie():
     clock, sink = WaveClock(), Sink()
     clock.update(16, 1, 0, sink)
     run(clock, WAVE_SPAWN_SPAN_MS, sink, alive=1)
-    clock.to_spawn = 1
+    clock.queue = ["normal"]
     clock._spawn_timer_ms = clock._spawn_gap_ms  # it comes in this tick
 
     clock.update(50, 1, 0, sink)  # `0 alive` was counted before that zombie came
@@ -749,7 +751,7 @@ def test_an_offline_match_runs_waves_pays_kills_and_opens_the_shop(offline):
     _kill_all(scene)
     assert scene.coins == COINS_PER_KILL
     scene.update()  # nothing left to spawn yet; the wave is not over
-    scene._room.waves.to_spawn = 0
+    scene._room.waves.queue.clear()
     scene.update()
 
     assert scene.in_break and scene.wave == 1

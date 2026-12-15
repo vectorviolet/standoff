@@ -130,20 +130,21 @@ class NavGrid:
                 return best[1]
         raise ValueError("the map has no open cell")
 
-    def line_clear(self, a: Point, b: Point) -> bool:
-        """True if a mob-sized box can slide along a-b without touching a wall cell.
+    def line_clear(self, a: Point, b: Point, half: float = MOB_HALF) -> bool:
+        """True if a box `half` px from its center to its edge (a zombie's by default)
+        can slide along a-b without touching a wall cell.
 
         The box is smaller than a cell, so it touches a wall cell only if one of its
         four corners is in one; the samples are closer together than the box is wide,
         so no cell can be skipped.
         """
         length = math.dist(a, b)
-        steps = max(1, math.ceil(length / (MOB_HALF)))
+        steps = max(1, math.ceil(length / half))
         for i in range(steps + 1):
             t = i / steps
             x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
             for cx, cy in {
-                self.cell_of((x + sx * MOB_HALF, y + sy * MOB_HALF))
+                self.cell_of((x + sx * half, y + sy * half))
                 for sx in (-1, 1)
                 for sy in (-1, 1)
             }:
@@ -270,13 +271,18 @@ class Navigator:
             self._player_fields.move_to_end(goal)
         return field
 
-    def direction(self, position: Point, target: Point, chasing: bool) -> Point:
+    def direction(
+        self, position: Point, target: Point, chasing: bool, half: float = MOB_HALF
+    ) -> Point:
         """Unit vector from `position` toward `target`, routed around walls.
 
         `chasing` is True for a moving target (a player) and False for a base.
         Returns (0, 0) once basically on the target. With no known path (the mob
         is off the map or in a wall cell, or the target is out of the chase field's
         reach) it heads straight for the target and wall collision does the rest.
+        `half` is the zombie's half width: a bigger one (a boss) only goes straight when
+        its whole box has a clear line. The flow fields take a box up to one cell wide
+        through any open cell, so a bigger zombie needs no routes of its own.
         """
         grid = self.grid
         dx, dy = target[0] - position[0], target[1] - position[1]
@@ -290,7 +296,7 @@ class Navigator:
         if cell == goal_cell or not grid.in_bounds(*goal_cell):
             return direct
         if dist <= LINE_OF_SIGHT_TILES * grid.tile and grid.line_clear(
-            position, target
+            position, target, half
         ):
             return direct
         if not grid.in_bounds(*cell):

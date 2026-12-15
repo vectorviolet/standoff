@@ -4,6 +4,7 @@ import os
 import pygame
 from colorama import Fore
 import socket
+from dataclasses import dataclass
 from enum import StrEnum
 from pygame.math import Vector2 as Vec
 
@@ -133,7 +134,7 @@ KNOCKBACK_DECAY = 0.8  # per-frame falloff of the knockback impulse (0..1)
 
 # The shared base ("core") of a map that has one (the Outpost): every number that tunes it.
 CORE_MAX_HP = 1000
-CORE_DAMAGE = 10  # what a zombie at the base takes off its HP per hit
+CORE_DAMAGE = 10  # a normal zombie's hit on the base and on a player (ZOMBIE_KINDS has the others)
 CORE_ATTACK_COOLDOWN = 1000  # ms between one zombie's hits
 CORE_SIZE = 2 * TILE_WIDTH  # the base is 2x2 tiles
 CORE_REACH = 6  # px: a zombie this close to the base's edge is at it
@@ -169,6 +170,32 @@ SHOP_REPAIR_HP = 200
 SHOP_DAMAGE_STEP = 0.20
 SHOP_FIRE_RATE_STEP = 0.15
 SHOP_MAX_HP_STEP = 25  # also heals the buyer to full
+
+
+# Zombie types (#48). One sprite for all of them: a type is a tint, a size and these multipliers
+# on top of the wave's own HP and speed scaling. The balance is the owner's to tune; this table
+# and BOSS_EVERY_WAVES are all there is to change.
+@dataclass(frozen=True)
+class ZombieKind:
+    hp: float  # times the wave's zombie HP
+    speed: float  # times the wave's zombie speed
+    damage: int  # per hit, on a player and on the shared base
+    size: float  # times the sprite and the hit box
+    coins: int  # paid to whoever kills it
+    tint: tuple[int, int, int] | None  # multiplied onto the sprite; None keeps it as is
+    from_wave: int  # first wave it is part of (0: never part of a wave's mix)
+    share: float  # about this share of a wave's zombies (the boss comes on top)
+
+
+ZOMBIE_KINDS: dict[str, ZombieKind] = {
+    "normal": ZombieKind(1.0, 1.0, CORE_DAMAGE, 1.0, COINS_PER_KILL, None, 1, 0.0),
+    "runner": ZombieKind(0.6, 1.6, 5, 1.0, 5, (140, 255, 140), 3, 0.20),
+    "tank": ZombieKind(4.0, 0.6, 25, 1.4, 20, (90, 90, 110), 5, 0.10),
+    "boss": ZombieKind(20.0, 0.7, 40, 1.8, 100, (255, 90, 90), 0, 0.0),
+}
+DEFAULT_ZOMBIE_KIND = "normal"
+# Every this many waves one boss comes on top of the wave's zombies.
+BOSS_EVERY_WAVES = 10
 
 # Sprite layers
 WALL_LAYER = 1

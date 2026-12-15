@@ -9,6 +9,12 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Zombie types (`ZOMBIE_KINDS` in `src/util/constants.py`): green runners from wave 3 (about 20% of a
+  wave: 60% HP, 160% speed, hit for 5, pay 5 coins), dark tanks from wave 5 (about 10%: 400% HP, 60% speed,
+  hit for 25, 1.4x size, pay 20 coins), and a boss on top of every 10th wave (20x HP, 70% speed, hit for 40,
+  red, 1.8x size, pays its killer 100 coins) with an HP bar under the base's. They use the same sprite, tinted
+  and resized, and every type also gets the waves' HP and speed scaling. Online the server picks the types and
+  the new optional `kind` field travels in `SPAWN` (an older server sends none: a normal zombie).
 - The Outpost map (`assets/maps/outpost.tmx`, 40x40 tiles, written by `scripts/make_outpost_map.py`):
   a small town with eight enterable houses and a 2x2 base in the middle that all players protect.
   The base has 1000 HP and a zombie at it takes 10 off once a second; zombies come in at the edge

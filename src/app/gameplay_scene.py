@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING
 
 from util.constants import (
     BULLET_BORDER_COLOR,
-    COINS_PER_KILL,
     CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
@@ -53,7 +52,8 @@ from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
 from gameplay.player import Player, Players
 from gameplay.controls import is_touch, make_controls
-from gameplay.mob import Mobs
+from gameplay.mob import Mob, Mobs
+from gameplay.zombies import kind_of
 from gameplay.pathfinding import NavGrid, Navigator
 from net.commands import Command
 from net.player_info import PlayerInfo
@@ -623,6 +623,7 @@ class GameplayScene(Scene):
         self._draw_roster(window)  # always on top, readable in any state
         if self.core_rect is not None:
             self._draw_core_bar(window)
+        self._draw_boss_bar(window)
         self._draw_hud(window)
 
     def _draw_screen_state(self, window) -> None:
@@ -653,6 +654,8 @@ class GameplayScene(Scene):
             else:
                 title, note = f"WAVE {self.wave}", None
             top = self._wave_top
+            if self._boss() is not None:
+                top = self._boss_bar_rect().bottom + 8  # under the boss's bar
             for text, font, color in (
                 (title, self._wave_font, Yellow if self.in_break else White),
                 (note, self._wave_note_font, White),
@@ -691,17 +694,45 @@ class GameplayScene(Scene):
         window.blit(label, spot)
 
     def _draw_core_bar(self, window) -> None:
-        bar = self._core_bar
-        ratio = max(0.0, min(1.0, self.core_hp / CORE_MAX_HP))
+        self._draw_bar(
+            window,
+            self._core_bar,
+            self.core_hp,
+            CORE_MAX_HP,
+            f"BASE  {max(0, self.core_hp)} / {CORE_MAX_HP}",
+        )
+
+    def _boss(self) -> Mob | None:
+        """The living boss, if there is one."""
+        return next((m for m in self.mobs if m.alive and m.kind == "boss"), None)
+
+    def _boss_bar_rect(self) -> pygame.Rect:
+        """Where the boss's bar goes: under the base's (at the top on a map with no base)."""
+        if self.core_rect is None:
+            return self._core_bar
+        return self._core_bar.move(0, self._core_bar.height + 16)
+
+    def _draw_boss_bar(self, window) -> None:
+        boss = self._boss()
+        if boss is None:
+            return
+        self._draw_bar(
+            window,
+            self._boss_bar_rect(),
+            boss.hp,
+            boss.max_hp,
+            f"BOSS  {max(0, round(boss.hp))} / {round(boss.max_hp)}",
+        )
+
+    def _draw_bar(self, window, bar, hp, max_hp, text) -> None:
+        ratio = max(0.0, min(1.0, hp / max_hp))
         pygame.draw.rect(window, (20, 20, 20), bar.inflate(8, 8), border_radius=8)
         color = Green if ratio > 0.5 else Yellow if ratio > 0.25 else Red
         fill = bar.copy()
         fill.width = round(bar.width * ratio)
         if fill.width:
             pygame.draw.rect(window, color, fill, border_radius=5)
-        label = self._core_font.render(
-            f"BASE  {max(0, self.core_hp)} / {CORE_MAX_HP}", True, White
-        )
+        label = self._core_font.render(text, True, White)
         window.blit(label, label.get_rect(center=bar.center))
 
     def _draw_pause_button(self, window) -> None:
@@ -820,6 +851,8 @@ class GameplayScene(Scene):
             )
             surface = self._spectate_font.render(hint, True, White)
             top = 18 if self.core_rect is None else self._core_bar.bottom + 14
+            if self._boss() is not None:
+                top = self._boss_bar_rect().bottom + 14
             window.blit(
                 surface, (self.game.size[0] // 2 - surface.get_width() // 2, top)
             )
@@ -893,7 +926,9 @@ class GameplayScene(Scene):
         mob.velocity = Vec(0, 0)
         mob.lose_hp(damage)
         if was_alive and not mob.alive:
-            self.set_coins(self._room.economy.earn(self._info.id, COINS_PER_KILL))
+            self.set_coins(
+                self._room.economy.earn(self._info.id, kind_of(mob.kind).coins)
+            )
 
     # The wave loop (the server's messages online, the offline room's state otherwise)
 
