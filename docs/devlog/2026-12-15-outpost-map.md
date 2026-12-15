@@ -1,5 +1,5 @@
 # The Outpost: a small town with a base to protect
-<!-- index | refs: #45 | area: Gameplay, network -->
+<!-- index | refs: #45, PR #46 | area: Gameplay, network -->
 
 **Date:** 2026-12-15 · **Area:** Gameplay, network · **Issue:** [#45](https://github.com/vectorviolet/standoff/issues/45)
 
@@ -50,8 +50,10 @@ written by `scripts/make_outpost_map.py`, not edited by hand, so the layout can 
 - The base is **not solid**: zombies and players can stand on it. Zombies stop at its edge instead.
 - The time survived is **counted by the simulation** (the server's ticks, the offline match's frames), so
   pausing an offline match does not count.
-- When the base falls, the room's zombies are removed, the room's simulation stops and the room no longer
-  accepts joins. Players leave with the MAIN MENU button.
+- When the base falls, the room's zombies are removed, the room's simulation stops and the room goes back
+  to waiting like a fresh one: not started, the base whole again, the guests not ready, and everyone gets
+  an `UPDATE_ROOM`. A member who stayed on the room page can ready up and the ruler can start a new match.
+  Players on the end screen leave with the MAIN MENU button.
 - The base's look is the map's orange rug tiles plus an outline and a "BASE" label drawn by the game: the
   tileset has no building that is 2x2.
 - The end screen is built in code like the death screen (`config/panels.yaml` holds the menus, not the

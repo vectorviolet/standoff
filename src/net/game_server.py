@@ -343,8 +343,8 @@ class GameServer:
         # they missed (ongoing UPDATE_MOBS / UPDATE_PLAYER keep them in sync from
         # there). If it hasn't started, just ready up and wait for the ruler.
         room = player.room
-        if room is None or room.core_destroyed:
-            return  # no room, or a match that is over
+        if room is None:
+            return
         if room.started:
             self._send(player, Command.START_GAME)
             if room.has_core:
@@ -402,7 +402,7 @@ class GameServer:
 
     def _join_room(self, player: PlayerInfo, room_id: int) -> None:
         room = self.room_list.get(room_id)
-        if room is not None and len(room) < room.size and not room.core_destroyed:
+        if room is not None and len(room) < room.size:
             room.add_player(player, False)
             self._log(f"{player.name} ({player.id}) joined room {room_id}.")
             self._update_room_mates(player)
@@ -484,7 +484,7 @@ class GameServer:
         # render/interpolate between these snapshots; they don't run mob AI. One
         # tick per broadcast (clients interpolate, so a faster sim buys nothing).
         last = time.time()
-        while room.id in self.room_list and not room.core_destroyed:
+        while room.id in self.room_list:
             time.sleep(MOB_SYNC_INTERVAL)
             now = time.time()
             dt, last = now - last, now
@@ -498,6 +498,7 @@ class GameServer:
                     self._send(room, Command.BASE_HP, room.core_hp)
                 if room.core_destroyed:
                     self._end_match(room)
+                    return  # this match is over; START_GAME begins a new one
             except Exception:
                 # One failing tick must not end the room's simulation (the
                 # mobs would freeze for everyone in it); the tests re-raise.
@@ -506,16 +507,24 @@ class GameServer:
                 logging.exception("Simulating room %s failed", room.id)
 
     def _end_match(self, room: Room) -> None:
-        """The shared base is down: tell the room how long it held and drop the
-        room's zombies (the simulation of this room stops after this tick)."""
+        """The shared base is down: tell the room how long it held, drop its zombies
+        and put the room back to waiting (like a fresh one: the ruler may start a new
+        match, the others are not ready, the base is whole again). Players on the end
+        screen keep it until they leave with MAIN MENU."""
         self._send(room, Command.GAME_OVER, int(room.survived_ms))
-        with self._lock:
-            for mob_id in [m.id for m in self.mobs.values() if m.room is room]:
-                del self.mobs[mob_id]
         self._log(
             f"Room {room.id}: the base was destroyed after "
             f"{int(room.survived_ms / 1000)} s."
         )
+        with self._lock:
+            for mob_id in [m.id for m in self.mobs.values() if m.room is room]:
+                del self.mobs[mob_id]
+        room.started = False
+        room.reset_core()
+        for member in room:
+            member.is_ready = member.is_ruler
+        for member in room:
+            self._send(member, Command.UPDATE_ROOM, member)
 
     def _room_mobs(self, room: Room) -> list:
         # Snapshot under the lock: HIT_MOB can `del` from self.mobs on another

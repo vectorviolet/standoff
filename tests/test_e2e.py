@@ -169,7 +169,7 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
     from app.game import Game
     from net.commands import Command
     from net.player_info import MobInfo
-    from util.constants import DEFAULT_MAP, Mode
+    from util.constants import CORE_MAX_HP, DEFAULT_MAP, Mode
 
     host, frames, _ = _hosting_game(free_port, monkeypatch)
     guest = Game()
@@ -224,7 +224,7 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
 
         assert host.gameplay.core_hp == guest.gameplay.core_hp == 0
         assert host.gameplay._game_over_ms == guest.gameplay._game_over_ms
-        assert room.core_destroyed
+        assert not room.started and room.core_hp == CORE_MAX_HP  # waiting again
     finally:
         host.stop_hosting()
         host.client.disconnect()

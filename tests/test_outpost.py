@@ -311,11 +311,60 @@ def test_both_players_get_the_base_hp_when_it_changes_and_game_over_at_zero(
             Command.GAME_OVER
         )
     assert not [m for m in gs.mobs.values() if m.room is room]  # the zombies are gone
-    # The match is over: nobody joins it any more (there was room for a third).
+
+
+def _end_a_match(gs, room, monkeypatch):
+    """Run the room's simulation until the base falls (one zombie at it, one hit left)."""
+    _zombie_at_the_base(gs, room)
+    room.core_hp = CORE_DAMAGE
+    room.survived_ms = 93_500
+    monkeypatch.setattr(room, "update", lambda spawn: None)
+    monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
+    gs.handle_room(room)
+
+
+def test_after_game_over_the_room_waits_again_like_a_fresh_one(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    room.started = True
+    gs._players_by_connection[guest].is_ready = True
+    _end_a_match(gs, room, monkeypatch)
+
+    assert not room.started
+    assert room.core_hp == CORE_MAX_HP and room.survived_ms == 0
+    assert [p.is_ready for p in room] == [True, False]  # the ruler, then the guest
+    for conn in (host, guest):  # the room page shows READY / START GAME again
+        assert conn.commands()[-1] == "!UPDATE_ROOM"
+    listed = _connect(gs)
+    gs._on_message(listed, {"command": "!LIST_ROOMS", "value": None})
+    assert listed.last_with("!LIST_ROOMS")["value"][0]["started"] is False
+
+
+def test_a_member_who_stayed_on_the_room_page_can_join_and_the_ruler_can_restart(
+    monkeypatch,
+):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
     late = _connect(gs)
     gs._on_message(late, {"command": "!JOIN_ROOM", "value": 1})
-    assert len(room) == 2
-    assert late.last_with("!UPDATE_ROOM")["value"] is False
+    room.started = True
+    _end_a_match(gs, room, monkeypatch)
+    late.sent.clear()
+
+    gs._on_message(late, {"command": "!JOIN_GAME", "value": None})  # ready up
+    started = []
+    monkeypatch.setattr(gs, "handle_room", lambda r: started.append(r))
+    gs._on_message(host, {"command": "!START_GAME", "value": None})
+
+    assert gs._players_by_connection[late].is_ready
+    assert late.last_with("!UPDATE_ROOM")["value"] is not False
+    assert room.started and started == [room]
+    assert room.core_hp == CORE_MAX_HP and room.survived_ms == 0
+    assert late.last_with("!START_GAME") is not None
+    newcomer = _connect(gs)  # the room is full (three bases): answered, not ignored
+    gs._on_message(newcomer, {"command": "!JOIN_ROOM", "value": 1})
+    assert len(room) == 3
+    assert newcomer.last_with("!UPDATE_ROOM")["value"] is False
 
 
 def test_a_player_who_joins_a_running_match_is_told_the_base_hp():

@@ -515,6 +515,9 @@ class GameplayScene(Scene):
             player.draw_name(window, camera)
             player.draw_health_bar(window, camera)
 
+        if self.core_rect is not None:
+            self._draw_core_label(window)  # above the zombies standing on the base
+
         if self._game_over_ms is not None:
             window.blit(self._tint, (0, 0))
             self._game_over_panel.draw(window)
@@ -531,11 +534,15 @@ class GameplayScene(Scene):
             self._draw_core_bar(window)
 
     def _draw_core(self, window) -> None:
-        # The shared base: an outline and a label over the map's 2x2 pad, so it reads
-        # as the thing to protect.
+        # The shared base: an outline over the map's 2x2 pad, so it reads as the thing
+        # to protect (its label is drawn last, above the zombies: _draw_core_label).
         assert self.core_rect is not None
         rect = self.camera.apply(self.core_rect)
         pygame.draw.rect(window, White, rect.inflate(8, 8), 4, border_radius=10)
+
+    def _draw_core_label(self, window) -> None:
+        assert self.core_rect is not None
+        rect = self.camera.apply(self.core_rect)
         label = self._core_font.render("BASE", True, White)
         shadow = self._core_font.render("BASE", True, (20, 20, 20))
         spot = label.get_rect(midbottom=(rect.centerx, rect.top - 8))
