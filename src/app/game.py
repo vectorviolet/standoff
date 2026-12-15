@@ -207,8 +207,11 @@ class Game(Application):
         if wave <= self.best_wave:
             return
         self.best_wave = wave
-        self.progress_store.update(best_wave=wave)
         self.lobby.show_best_wave(wave)
+        try:
+            self.progress_store.update(best_wave=wave)
+        except OSError as error:  # read-only or full disk, a locked file: keep playing
+            self.debug_log(f"[SAVE] could not save the best wave: {error}")
 
     def _sync_version_label(self) -> None:
         """Scales the version label with the menus (they're authored for

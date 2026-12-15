@@ -150,16 +150,18 @@ class Room(list[PlayerInfo]):
             return "unknown"
         if not self.waves.in_break:
             return "break"
-        if item == "repair":
-            if not self.has_core:
-                return "unavailable"
+        if item != "repair":
+            return "" if self.economy.spend(player_id, item) else "coins"
+        if not self.has_core:
+            return "unavailable"
+        # The full-base check, the payment and the repair are one step: two buyers can't
+        # both pay for the same missing HP. (Lock order: core, then the economy's own.)
+        with self._core_lock:
             if self.core_hp >= CORE_MAX_HP:
                 return "full"
-        if not self.economy.spend(player_id, item):
-            return "coins"
-        if item == "repair":
-            with self._core_lock:
-                self.core_hp = min(CORE_MAX_HP, self.core_hp + SHOP_REPAIR_HP)
+            if not self.economy.spend(player_id, item):
+                return "coins"
+            self.core_hp = min(CORE_MAX_HP, self.core_hp + SHOP_REPAIR_HP)
         return ""
 
     def _spawn_one(self, spawn_func, wave: int) -> bool:

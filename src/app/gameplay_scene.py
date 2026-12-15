@@ -454,10 +454,15 @@ class GameplayScene(Scene):
             self.close_shop()
         elif action is not None:
             self.buy(action)
-        return event.type in (
-            pygame.MOUSEBUTTONDOWN,
-            pygame.MOUSEBUTTONUP,
-        ) and self._shop.covers(event.pos, self.shop_open)
+        # Only presses are swallowed: a release (mouse or finger) always reaches the
+        # controls, so a held trigger or joystick can never stay stuck.
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            return self._shop.covers(event.pos, self.shop_open)
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            # Finger positions are 0..1 over the window; SDL also sends the emulated mouse event.
+            w, h = self.game.size
+            return self._shop.covers((event.x * w, event.y * h), self.shop_open)
+        return False
 
     def _handle_pause_panel(self, event) -> None:
         mouse = self.game.mouse.position

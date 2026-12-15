@@ -916,3 +916,95 @@ def test_the_progress_file_is_not_the_real_saves_folder(monkeypatch, tmp_path):
 
     assert tmp_path in game.progress_store.path.parents
     assert game.progress_store.path.name == "progress.json"
+
+
+# ── review fixes: releases, fingers, saves, simultaneous repairs ─────────────
+
+
+def _break_scene(offline):
+    game, scene = offline
+    scene.set_wave(1, 5000)
+    scene._room.waves.wave, scene._room.waves.break_left_ms = 1, 5000.0
+    return game, scene
+
+
+def test_a_release_over_the_shop_button_still_reaches_the_controls(offline):
+    game, scene = _break_scene(offline)
+    pos = scene._shop.open_button.rect.center
+    game.mouse.position = pos
+    scene.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=(5, 500))
+    )
+    assert scene.controls.is_firing()  # trigger held, then dragged onto the SHOP button
+
+    scene.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=pos))
+
+    assert not scene.controls.is_firing()
+
+
+def test_a_finger_press_on_the_shop_is_swallowed_but_a_lift_is_not(offline):
+    game, scene = _break_scene(offline)
+    seen = []
+    scene.controls.handle_event = seen.append
+    w, h = game.size
+    cx, cy = scene._shop.open_button.rect.center
+    down = pygame.event.Event(pygame.FINGERDOWN, finger_id=1, x=cx / w, y=cy / h)
+    move = pygame.event.Event(pygame.FINGERMOTION, finger_id=1, x=cx / w, y=cy / h)
+    up = pygame.event.Event(pygame.FINGERUP, finger_id=1, x=cx / w, y=cy / h)
+
+    for event in (down, move, up):
+        scene.handle_event(event)
+
+    assert seen == [up]
+
+
+def test_a_finger_press_away_from_the_shop_reaches_the_controls(offline):
+    _game, scene = _break_scene(offline)
+    seen = []
+    scene.controls.handle_event = seen.append
+    down = pygame.event.Event(pygame.FINGERDOWN, finger_id=1, x=0.05, y=0.9)
+
+    scene.handle_event(down)
+
+    assert seen == [down]
+
+
+def test_a_failed_save_of_the_best_wave_keeps_it_in_memory(monkeypatch):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+
+    def broken(**changes):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(game.progress_store, "update", broken)
+
+    game.record_wave(5)  # must not raise
+
+    assert game.best_wave == 5
+    assert game.lobby.panel_manager["main_menu"]["best_wave"].text == "BEST WAVE: 5"
+    assert "disk full" in game._debug_text
+
+
+def test_two_simultaneous_repairs_do_not_both_pay_for_the_last_hp():
+    import threading
+
+    room = _room()
+    _in_break(room)
+    room.core_hp = CORE_MAX_HP - 50  # one repair fills it
+    for pid in (1, 2):
+        room.economy.earn(pid, 100)
+    results = []
+    barrier = threading.Barrier(2)
+
+    def buy(pid):
+        barrier.wait()
+        results.append(room.buy(pid, "repair"))
+
+    threads = [threading.Thread(target=buy, args=(pid,)) for pid in (1, 2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert sorted(results) == ["", "full"]
+    assert room.economy.balance(1) + room.economy.balance(2) == 200 - 40
