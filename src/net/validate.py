@@ -113,12 +113,24 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
         )
 
 
+# Messages from the server that carry one integer: (what is wrong, the largest value).
+_SERVER_INTS = {
+    Command.SET_PLAYER_COUNT: ("player count is not a count", MAX_ID),
+    Command.BASE_HP: ("base HP is not a number in range", MAX_HP),
+    Command.GAME_OVER: ("survived time is not a number in range", MAX_ID),
+    Command.SHOOT: ("SHOOT does not carry an id", MAX_ID),
+    Command.KILL_MOB: ("KILL_MOB does not carry an id", MAX_ID),
+    Command.DISCONNECT: ("DISCONNECT does not carry an id", MAX_ID),
+}
+
+
 def check_from_server(command: str, value: Any) -> None:
     """Raise ValueError if `value` is not what the server sends with `command`.
     Objects (PlayerInfo, MobInfo, Room) were checked field by field when they
     were decoded (`net.player_info`, `net.room`)."""
-    if command == Command.SET_PLAYER_COUNT:
-        _need(is_int(value), "player count is not a count")
+    if command in _SERVER_INTS:
+        what, high = _SERVER_INTS[command]
+        _need(is_int(value, 0, high), what)
     elif command == Command.LIST_ROOMS:
         _need(
             isinstance(value, list) and len(value) <= MAX_ROOMS,
@@ -156,5 +168,3 @@ def check_from_server(command: str, value: Any) -> None:
             )
     elif command == Command.UPDATE_PLAYER:
         _player_update(value)
-    elif command in (Command.SHOOT, Command.KILL_MOB, Command.DISCONNECT):
-        _need(is_int(value, 0, MAX_ID), f"{command} does not carry an id")

@@ -3,8 +3,8 @@ from __future__ import annotations
 import pygame
 
 from pygamine import TiledMap
-from util.constants import TILE_WIDTH, TILE_HEIGHT
-from gameplay.pathfinding import is_wall_object
+from util.constants import CORE_SIZE, TILE_WIDTH, TILE_HEIGHT
+from gameplay.pathfinding import Outpost, is_wall_object, outpost_of
 from gameplay.tiles import Obstacle
 
 
@@ -23,6 +23,15 @@ class Map(TiledMap):
         self.base_points: dict[int, tuple[float, float]] = {}
         self.spawn_points: dict[int, tuple[float, float]] = {}
         self.get_objects()
+        # The shared base and the zombie entrances; None on a map with a base per player.
+        self.outpost: Outpost | None = outpost_of(self.tmx)
+        self.core_rect: pygame.Rect | None = None
+        if self.outpost is not None:
+            self.core_rect = pygame.Rect(0, 0, CORE_SIZE, CORE_SIZE)
+            self.core_rect.center = (
+                round(self.outpost.core[0]),
+                round(self.outpost.core[1]),
+            )
 
     def get_objects(self) -> None:
         for obj in self.tmx.objects:

@@ -15,6 +15,7 @@ import pygame
 
 from util.constants import (
     BACKGROUND_COLORS,
+    DEFAULT_MAP,
     MAX_ROOM_SIZE,
     CHARACTER_LIST,
     CHARACTER_SIZE,
@@ -621,7 +622,7 @@ class LobbyScene(Scene):
     def _handle_create_room_menu(self, event) -> None:
         panel = self.panel_manager["create_room_menu"]
         if self._clicked(panel["create"], event):
-            self.create_room("level2")
+            self.create_room(DEFAULT_MAP)
         elif self._clicked(panel["back"], event):
             self.open_panel(
                 "server_lobby_menu" if self.game.mode == Mode.ONLINE else "mode_menu"
@@ -731,7 +732,8 @@ class LobbyScene(Scene):
         # its world's .walls as a side effect, but no gameplay scene exists yet,
         # so give it a throwaway sink to collect (and discard) them.
         sink = SimpleNamespace(walls=[])
-        base_points = Map(sink, AssetPath(map_name, "maps", "tmx")).base_points
+        map_ = Map(sink, AssetPath(map_name, "maps", "tmx"))
+        base_points = map_.base_points
 
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
@@ -741,7 +743,7 @@ class LobbyScene(Scene):
             assert self.game.profile is not None, "set_player runs first"
             name, character = self.game.profile
             self.game.player_info = PlayerInfo(name=name, character_name=character)
-            Room(1, map_name, base_points, False).add_player(
+            Room(1, map_name, base_points, False, outpost=map_.outpost).add_player(
                 self.game.player_info, True
             )
             self.game.start()

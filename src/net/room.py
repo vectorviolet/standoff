@@ -3,7 +3,16 @@ from __future__ import annotations
 import pygame
 import random
 
-from util.constants import MAX_ROOM_SIZE, SPAWN_RATE, TILE_WIDTH, TILE_HEIGHT
+from gameplay.pathfinding import Outpost
+from util.constants import (
+    CORE_MAX_HP,
+    CORE_REACH,
+    CORE_SIZE,
+    MAX_ROOM_SIZE,
+    SPAWN_RATE,
+    TILE_WIDTH,
+    TILE_HEIGHT,
+)
 from net.fields import MAX_BASES, is_int, is_map_name
 from net.player_info import PlayerInfo, MobInfo, _require, _as_point
 
@@ -23,6 +32,7 @@ class Room(list[PlayerInfo]):
         base_points: dict[int, tuple],
         is_online=True,
         is_public=True,
+        outpost: Outpost | None = None,
     ) -> None:
         super().__init__()
 
@@ -43,6 +53,17 @@ class Room(list[PlayerInfo]):
         # being stranded in the lobby. Server-authoritative; sent to the clients,
         # whose room button depends on it (ready/unready or join game).
         self.started = False
+
+        # The shared base of a map that has one (the Outpost), with the zombie
+        # entrances; None for a map with a base per player. Server and offline only:
+        # a client reads them from its own copy of the map, so they never cross the
+        # wire. The base's HP is owned by whoever simulates the room (the server, or
+        # the offline match) and reaches online clients in BASE_HP messages.
+        self.outpost = outpost
+        self.core_hp = CORE_MAX_HP
+        # Milliseconds the match has run (counted by the simulation, not wall time,
+        # so a paused offline match does not count the pause).
+        self.survived_ms = 0.0
 
         # Mob spawner
         self.mob_id = 0
@@ -72,6 +93,38 @@ class Room(list[PlayerInfo]):
         self.remove(player)
         player.room = None
 
+    @property
+    def has_core(self) -> bool:
+        return self.outpost is not None
+
+    @property
+    def core_point(self) -> tuple[float, float]:
+        assert self.outpost is not None, "this map has no shared base"
+        return self.outpost.core
+
+    @property
+    def core_destroyed(self) -> bool:
+        return self.has_core and self.core_hp <= 0
+
+    def core_rect(self) -> pygame.Rect:
+        rect = pygame.Rect(0, 0, CORE_SIZE, CORE_SIZE)
+        rect.center = (round(self.core_point[0]), round(self.core_point[1]))
+        return rect
+
+    def reaches_core(self, box: pygame.Rect) -> bool:
+        """True if a zombie's box touches the shared base (CORE_REACH px of slack)."""
+        return self.core_rect().inflate(2 * CORE_REACH, 2 * CORE_REACH).colliderect(box)
+
+    def damage_core(self, amount: int) -> None:
+        """Take `amount` off the base's HP, which never goes below 0."""
+        assert self.has_core, "this map has no shared base"
+        self.core_hp = max(0, self.core_hp - amount)
+
+    def reset_core(self) -> None:
+        """A fresh match: full base HP and a clean clock."""
+        self.core_hp = CORE_MAX_HP
+        self.survived_ms = 0.0
+
     def handle_spawner(self, spawn_func) -> None:
         now = pygame.time.get_ticks()
 
@@ -81,6 +134,14 @@ class Room(list[PlayerInfo]):
                     continue  # dead players stop attracting mobs: no wave at their base
                 assert player.base_point is not None  # set by add_player
                 self.mob_id += 1
+                if self.outpost is not None:
+                    # One shared base: zombies come in at a random edge entrance.
+                    spawn_point = random.choice(self.outpost.entrances)
+                    mob_info = MobInfo(
+                        self.mob_id, self, self.outpost.core, spawn_point
+                    )
+                    self._send_spawn(spawn_func, mob_info)
+                    continue
                 spawn_point = (
                     player.base_point[0]
                     + random.choice([-1, +1])
@@ -90,14 +151,15 @@ class Room(list[PlayerInfo]):
                     * random.randint(10 * TILE_HEIGHT, 20 * TILE_HEIGHT),
                 )
                 mob_info = MobInfo(self.mob_id, self, player.base_point, spawn_point)
-
-                if self.is_online:
-                    spawn_func(self, mob_info)
-
-                else:
-                    spawn_func(mob_info)
+                self._send_spawn(spawn_func, mob_info)
 
             self.last_spawn = now
+
+    def _send_spawn(self, spawn_func, mob_info) -> None:
+        if self.is_online:
+            spawn_func(self, mob_info)
+        else:
+            spawn_func(mob_info)
 
     def update(self, spawn_func) -> None:
         self.handle_spawner(spawn_func)

@@ -14,17 +14,18 @@
 
 Standoff is a top-down zombie shooter you can play alone or with up to three friends: pick a character, host a room or join one, then move, aim and shoot your way through the swarm. Built with [pygame-ce](https://github.com/pygame-community/pygame-ce) on the author's own [pygamine](https://github.com/vectorviolet/pygamine) engine layer.
 
-![A player shooting at zombies that close in around two buildings](docs/preview.gif)
+![A player shooting at zombies that close in on the base, between houses](docs/preview.gif)
 
 ## Gameplay
 
-Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. Zombies keep coming and head for the nearest player, steering around walls; stay on your feet, shoot to hold them off (the gun kicks back as it fires), and survive. If you go down you can respawn after a few seconds, or spectate a teammate.
+Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. The match is set in the Outpost, a small town with a base in the middle that everyone protects. Zombies come in from the edges of the map and head for the base, steering around the houses, and turn on any player who gets close; the base has 1000 HP and every zombie at it takes a bite each second. Shoot to hold them off (the gun kicks back as it fires) and keep the base standing: when it falls, the match is over and the screen shows how long you survived. If you go down you can respawn after a few seconds, or spectate a teammate.
 
 ## Features
 
 - 8 playable characters, WASD and mouse aim, hold the button to keep firing.
 - Online rooms for up to 4 players, with a room browser and join in progress, or solo play offline.
-- Zombies that chase the nearest player and path around walls.
+- A small town to defend: houses to hide in, a shared base with an HP bar, and a time-survived score when it falls.
+- Zombies that head for the base, chase a player who comes close and path around walls.
 - Shots, hits and deaths have their own sounds, quieter the farther away they are.
 - Respawn after a few seconds, or spectate a teammate.
 - On-screen touch controls on Android.

@@ -11,6 +11,9 @@ from util.constants import (
     AVOID_RADIUS,
     MOB_SPEEDS,
     MOB_KNOCKBACK,
+    CORE_ATTACK_COOLDOWN,
+    CORE_DAMAGE,
+    CORE_REACH,
     REMOTE_SMOOTHING,
     REMOTE_SNAP_DISTANCE,
 )
@@ -59,6 +62,7 @@ class Mob(Entity):
         self.target = target_base  # current chase target; refreshed by check_range
         self.chasing_player = False  # target is a (moving) player, not the base
         self.last_attack = -1000  # ticks of last hit landed; gates the 1s cooldown
+        self.last_core_attack = -CORE_ATTACK_COOLDOWN  # same, for hits on the base
 
         # Online: the server owns mob movement and we follow target_position;
         # offline we run the local AI below. GameplayScene.spawn_mob sets is_network.
@@ -147,13 +151,32 @@ class Mob(Entity):
                 self.last_attack = now
                 break
 
+    def _at_core(self) -> bool:
+        """True if this zombie touches the shared base (maps without one: never)."""
+        core = self.world.core_rect
+        return core is not None and core.inflate(
+            2 * CORE_REACH, 2 * CORE_REACH
+        ).colliderect(self.hit_rect)
+
+    def _try_hit_core(self) -> None:
+        # Offline only: online the server owns the base's HP and does this per zombie.
+        now = pygame.time.get_ticks()
+        if self._at_core() and now - self.last_core_attack >= CORE_ATTACK_COOLDOWN:
+            self.last_core_attack = now
+            self.world.hit_core(CORE_DAMAGE)
+
     def update(self) -> None:
         if self.is_network:
             self._follow_remote()
         else:
             self.check_range()
             self.rotate_to_target()
-            self.update_movement()
+            if self._at_core() and not self.chasing_player:
+                self.velocity = Vec()  # at the base: stand and hit it
+                self.delta = Vec()
+            else:
+                self.update_movement()
+            self._try_hit_core()
         self._try_attack()
 
 

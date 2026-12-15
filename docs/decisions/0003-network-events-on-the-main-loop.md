@@ -130,6 +130,8 @@ question (not a shape one) that only the safety net covers.
 | `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000; a known id refreshes the mob |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
 | `KILL_MOB` | to client | mob id | lookup | integer |
+| `BASE_HP` | to client | hp | the base's HP bar (maps with a shared base) | integer 0 to 1,000,000; sent when it changes and to a player who joins a running match |
+| `GAME_OVER` | to client | survived ms | the end screen's time | integer 0 to 2^31-1; sent once when the base reaches 0 |
 | `DISCONNECT` | to client | player id | compared with ours, player removal | integer |
 | `START_GAME` | to client | none | builds the scene | dropped without a room, while a match runs and between our leave and its answer |
 | `LEAVE_ROOM` | to client | player | ignored (its arrival is the answer to our leave) | none |

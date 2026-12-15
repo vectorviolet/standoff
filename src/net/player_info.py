@@ -161,6 +161,8 @@ class MobInfo:
             self.target_player,
         ) = mob_id, room, target_base, position, 1, target_player
         self.hp = MOB_MAX_HP  # server-authoritative; clients display, don't decide
+        # Server only: when (time.monotonic) this zombie last hit the shared base.
+        self.last_core_attack = float("-inf")
 
     # Wire form (TypedJSONCodec). The client only needs id/position/size/target_base
     # to spawn a mob; room/target_player are server-only, so they don't cross.

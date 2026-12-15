@@ -161,6 +161,8 @@ class Game(Application):
             Command.SPAWN: self._on_spawn,
             Command.UPDATE_MOBS: self._on_update_mobs,
             Command.KILL_MOB: self._on_kill_mob,
+            Command.BASE_HP: self._on_base_hp,
+            Command.GAME_OVER: self._on_game_over,
             Command.DISCONNECT: self._on_disconnect_message,
         }
 
@@ -469,6 +471,14 @@ class Game(Application):
     def _on_kill_mob(self, value) -> None:
         if self.gameplay:
             self.gameplay.kill_mob(value)
+
+    def _on_base_hp(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_core_hp(value)
+
+    def _on_game_over(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.game_over(value)
 
     def _on_disconnect_message(self, value) -> None:
         if self.player_info and self.player_info.id == value:

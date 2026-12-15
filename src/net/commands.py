@@ -34,6 +34,10 @@ class Command:
     SPAWN = "!SPAWN"
     UPDATE_MOBS = "!UPDATE_MOBS"  # authoritative mob positions + hp, per tick
     KILL_MOB = "!KILL_MOB"  # server decided a mob died; clients remove it
+    # The shared base (maps with one): its HP when it changes, and the end of the match
+    # with the milliseconds it held. The server owns both.
+    BASE_HP = "!BASE_HP"
+    GAME_OVER = "!GAME_OVER"
 
     # Bidirectional (sent by one side, relayed/echoed by the other)
     LEAVE_ROOM = "!LEAVE_ROOM"

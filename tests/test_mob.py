@@ -24,6 +24,7 @@ class FakeWorld:
         self.delta_time = 1 / 60
         self.wall_grid = None
         self.walls = []
+        self.core_rect = None  # a map without a shared base
         self.navigator = Navigator(NavGrid(100, 100, 64, []))
         self.sfx = []  # (key, position) of each sound a mob asked for
 
