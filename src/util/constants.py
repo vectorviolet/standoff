@@ -122,8 +122,6 @@ FLASH_DURATOION = 40
 # Mob
 MOB_MAX_HP = 100
 MOB_HIT_RECT = pygame.Rect(0, 0, 30, 30)
-# Zombies spawn at this rate (ms), one per living player each time.
-SPAWN_RATE = 2000
 RANGE_RADIUS = 5 * TILE_WIDTH  # aggro range: switch from base to nearest player
 AVOID_RADIUS = 50
 # How strongly mobs steer apart vs. toward their target (server-side separation).
@@ -139,6 +137,38 @@ CORE_DAMAGE = 10  # what a zombie at the base takes off its HP per hit
 CORE_ATTACK_COOLDOWN = 1000  # ms between one zombie's hits
 CORE_SIZE = 2 * TILE_WIDTH  # the base is 2x2 tiles
 CORE_REACH = 6  # px: a zombie this close to the base's edge is at it
+
+# Waves, coins and the shop between waves (#47). Every number of the wave loop is here: the
+# balance is the owner's to tune.
+# Wave N sends WAVE_BASE_ZOMBIES + WAVE_ZOMBIES_PER_WAVE * N zombies per player in the room,
+# spread over WAVE_SPAWN_SPAN_MS (but never closer together than WAVE_MIN_SPAWN_GAP_MS).
+WAVE_BASE_ZOMBIES = 4
+WAVE_ZOMBIES_PER_WAVE = 3
+WAVE_SPAWN_SPAN_MS = 30_000
+WAVE_MIN_SPAWN_GAP_MS = 250
+# Wave 1 is plain; every later wave adds this much of the base HP and speed to each zombie.
+# The speed bonus stops growing at WAVE_SPEED_CAP (0.5 = +50%).
+WAVE_HP_STEP = 0.08
+WAVE_SPEED_STEP = 0.03
+WAVE_SPEED_CAP = 0.5
+# The pause after a wave's last zombie dies: no zombies, the shop is open.
+WAVE_BREAK_MS = 20_000
+# A kill pays the shooter this many coins.
+COINS_PER_KILL = 5
+# False: every player has a purse of their own. True: the room shares one purse (a single
+# switch: the earning, spending and sending all go through Economy.purse_key).
+SHARED_PURSE = False
+# The shop. SHOP_ITEMS is the order of every list of purchase counts (and of the shop's rows).
+SHOP_ITEMS = ("repair", "damage", "fire_rate", "max_hp")
+# What the first purchase of each item costs; the n-th costs the base price times
+# (1 + SHOP_PRICE_GROWTH * purchases so far), rounded, counted per player and item.
+SHOP_BASE_PRICE = {"repair": 40, "damage": 50, "fire_rate": 50, "max_hp": 40}
+SHOP_PRICE_GROWTH = 0.2
+# What one purchase gives. Damage and fire rate add to the multiplier (1 + step * purchases).
+SHOP_REPAIR_HP = 200
+SHOP_DAMAGE_STEP = 0.20
+SHOP_FIRE_RATE_STEP = 0.15
+SHOP_MAX_HP_STEP = 25  # also heals the buyer to full
 
 # Sprite layers
 WALL_LAYER = 1

@@ -23,7 +23,6 @@ from util.constants import (
     CORE_DAMAGE,
     CORE_MAX_HP,
     DEFAULT_MAP,
-    SPAWN_RATE,
     Mode,
 )
 from _util import FakeConnection
@@ -146,42 +145,33 @@ def _room(outpost=None):
     return room
 
 
-def test_with_a_shared_base_zombies_come_in_at_an_entrance_and_head_for_the_base(
-    monkeypatch,
-):
+def test_with_a_shared_base_zombies_come_in_at_an_entrance_and_head_for_the_base():
     entrances = ((0.0, 0.0), (2560.0, 5.0))
     room = _room(Outpost((1280.0, 1280.0), entrances))
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
     spawned = []
 
-    room.handle_spawner(spawned.append)
+    room.update(spawned.append, 16, 0)
 
     assert len(spawned) == 1
     assert spawned[0].position in entrances
     assert spawned[0].target_base == (1280.0, 1280.0)
 
 
-def test_each_living_player_adds_one_zombie_per_wave(monkeypatch):
+def test_a_dead_player_still_has_zombies_coming_at_the_shared_base():
     room = _room(Outpost((1280.0, 1280.0), ((0.0, 0.0),)))
-    other = PlayerInfo(2, name="B", character_name="robot")
-    room.add_player(other, False)
-    other.alive = False
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
+    room[0].alive = False
     spawned = []
 
-    room.handle_spawner(spawned.append)
+    room.update(spawned.append, 16, 0)
 
-    assert len(spawned) == 1  # the dead player's wave is skipped
+    assert len(spawned) == 1  # the base still stands; the wave does not wait
 
 
-def test_without_a_shared_base_a_zombie_still_comes_for_each_players_own_base(
-    monkeypatch,
-):
+def test_without_a_shared_base_a_zombie_still_comes_for_a_players_own_base():
     room = _room()
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
     spawned = []
 
-    room.handle_spawner(spawned.append)
+    room.update(spawned.append, 16, 0)
 
     assert spawned[0].target_base == (100.0, 100.0)
 
@@ -299,7 +289,7 @@ def test_both_players_get_the_base_hp_when_it_changes_and_game_over_at_zero(
     _zombie_at_the_base(gs, room)
     room.core_hp = CORE_DAMAGE  # one hit from the end
     room.survived_ms = 93_500
-    monkeypatch.setattr(room, "update", lambda spawn: None)
+    monkeypatch.setattr(room, "update", lambda spawn, dt_ms, alive: None)
     monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
 
     gs.handle_room(room)  # runs until the base is down, then returns
@@ -318,7 +308,7 @@ def _end_a_match(gs, room, monkeypatch):
     _zombie_at_the_base(gs, room)
     room.core_hp = CORE_DAMAGE
     room.survived_ms = 93_500
-    monkeypatch.setattr(room, "update", lambda spawn: None)
+    monkeypatch.setattr(room, "update", lambda spawn, dt_ms, alive: None)
     monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
     gs.handle_room(room)
 

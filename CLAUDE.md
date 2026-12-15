@@ -55,9 +55,9 @@ its image, not a child object.
 ### Saves
 
 `SaveStore("settings")` (pygamine) writes `settings.json` (window mode, size, both volumes), written by
-`Game._save_settings` (leaving the settings page, `Game.exit()`). From source it is `saves/` in the current
+`Game._save_settings` (leaving the settings page, `Game.exit()`). `SaveStore("progress")` writes `progress.json` (the best wave, `Game.record_wave`, saved the moment a wave is reached) in the same folder. From source it is `saves/` in the current
 folder; a packaged build (PyInstaller) uses the user data folder (`packaged_data_dir("standoff", "saves")`,
-`%APPDATA%\VectorViolet\standoff\saves` on Windows), chosen in `Game._make_settings_store`. A script of your
+`%APPDATA%\VectorViolet\standoff\saves` on Windows), chosen in `Game._make_store`. A script of your
 own that builds a `Game()` and calls `exit()` or leaves the settings page overwrites the real settings; don't.
 The smoke test writes none and `tests/conftest.py` moves `SaveStore`'s default into a temp folder (`saves/` is git-ignored).
 

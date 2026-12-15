@@ -1,0 +1,918 @@
+"""Waves, coins and the shop (#47): the wave rules and clock, the economy, a room's
+purchases, the server's messages for them, and the offline match's view of them."""
+
+import json
+
+import pygame
+import pytest
+
+from app.game import Game
+from app.gameplay_scene import GameplayScene
+from gameplay import economy
+from gameplay.economy import Economy, bullet_damage, item_price
+from gameplay.waves import (
+    WaveClock,
+    wave_size,
+    zombie_hp,
+    zombie_speed_scale,
+)
+from net.commands import Command
+from net.player_info import MobInfo, PlayerInfo
+from net.room import Room
+from util.constants import (
+    BULLET_DAMAGE,
+    COINS_PER_KILL,
+    CORE_MAX_HP,
+    DEFAULT_MAP,
+    MOB_MAX_HP,
+    PLAYER_MAX_HP,
+    SHOOT_RATE,
+    SHOP_BASE_PRICE,
+    SHOP_DAMAGE_STEP,
+    SHOP_FIRE_RATE_STEP,
+    SHOP_ITEMS,
+    SHOP_MAX_HP_STEP,
+    SHOP_REPAIR_HP,
+    WAVE_BASE_ZOMBIES,
+    WAVE_BREAK_MS,
+    WAVE_MIN_SPAWN_GAP_MS,
+    WAVE_SPAWN_SPAN_MS,
+    WAVE_SPEED_CAP,
+    Mode,
+)
+from test_game_server import _connect, make_server
+from test_outpost import OUTPOST
+
+# ── the rules ────────────────────────────────────────────────────────────────
+
+
+def test_wave_n_sends_four_plus_three_n_zombies_per_player():
+    assert wave_size(1, 1) == 7
+    assert wave_size(2, 1) == 10
+    assert wave_size(10, 1) == 34
+    assert wave_size(1, 3) == 21
+    assert wave_size(5, 4) == 4 * (WAVE_BASE_ZOMBIES + 3 * 5)
+
+
+def test_zombies_get_eight_percent_more_hp_and_three_percent_more_speed_per_wave():
+    assert zombie_hp(1) == MOB_MAX_HP and zombie_speed_scale(1) == 1.0
+    assert zombie_hp(2) == 108
+    assert zombie_hp(11) == 180
+    assert zombie_speed_scale(2) == pytest.approx(1.03)
+    assert zombie_speed_scale(11) == pytest.approx(1.30)
+
+
+def test_the_speed_bonus_stops_at_fifty_percent():
+    assert zombie_speed_scale(18) == pytest.approx(1 + WAVE_SPEED_CAP)
+    assert zombie_speed_scale(19) == pytest.approx(1.5)
+    assert zombie_speed_scale(500) == pytest.approx(1.5)
+    assert zombie_hp(500) > zombie_hp(499)  # the HP keeps growing
+
+
+@pytest.mark.parametrize(
+    ("item", "base"),
+    [("repair", 40), ("damage", 50), ("fire_rate", 50), ("max_hp", 40)],
+)
+def test_each_item_starts_at_its_price_and_gets_dearer_with_every_purchase(item, base):
+    assert SHOP_BASE_PRICE[item] == base
+    prices = [item_price(item, n) for n in range(4)]
+    assert prices[0] == base
+    assert prices == sorted(set(prices))  # strictly rising
+
+
+def test_what_the_purchases_do_to_a_player():
+    none = economy.NO_PURCHASES
+    assert bullet_damage(none) == BULLET_DAMAGE
+    assert economy.max_hp(none) == PLAYER_MAX_HP
+    two_damage = (0, 2, 0, 0)
+    assert bullet_damage(two_damage) == round(
+        BULLET_DAMAGE * (1 + 2 * SHOP_DAMAGE_STEP)
+    )
+    assert economy.fire_rate_scale((0, 0, 3, 0)) == pytest.approx(
+        1 + 3 * SHOP_FIRE_RATE_STEP
+    )
+    assert economy.max_hp((0, 0, 0, 2)) == PLAYER_MAX_HP + 2 * SHOP_MAX_HP_STEP
+
+
+# ── the wave clock ───────────────────────────────────────────────────────────
+
+
+class Sink:
+    """What spawns the zombies: counts them, and can refuse."""
+
+    def __init__(self, ok=True):
+        self.ok = ok
+        self.waves: list[int] = []
+
+    def __call__(self, wave):
+        if self.ok:
+            self.waves.append(wave)
+        return self.ok
+
+
+def run(clock, ms, sink, players=1, alive=0, step=50):
+    """Advance `ms` in steps; `alive` zombies are alive the whole time."""
+    for _ in range(round(ms / step)):
+        clock.update(step, players, alive, sink)
+
+
+def test_the_first_update_starts_wave_one_with_a_zombie_at_once():
+    clock, sink = WaveClock(), Sink()
+    assert clock.wave == 0
+
+    clock.update(16, 1, 0, sink)
+
+    assert clock.wave == 1 and sink.waves == [1] and not clock.in_break
+
+
+def test_a_wave_is_spread_over_its_span_not_sent_all_at_once():
+    clock, sink = WaveClock(), Sink()
+    clock.update(16, 1, 0, sink)
+    assert len(sink.waves) == 1  # one at the start, six to come
+    run(clock, WAVE_SPAWN_SPAN_MS / 2, sink, alive=1)
+
+    halfway = len(sink.waves)
+    assert 2 < halfway < wave_size(1, 1)  # neither all at once nor none
+
+    run(clock, WAVE_SPAWN_SPAN_MS, sink, alive=1)
+    assert len(sink.waves) == wave_size(1, 1)  # exactly the wave, no more
+    assert clock.to_spawn == 0
+
+
+def test_a_big_wave_never_comes_closer_than_the_minimum_gap():
+    clock, sink = WaveClock(), Sink()
+    clock.update(0, 100, 0, sink)  # a hundred players: 700 zombies in wave 1
+    assert WAVE_SPAWN_SPAN_MS / 700 < WAVE_MIN_SPAWN_GAP_MS
+
+    clock.update(WAVE_MIN_SPAWN_GAP_MS, 100, 1, sink)
+
+    assert len(sink.waves) == 2  # the first at once, one more a gap later
+
+
+def test_the_wave_size_counts_the_players_in_the_room():
+    clock, sink = WaveClock(), Sink()
+    clock.update(16, 3, 0, sink)
+
+    assert clock.to_spawn + len(sink.waves) == wave_size(1, 3)
+
+
+def test_the_wave_ends_when_its_last_zombie_dies_and_a_break_starts():
+    clock, sink = WaveClock(), Sink()
+    clock.update(16, 1, 0, sink)
+    run(clock, WAVE_SPAWN_SPAN_MS + 1000, sink, alive=1)
+    assert clock.to_spawn == 0 and not clock.in_break  # the last one is still alive
+
+    clock.update(50, 1, 0, sink)  # now it is dead
+
+    assert clock.in_break and clock.wave == 1
+    assert clock.break_left_ms == WAVE_BREAK_MS
+
+
+def test_the_wave_does_not_end_on_the_tick_that_sends_its_last_zombie():
+    clock, sink = WaveClock(), Sink()
+    clock.update(16, 1, 0, sink)
+    run(clock, WAVE_SPAWN_SPAN_MS, sink, alive=1)
+    clock.to_spawn = 1
+    clock._spawn_timer_ms = clock._spawn_gap_ms  # it comes in this tick
+
+    clock.update(50, 1, 0, sink)  # `0 alive` was counted before that zombie came
+
+    assert clock.to_spawn == 0 and not clock.in_break
+    clock.update(50, 1, 1, sink)
+    assert not clock.in_break  # and it is alive now
+    clock.update(50, 1, 0, sink)
+    assert clock.in_break
+
+
+def test_no_zombies_come_in_the_break_and_the_next_wave_follows_it():
+    clock, sink = WaveClock(), Sink()
+    clock.wave, clock.break_left_ms = 1, WAVE_BREAK_MS
+
+    run(clock, WAVE_BREAK_MS - 100, sink)
+    assert clock.in_break and sink.waves == []
+
+    run(clock, 200, sink)
+
+    assert clock.wave == 2 and not clock.in_break
+    assert clock.to_spawn + len(sink.waves) == wave_size(2, 1)
+    assert sink.waves == [2]  # the first zombie of wave 2 came in
+
+
+def test_a_zombie_that_cannot_come_in_waits_for_somebody_to_come_for():
+    clock, nobody = WaveClock(), Sink(ok=False)
+
+    run(clock, 5000, nobody)
+    assert clock.to_spawn == wave_size(1, 1) and not clock.in_break
+
+    somebody = Sink()
+    clock.update(16, 1, 0, somebody)
+    assert somebody.waves == [1]
+
+
+# ── the economy ──────────────────────────────────────────────────────────────
+
+
+def test_every_player_has_a_purse_of_their_own_by_default():
+    bank = Economy()
+
+    bank.earn(1, 15)
+
+    assert bank.balance(1) == 15 and bank.balance(2) == 0
+
+
+def test_a_shared_purse_is_one_pot_for_the_room():
+    bank = Economy(shared_purse=True)
+
+    bank.earn(1, 15)
+    bank.earn(2, 10)
+
+    assert bank.balance(1) == bank.balance(2) == 25
+    bank.earn(1, 20)
+    assert bank.spend(2, "repair")  # 45 coins in the pot, 40 for the repair
+    assert bank.balance(1) == bank.balance(2) == 5
+
+
+def test_spending_takes_the_price_counts_it_and_raises_the_next_price():
+    bank = Economy()
+    bank.earn(1, 500)
+
+    assert bank.spend(1, "damage")
+    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0)
+    assert bank.price(1, "damage") == item_price("damage", 1)
+    assert bank.price(2, "damage") == item_price("damage", 0)  # another player's count
+
+
+def test_a_purchase_the_purse_cannot_pay_changes_nothing():
+    bank = Economy()
+    bank.earn(1, 39)
+
+    assert not bank.spend(1, "repair")
+    assert bank.balance(1) == 39 and bank.counts(1) == economy.NO_PURCHASES
+
+
+# ── a room: purchases ────────────────────────────────────────────────────────
+
+
+def _room(outpost=OUTPOST):
+    room = Room(1, "x", {1: (100.0, 100.0), 2: (200.0, 100.0)}, False, outpost=outpost)
+    room.add_player(PlayerInfo(1, name="A", character_name="robot"), True)
+    room.add_player(PlayerInfo(2, name="B", character_name="robot"), False)
+    return room
+
+
+def _in_break(room):
+    room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS
+
+
+def test_the_shop_items_are_the_four_of_the_spec_in_wire_order():
+    assert SHOP_ITEMS == ("repair", "damage", "fire_rate", "max_hp")
+
+
+def test_repairing_adds_two_hundred_hp_and_never_goes_above_the_max():
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 1000)
+    room.core_hp = 500
+
+    assert room.buy(1, "repair") == ""
+    assert room.core_hp == 500 + SHOP_REPAIR_HP
+
+    room.core_hp = CORE_MAX_HP - 50
+    assert room.buy(1, "repair") == ""
+    assert room.core_hp == CORE_MAX_HP  # capped, and the 40 coins are paid
+
+
+def test_anyone_can_pay_for_the_repair_and_the_price_rises_for_the_payer():
+    room = _room()
+    _in_break(room)
+    room.core_hp = 100
+    room.economy.earn(2, 500)
+
+    assert room.buy(2, "repair") == ""
+
+    assert room.economy.balance(2) == 460 and room.economy.balance(1) == 0
+    assert room.economy.price(2, "repair") == item_price("repair", 1)
+    assert room.economy.price(1, "repair") == item_price("repair", 0)
+
+
+@pytest.mark.parametrize("item", ["damage", "fire_rate", "max_hp"])
+def test_an_upgrade_is_counted_for_the_buyer_alone(item):
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 500)
+
+    assert room.buy(1, item) == ""
+
+    index = SHOP_ITEMS.index(item)
+    assert room.economy.counts(1)[index] == 1
+    assert room.economy.counts(2) == economy.NO_PURCHASES
+    assert room.economy.balance(1) == 500 - SHOP_BASE_PRICE[item]
+
+
+def test_the_price_of_an_item_rises_with_each_purchase():
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 10_000)
+    spent = []
+    for _ in range(3):
+        before = room.economy.balance(1)
+        assert room.buy(1, "fire_rate") == ""
+        spent.append(before - room.economy.balance(1))
+
+    assert spent == [item_price("fire_rate", n) for n in range(3)]
+    assert spent[0] < spent[1] < spent[2]
+
+
+def test_a_purchase_without_enough_coins_is_refused_and_changes_nothing():
+    room = _room()
+    _in_break(room)
+    room.core_hp = 100
+    room.economy.earn(1, SHOP_BASE_PRICE["repair"] - 1)
+
+    assert room.buy(1, "repair") == "coins"
+
+    assert room.core_hp == 100
+    assert room.economy.balance(1) == SHOP_BASE_PRICE["repair"] - 1
+    assert room.economy.counts(1) == economy.NO_PURCHASES
+
+
+def test_the_shop_is_closed_while_a_wave_is_fought():
+    room = _room()
+    room.waves.wave = 1  # fighting: no break
+    room.economy.earn(1, 500)
+    room.core_hp = 100
+
+    assert room.buy(1, "damage") == "break"
+    assert room.buy(1, "repair") == "break"
+
+    assert room.economy.balance(1) == 500 and room.core_hp == 100
+
+
+def test_a_whole_base_is_not_repaired_and_costs_nothing():
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 500)
+
+    assert room.buy(1, "repair") == "full"
+
+    assert (
+        room.economy.balance(1) == 500
+        and room.economy.counts(1) == economy.NO_PURCHASES
+    )
+
+
+def test_on_a_map_without_a_shared_base_there_is_nothing_to_repair():
+    room = _room(outpost=None)
+    _in_break(room)
+    room.economy.earn(1, 500)
+
+    assert room.buy(1, "repair") == "unavailable"
+    assert room.buy(1, "damage") == ""  # the rest of the shop works as everywhere
+
+
+def test_an_unknown_item_is_refused():
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 500)
+
+    assert room.buy(1, "rocket") == "unknown"
+    assert room.economy.balance(1) == 500
+
+
+def test_a_new_match_starts_without_coins_upgrades_or_waves():
+    room = _room()
+    _in_break(room)
+    room.economy.earn(1, 500)
+    room.buy(1, "damage")
+    room.core_hp = 5
+
+    room.reset_match()
+
+    assert (
+        room.economy.balance(1) == 0 and room.economy.counts(1) == economy.NO_PURCHASES
+    )
+    assert room.waves.wave == 0 and room.core_hp == CORE_MAX_HP
+
+
+def test_zombies_of_a_later_wave_are_tougher_and_faster():
+    room = _room()
+    room.waves.wave = 11
+    spawned = []
+
+    room._spawn_one(spawned.append, 11)
+
+    assert spawned[0].hp == spawned[0].max_hp == zombie_hp(11)
+    assert spawned[0].speed_scale == pytest.approx(zombie_speed_scale(11))
+
+
+def test_a_zombie_keeps_its_wave_hp_over_the_wire():
+    mob = MobInfo(1, None, (0, 0), (5, 5))
+    mob.hp, mob.max_hp = 90, 180
+
+    back = MobInfo.from_dict(json.loads(json.dumps(mob.to_dict())))
+
+    assert (back.hp, back.max_hp) == (90, 180)
+
+
+def test_a_zombie_from_a_0_2_1_server_has_the_base_hp():
+    data = {"id": 1, "position": [5, 5], "size": 1, "target_base": [0, 0], "hp": 100}
+
+    mob = MobInfo.from_dict(data)
+
+    assert mob.hp == mob.max_hp == MOB_MAX_HP
+
+
+@pytest.mark.parametrize("max_hp", [0, -5, "9", float("nan"), 10**9])
+def test_a_zombie_with_a_bad_max_hp_is_refused(max_hp):
+    data = {"id": 1, "position": [5, 5], "size": 1, "target_base": [0, 0], "hp": 5}
+    data["max_hp"] = max_hp
+
+    with pytest.raises(ValueError):
+        MobInfo.from_dict(data)
+
+
+# ── a player's gun and health ────────────────────────────────────────────────
+
+
+def _player(assets):
+    from test_player import make_player
+
+    player, _world = make_player(assets)
+    return player
+
+
+def test_upgrades_speed_up_the_gun_and_harden_the_shot(assets):
+    player = _player(assets)
+
+    player.set_upgrades((0, 2, 2, 0))
+
+    assert player.bullet_damage == bullet_damage((0, 2, 2, 0))
+    assert player.shoot_rate == pytest.approx(
+        SHOOT_RATE / (1 + 2 * SHOP_FIRE_RATE_STEP)
+    )
+
+
+def test_a_max_hp_purchase_raises_the_max_and_heals_to_full(assets):
+    player = _player(assets)
+    player.set_hp(20)
+
+    player.set_upgrades((0, 0, 0, 1))
+
+    assert player.max_hp == PLAYER_MAX_HP + SHOP_MAX_HP_STEP
+    assert player.hp == player.max_hp
+
+
+def test_an_unchanged_max_hp_does_not_heal(assets):
+    player = _player(assets)
+    player.set_upgrades((0, 0, 0, 1))
+    player.set_hp(20)
+
+    player.set_upgrades((0, 1, 0, 1))  # a damage purchase
+
+    assert player.hp == 20
+
+
+# ── the server ───────────────────────────────────────────────────────────────
+
+
+def _match(gs):
+    """A started room of a host and a guest on a map with a shared base."""
+    host, guest = _connect(gs), _connect(gs)
+    bases = {1: (1, 1), 2: (2, 2), 3: (3, 3)}  # room for a third player
+    gs._on_message(host, {"command": "!CREATE_ROOM", "value": ("map", bases)})
+    gs._on_message(guest, {"command": "!JOIN_ROOM", "value": 1})
+    room = gs.room_list[1]
+    room.started = True
+    for conn in (host, guest):
+        conn.sent.clear()
+    return host, guest, room
+
+
+def _zombie(gs, room, hp=10):
+    mob = MobInfo(1, room, (0, 0), (0, 0))
+    gs.spawn_mob(room, mob)
+    mob.hp = hp
+    return mob
+
+
+def _id(gs, conn):
+    return gs._players_by_connection[conn].id
+
+
+def test_a_kill_pays_the_shooter_and_only_the_shooter():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    mob = _zombie(gs, room)
+
+    gs._on_message(guest, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+
+    assert room.economy.balance(_id(gs, guest)) == COINS_PER_KILL
+    assert room.economy.balance(_id(gs, host)) == 0
+    assert guest.last_with(Command.COINS)["value"] == COINS_PER_KILL
+    assert host.last_with(Command.COINS) is None  # nothing for the other player
+    assert host.last_with(Command.KILL_MOB)["value"] == mob.id  # both see the kill
+
+
+def test_a_hit_that_does_not_kill_pays_nothing():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    mob = _zombie(gs, room, hp=100)
+
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+
+    assert room.economy.balance(_id(gs, host)) == 0
+    assert host.last_with(Command.COINS) is None
+
+
+def test_a_second_report_of_the_same_kill_pays_once():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    mob = _zombie(gs, room)
+
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+
+    assert room.economy.balance(_id(gs, host)) == COINS_PER_KILL
+
+
+def test_a_hit_cannot_be_harder_than_the_shooters_upgrades_allow():
+    gs = make_server(outpost=OUTPOST)
+    host, _guest, room = _match(gs)
+    mob = _zombie(gs, room, hp=1000)
+
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 999)})
+
+    assert (
+        mob.hp == 1000 - BULLET_DAMAGE
+    )  # the claimed 999 is cut to what a bullet does
+
+
+def test_a_damage_purchase_makes_the_shooters_hits_harder():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    _in_break(room)
+    room.economy.earn(_id(gs, host), 500)
+    gs._on_message(host, {"command": "!BUY", "value": "damage"})
+    room.waves.break_left_ms = 0
+    mob = _zombie(gs, room, hp=1000)
+
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 12)})
+
+    assert mob.hp == 1000 - 12  # +20%: 12 per bullet
+    gs._on_message(guest, {"command": "!HIT_MOB", "value": (mob.id, 12)})
+    assert mob.hp == 1000 - 12 - BULLET_DAMAGE  # the guest has bought nothing
+
+
+def test_a_hit_on_a_zombie_of_another_room_is_ignored():
+    gs = make_server(outpost=OUTPOST)
+    host, _guest, room = _match(gs)
+    other = _connect(gs)
+    gs._on_message(other, {"command": "!CREATE_ROOM", "value": ("map", {1: (1, 1)})})
+    mob = _zombie(gs, room)
+
+    gs._on_message(other, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+
+    assert mob.id in gs.mobs and gs.room_list[2].economy.balance(_id(gs, other)) == 0
+
+
+def test_a_purchase_changes_the_buyer_alone_and_is_answered():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    _in_break(room)
+    room.economy.earn(_id(gs, guest), 100)
+
+    gs._on_message(guest, {"command": "!BUY", "value": "fire_rate"})
+
+    assert guest.last_with(Command.PURCHASE_RESULT)["value"] == ["fire_rate", ""]
+    assert host.last_with(Command.PURCHASE_RESULT) is None
+    assert guest.last_with(Command.COINS)["value"] == 100 - SHOP_BASE_PRICE["fire_rate"]
+    assert host.last_with(Command.COINS) is None  # their coins are their own
+    guest_counts = [_id(gs, guest), [0, 0, 1, 0]]
+    for conn in (host, guest):  # what a gun is is everyone's business
+        assert conn.last_with(Command.UPGRADES)["value"] == guest_counts
+    assert room.economy.counts(_id(gs, host)) == economy.NO_PURCHASES
+
+
+def test_a_repair_raises_the_one_base_for_both_players():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    _in_break(room)
+    room.core_hp = 300
+    room.economy.earn(_id(gs, host), 100)
+
+    gs._on_message(host, {"command": "!BUY", "value": "repair"})
+
+    assert room.core_hp == 300 + SHOP_REPAIR_HP
+    for conn in (host, guest):
+        assert conn.last_with(Command.BASE_HP)["value"] == 500
+
+
+@pytest.mark.parametrize(
+    ("setup", "item", "reason"),
+    [
+        ("poor", "damage", "coins"),
+        ("fighting", "damage", "break"),
+        ("whole", "repair", "full"),
+        ("rich", "rocket", "unknown"),
+    ],
+)
+def test_a_refused_purchase_is_answered_and_changes_nothing(setup, item, reason):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    if setup != "fighting":
+        _in_break(room)
+    if setup in ("whole", "rich", "fighting"):
+        room.economy.earn(_id(gs, host), 500)
+    if setup == "poor":
+        room.core_hp = 100
+    elif setup == "fighting":
+        room.core_hp = 100
+
+    gs._on_message(host, {"command": "!BUY", "value": item})
+
+    assert host.last_with(Command.PURCHASE_RESULT)["value"] == [item, reason]
+    assert (
+        host.last_with(Command.COINS) is None
+        and host.last_with(Command.UPGRADES) is None
+    )
+    assert guest.commands() == []
+    assert room.economy.counts(_id(gs, host)) == economy.NO_PURCHASES
+
+
+def test_a_purchase_outside_a_match_is_refused():
+    gs = make_server(outpost=OUTPOST)
+    lonely = _connect(gs)
+    lonely.sent.clear()
+
+    gs._on_message(lonely, {"command": "!BUY", "value": "damage"})
+
+    assert lonely.last_with(Command.PURCHASE_RESULT)["value"] == ["damage", "break"]
+
+
+def test_with_a_shared_purse_a_kill_and_a_purchase_reach_everyone():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    room.economy.shared_purse = True
+    mob = _zombie(gs, room)
+
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
+
+    for conn in (host, guest):
+        assert conn.last_with(Command.COINS)["value"] == COINS_PER_KILL
+    assert room.economy.balance(_id(gs, guest)) == COINS_PER_KILL
+
+
+def test_a_player_who_joins_a_running_match_is_told_the_wave_coins_and_upgrades():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    room.waves.wave, room.waves.break_left_ms = 4, 12_345.2
+    room.economy.earn(_id(gs, guest), 77)
+    room.economy.earn(_id(gs, host), 60)
+    assert room.economy.spend(_id(gs, host), "damage")
+    late = _connect(gs)
+    gs._on_message(late, {"command": "!JOIN_ROOM", "value": 1})
+    late.sent.clear()
+
+    gs._on_message(late, {"command": "!JOIN_GAME", "value": None})
+
+    assert late.last_with(Command.WAVE)["value"] == [4, 12_346]
+    assert late.last_with(Command.COINS)["value"] == 0  # their own purse
+    seen = {
+        m["value"][0]: m["value"][1]
+        for m in late.sent
+        if m["command"] == Command.UPGRADES
+    }
+    assert seen[_id(gs, host)] == [0, 1, 0, 0]
+
+
+def test_the_server_announces_each_wave_and_each_break_to_the_room(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
+    ticks = []
+
+    def fake_update(spawn, dt_ms, alive):
+        ticks.append(alive)
+        if len(ticks) == 1:
+            room.waves.wave = 1  # wave 1 begins
+        elif len(ticks) == 2:
+            room.waves.break_left_ms = float(WAVE_BREAK_MS)  # and ends
+        else:
+            room.core_hp = 0  # stop the loop
+
+    monkeypatch.setattr(room, "update", fake_update)
+    gs.handle_room(room)
+
+    for conn in (host, guest):
+        waves = [m["value"] for m in conn.sent if m["command"] == Command.WAVE]
+        assert waves == [[1, 0], [1, WAVE_BREAK_MS]]
+
+
+def test_starting_a_match_twice_does_not_reset_the_one_that_runs(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host, _guest, room = _match(gs)
+    started = []
+    monkeypatch.setattr(gs, "handle_room", lambda r: started.append(r))
+    room.economy.earn(_id(gs, host), 50)
+
+    gs._on_message(host, {"command": "!START_GAME", "value": None})
+
+    assert started == [] and room.economy.balance(_id(gs, host)) == 50
+
+
+# ── the offline match ────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+    game.mode = Mode.OFFLINE
+    game.lobby.set_player("Tester", "robot")
+    game.lobby.create_room(DEFAULT_MAP)
+    scene = game.gameplay
+    assert isinstance(scene, GameplayScene)
+    return game, scene
+
+
+def _kill_all(scene):
+    for mob in list(scene.mobs):
+        scene.hit_mob(mob, 10_000, scene.player)
+
+
+def test_an_offline_match_runs_waves_pays_kills_and_opens_the_shop(offline):
+    game, scene = offline
+    scene.update()
+    assert scene.wave == 1 and not scene.in_break
+    assert len(scene.mobs) == 1
+
+    _kill_all(scene)
+    assert scene.coins == COINS_PER_KILL
+    scene.update()  # nothing left to spawn yet; the wave is not over
+    scene._room.waves.to_spawn = 0
+    scene.update()
+
+    assert scene.in_break and scene.wave == 1
+    scene.open_shop()
+    assert scene.shop_open
+    scene.set_coins(200)
+    scene._room.economy.earn(
+        game.player_info.id, 200 - scene._room.economy.balance(game.player_info.id)
+    )
+
+    scene.buy("max_hp")
+
+    assert scene.coins == 200 - SHOP_BASE_PRICE["max_hp"]
+    assert scene.player.max_hp == PLAYER_MAX_HP + SHOP_MAX_HP_STEP
+    scene.buy("repair")  # the base is whole
+    assert scene._shop.message == "The base is already whole"
+    scene.draw()
+
+
+def test_the_shop_shuts_when_the_break_ends(offline):
+    _game, scene = offline
+    scene.set_wave(1, 5000)
+    scene.open_shop()
+    assert scene.shop_open
+
+    scene.set_wave(2, 0)
+
+    assert not scene.shop_open and scene.wave == 2
+
+
+def test_the_shop_does_not_open_in_a_wave_or_for_a_dead_player(offline):
+    _game, scene = offline
+    scene.set_wave(1, 0)
+    scene.open_shop()
+    assert not scene.shop_open
+
+    scene.set_wave(1, 5000)
+    scene.player.alive = False
+    scene.open_shop()
+    assert not scene.shop_open
+
+
+def test_b_opens_and_closes_the_shop_and_number_keys_buy(offline):
+    game, scene = offline
+    scene.set_wave(1, 5000)
+    scene._room.waves.wave, scene._room.waves.break_left_ms = 1, 5000.0
+    scene._room.economy.earn(game.player_info.id, 500)
+    scene.set_coins(500)
+
+    def key(k):
+        scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=k))
+
+    key(pygame.K_b)
+    assert scene.shop_open
+    key(pygame.K_3)  # fire rate
+    assert scene.player.shoot_rate < SHOOT_RATE
+    key(pygame.K_b)
+    assert not scene.shop_open
+
+
+def test_a_click_on_the_shop_does_not_fire_the_gun(offline):
+    game, scene = offline
+    scene.set_wave(1, 5000)
+    pos = scene._shop.open_button.rect.center
+    game.mouse.position = pos
+
+    scene.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=pos))
+    scene.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=pos))
+
+    assert scene.shop_open
+    assert not scene.controls.is_firing()
+
+
+def test_escape_closes_the_shop_before_it_leaves_the_match(offline):
+    game, scene = offline
+    scene.set_wave(1, 5000)
+    scene.open_shop()
+
+    game._handle_back()
+    assert game.gameplay is scene and not scene.shop_open
+
+    game._handle_back()
+    assert game.gameplay is None
+
+
+def test_a_restarted_offline_match_starts_over_at_wave_one_without_coins(offline):
+    game, scene = offline
+    scene.update()
+    _kill_all(scene)
+    assert scene.coins > 0
+
+    game.start()
+
+    fresh = game.gameplay
+    assert fresh is not scene and fresh.wave == 0 and fresh.coins == 0
+    assert fresh._room.economy.balance(game.player_info.id) == 0
+
+
+def test_a_map_without_a_shared_base_has_waves_and_a_shop_without_a_repair(monkeypatch):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+    game.mode = Mode.OFFLINE
+    game.lobby.set_player("Tester", "robot")
+    game.lobby.create_room("level2")
+    scene = game.gameplay
+    assert scene is not None
+
+    scene.update()
+
+    assert scene.wave == 1 and len(scene.mobs) == 1
+    assert "repair" not in scene._shop.items and "damage" in scene._shop.items
+    scene.draw()
+
+
+# ── the end screen, the best wave ────────────────────────────────────────────
+
+
+def test_the_end_screen_names_the_wave_reached(offline):
+    _game, scene = offline
+    scene.set_wave(7, 0)
+
+    scene.game_over(61_000)
+
+    assert scene._game_over_panel["game_over"]["wave"].text == "Wave reached: 7"
+    scene.draw()
+
+
+def test_a_new_best_wave_is_saved_and_shown_in_the_menu(offline):
+    game, scene = offline
+    assert game.best_wave == 0
+
+    scene.set_wave(3, 0)
+    scene.set_wave(2, 0)  # a lower wave never lowers it
+
+    assert game.best_wave == 3
+    saved = json.loads(game.progress_store.path.read_text())
+    assert saved == {"best_wave": 3}
+    assert game.lobby.panel_manager["main_menu"]["best_wave"].text == "BEST WAVE: 3"
+
+
+def test_the_best_wave_survives_a_restart_of_the_game(monkeypatch):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    first = Game()
+    first.record_wave(9)
+
+    second = Game()
+
+    assert second.best_wave == 9
+    assert second.lobby.panel_manager["main_menu"]["best_wave"].text == "BEST WAVE: 9"
+
+
+@pytest.mark.parametrize("junk", ["12", -3, 1.5, None, True, 10**12, [4]])
+def test_a_damaged_progress_file_counts_as_no_best_wave(monkeypatch, junk):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    Game().progress_store.save({"best_wave": junk})
+
+    assert Game().best_wave == 0
+
+
+def test_the_progress_file_is_not_the_real_saves_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+    game.record_wave(2)
+
+    assert tmp_path in game.progress_store.path.parents
+    assert game.progress_store.path.name == "progress.json"

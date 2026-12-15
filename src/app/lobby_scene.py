@@ -7,7 +7,6 @@ this scene writes those when the player commits a choice and reads them back.
 
 from __future__ import annotations
 
-import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -59,7 +58,7 @@ from pygamine import SFX_CHANNEL
 from pygamine import TextObject
 
 from app.scene import Scene
-from gameplay.controls import is_android
+from gameplay.controls import is_android, is_touch
 from gameplay.map import Map
 from net.commands import Command
 from net.fields import clean_name
@@ -127,7 +126,7 @@ class LobbyScene(Scene):
     # Panel / menu setup
 
     def _recompute_ui_scale(self) -> None:
-        touch = is_android() or os.environ.get("STANDOFF_TOUCH")
+        touch = is_touch()
         self._ui_scale = (self.game.size[1] / UI_REFERENCE_SIZE[1]) * (
             1.35 if touch else 1.0
         )
@@ -192,6 +191,11 @@ class LobbyScene(Scene):
         loader.load("config/panels.yaml")
         if is_android():
             self._apply_android_settings_layout()
+        self.show_best_wave(self.game.best_wave)
+
+    def show_best_wave(self, wave: int) -> None:
+        """The main menu's line with the best wave this player has reached."""
+        self.panel_manager["main_menu"]["best_wave"].set_text(f"BEST WAVE: {wave}")
 
     @staticmethod
     def _hide(widget) -> None:

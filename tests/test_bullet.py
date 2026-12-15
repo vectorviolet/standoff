@@ -45,8 +45,8 @@ class _World:
         self.delta_time = delta_time
         self.hits = []
 
-    def hit_mob(self, mob, damage):
-        self.hits.append((mob, damage))
+    def hit_mob(self, mob, damage, shooter):
+        self.hits.append((mob, damage, shooter))
 
 
 class _Shooter:
@@ -55,6 +55,7 @@ class _Shooter:
     def __init__(self, world):
         self.world = world
         self.rect = _rect_at((0, 0))
+        self.bullet_damage = BULLET_DAMAGE
 
 
 def _bullet(world, position=(0, 0), angle=0.0):
@@ -89,8 +90,21 @@ def test_bullet_reports_mob_hit_to_world_then_dies():
 
     bullet.update()
 
-    assert world.hits == [(mob, BULLET_DAMAGE)]
+    assert world.hits == [(mob, BULLET_DAMAGE, bullet.source)]
     assert bullet.alive is False
+
+
+def test_a_bullet_hits_as_hard_as_its_shooters_upgrades_make_it():
+    world = _World()
+    mob = _Rectish((0, 0))
+    world.mobs.append(mob)
+    shooter = _Shooter(world)
+    shooter.bullet_damage = 24
+    bullet = Bullet(shooter, (0, 0), 0.0)
+
+    bullet.update()
+
+    assert world.hits[-1][1] == 24
 
 
 def test_bullet_ignores_its_own_shooter():

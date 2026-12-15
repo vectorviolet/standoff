@@ -229,3 +229,134 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
         host.stop_hosting()
         host.client.disconnect()
         guest.client.disconnect()
+
+
+@pytest.fixture
+def outpost_match(free_port, monkeypatch):
+    """A host and a guest in a started match on the Outpost, with a stepper that runs both."""
+    import pygame
+
+    from app.game import Game
+    from net.commands import Command
+    from util.constants import DEFAULT_MAP, Mode
+
+    monkeypatch.setattr("gameplay.waves.WAVE_SPAWN_SPAN_MS", 700)
+    monkeypatch.setattr("net.game_server.COINS_PER_KILL", 20)
+    host, frames, _ = _hosting_game(free_port, monkeypatch)
+    guest = Game()
+    guest.mode = Mode.ONLINE
+
+    def both(done, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not done():
+            pygame.event.pump()
+            host.update()
+            guest.update()
+            time.sleep(0.005)
+        return done()
+
+    try:
+        host.lobby.set_player("Rook", "hitman")
+        host.lobby.open_panel("mode_menu")
+        host.lobby._host_game()
+        assert frames(
+            lambda: host.lobby.panel_manager.current_panel == "server_lobby_menu"
+        )
+        host.lobby.create_room(DEFAULT_MAP)
+        assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
+        guest.lobby.set_player("Bob", "robot")
+        guest.connect_to_server("127.0.0.1", free_port)
+        assert both(lambda: guest.client.is_connected)
+        guest.lobby.join_room(1)
+        assert both(
+            lambda: (
+                guest.player_info is not None
+                and guest.player_info.room is not None
+                and len(guest.player_info.room) == 2
+            )
+        )
+        guest.client.send(Command.GET_READY)
+        host.client.send(Command.START_GAME)
+        assert both(lambda: host.is_game_started and guest.is_game_started)
+        yield host, guest, both
+    finally:
+        host.stop_hosting()
+        host.client.disconnect()
+        guest.client.disconnect()
+
+
+def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
+    """A host and a guest play wave 1 on the Outpost: both see the same wave, the kills pay
+    the shooter only, the shop changes the buyer alone, and a repair raises the one base for
+    both. (Small stand-ins: a short wave span so the wave comes in at once, and a kill that
+    pays enough to buy two items.)"""
+    from net.commands import Command
+    from util.constants import CORE_MAX_HP, SHOP_REPAIR_HP
+
+    host, guest, both = outpost_match
+    assert host.server is not None
+    server = host.server
+    room = server.room_list[1]
+    host_scene, guest_scene = host.gameplay, guest.gameplay
+    assert host_scene is not None and guest_scene is not None
+    guest_id = guest_scene.player.id
+
+    # Both see wave 1 and the zombies come in.
+    assert both(lambda: host_scene.wave == 1 and guest_scene.wave == 1)
+    assert both(lambda: len(guest_scene.mobs) >= 1)
+    assert not host_scene.in_break and not guest_scene.in_break
+
+    # Only the guest shoots: every zombie they see dies to one reported hit.
+    def guest_kills_what_it_sees():
+        for mob in list(guest_scene.mobs):
+            server_mob = server.mobs.get(mob.id)
+            if server_mob is not None and mob.alive:
+                server_mob.hp = 10
+                guest_scene.hit_mob(mob, 10, guest_scene.player)
+        return host_scene.in_break and guest_scene.in_break
+
+    assert both(guest_kills_what_it_sees, timeout=20.0)
+    assert host_scene.wave == guest_scene.wave == 1  # the same wave, now cleared
+    kills = room.economy.balance(guest_id) // 20
+    assert kills == 14  # a wave of 4 + 3 zombies for each of the two players
+    assert both(lambda: guest_scene.coins == 20 * kills)
+    assert host_scene.coins == 0  # the host shot nothing: their purse is untouched
+    assert room.economy.balance(host_scene.player.id) == 0
+
+    # The base took a beating; the guest pays for a repair.
+    room.damage_core(700)
+    server._send(room, Command.BASE_HP, room.core_hp)
+    assert both(lambda: host_scene.core_hp == 300 and guest_scene.core_hp == 300)
+    guest_scene.buy("repair")
+    assert both(
+        lambda: (
+            host_scene.core_hp == 300 + SHOP_REPAIR_HP
+            and guest_scene.core_hp == 300 + SHOP_REPAIR_HP
+        )
+    )
+    assert both(lambda: guest_scene.coins == 20 * kills - 40)
+    assert host_scene.coins == 0
+
+    # An upgrade changes the buyer's gun on both screens, and only the buyer's.
+    guest_scene.buy("damage")
+    assert both(lambda: guest_scene.coins == 20 * kills - 40 - 50)
+    assert both(
+        lambda: (
+            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0)
+            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0)
+        )
+    )
+    for scene in (host_scene, guest_scene):
+        assert scene.players.get_player_with_id(guest_id).bullet_damage == 12
+    host_player = host_scene.player
+    assert host_player.bullet_damage == 10 and host_scene.coins == 0
+
+    # A refusal is answered to the one who asked.
+    guest_scene.buy("rocket")
+    assert both(lambda: guest_scene._shop.message == "No such item")
+
+    # The break ends and both are in wave 2.
+    room.waves.break_left_ms = 100.0
+    assert both(lambda: host_scene.wave == 2 and guest_scene.wave == 2)
+    assert not host_scene.in_break and not guest_scene.in_break
+    assert room.core_hp == 300 + SHOP_REPAIR_HP < CORE_MAX_HP

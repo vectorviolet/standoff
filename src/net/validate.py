@@ -19,14 +19,20 @@ from typing import Any
 from net.commands import Command
 from net.fields import (
     MAX_BASES,
+    MAX_BREAK_MS,
+    MAX_COINS,
     MAX_HP,
     MAX_ID,
+    MAX_PURCHASES,
+    MAX_TAG,
+    MAX_WAVE,
     is_angle,
     is_int,
     is_number,
     is_point,
 )
 from net.player_info import MobInfo, PlayerInfo
+from util.constants import SHOP_ITEMS
 
 # Raw text a client may send in SET_PLAYER (the server cleans and cuts it after).
 MAX_RAW_TEXT = 256
@@ -111,6 +117,12 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             and value[1] > 0,
             "HIT_MOB needs (mob id, positive damage)",
         )
+    elif command == Command.BUY:
+        # An unknown item is not a bad message: the server answers it with a refusal.
+        _need(
+            isinstance(value, str) and 0 < len(value) <= MAX_TAG,
+            "BUY needs the item's name as short text",
+        )
 
 
 # Messages from the server that carry one integer: (what is wrong, the largest value).
@@ -118,6 +130,7 @@ _SERVER_INTS = {
     Command.SET_PLAYER_COUNT: ("player count is not a count", MAX_ID),
     Command.BASE_HP: ("base HP is not a number in range", MAX_HP),
     Command.GAME_OVER: ("survived time is not a number in range", MAX_ID),
+    Command.COINS: ("coins are not a number in range", MAX_COINS),
     Command.SHOOT: ("SHOOT does not carry an id", MAX_ID),
     Command.KILL_MOB: ("KILL_MOB does not carry an id", MAX_ID),
     Command.DISCONNECT: ("DISCONNECT does not carry an id", MAX_ID),
@@ -168,3 +181,34 @@ def check_from_server(command: str, value: Any) -> None:
             )
     elif command == Command.UPDATE_PLAYER:
         _player_update(value)
+    else:
+        _check_wave_loop_from_server(command, value)
+
+
+def _check_wave_loop_from_server(command: str, value: Any) -> None:
+    """The messages of the wave loop (waves, coins, purchases)."""
+    if command == Command.WAVE:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0], 0, MAX_WAVE)
+            and is_int(value[1], 0, MAX_BREAK_MS),
+            "WAVE needs (wave number, break milliseconds left)",
+        )
+    elif command == Command.UPGRADES:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0])
+            and isinstance(value[1], (list, tuple))
+            and len(value[1]) == len(SHOP_ITEMS)
+            and all(is_int(n, 0, MAX_PURCHASES) for n in value[1]),
+            "UPGRADES needs (player id, one purchase count per shop item)",
+        )
+    elif command == Command.PURCHASE_RESULT:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and all(isinstance(s, str) and len(s) <= MAX_TAG for s in value),
+            "PURCHASE_RESULT needs (item, reason) as short text",
+        )

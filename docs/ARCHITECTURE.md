@@ -49,11 +49,23 @@ Standoff runs on the shared [`pygamine`](https://github.com/vectorviolet/pygamin
 
 The lobby plays on `outpost` (`DEFAULT_MAP`), written by `scripts/make_outpost_map.py`. A map that has a
 `core` object (a 2x2 base) and `entranceN` objects gives its room an `Outpost` (`gameplay/pathfinding.py`):
-the base's center and where zombies come in. `Room.handle_spawner` then spawns each wave at a random
+the base's center and where zombies come in. `Room.update` then spawns each wave's zombies at a random
 entrance with the base as the zombies' target, and the base's HP (`Room.core_hp`, tuned by the `CORE_*`
 constants) is owned by whoever simulates the room: `GameServer` online (it sends `BASE_HP` on every change
 and `GAME_OVER` at 0), the offline `GameplayScene` otherwise. A map without a `core` object keeps one base
 per player, as `level2` does.
+
+## Waves, coins and the shop
+
+`Room` owns a `WaveClock` (`gameplay/waves.py`: the wave sizes and scaling, the spawn spread, the end of a
+wave and the 20 second break) and an `Economy` (`gameplay/economy.py`: coins, item prices, purchase counts).
+Whoever simulates the room feeds them time: `GameServer.handle_room` online (it sends `WAVE` when a wave
+starts or ends, `COINS` to whoever a kill or purchase concerns, `UPGRADES` to the room on a purchase, and
+answers every `BUY` with `PURCHASE_RESULT`), the offline `GameplayScene` otherwise. A kill is reported by the
+shooter's own client (`HIT_MOB`), so the server knows who to pay. `ui/shop_panel.py` draws the shop and the
+SHOP button; the scene decides what a click means. Every number is in `util/constants.py`
+(`WAVE_*`, `SHOP_*`, `COINS_PER_KILL`, and `SHARED_PURSE` for one purse per room instead of one per player).
+The best wave is `Game.best_wave`, saved by `Game.record_wave` in `progress.json`.
 
 ## The menus and the CREDITS page
 

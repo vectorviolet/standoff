@@ -28,6 +28,14 @@ MAX_SIZE = 64
 # A player name, in characters. The name field itself has no limit; this is
 # several times longer than a name that fits next to the room slots.
 NAME_MAX = 32
+# Coins, a wave number and one item's purchase count.
+MAX_COINS = 1_000_000_000
+MAX_WAVE = 1_000_000
+MAX_PURCHASES = 100_000
+# The pause between waves in milliseconds (an hour is far above any setting).
+MAX_BREAK_MS = 3_600_000
+# A shop item's name, a refusal's reason.
+MAX_TAG = 32
 # Bases in one room (the shipped maps have a handful).
 MAX_BASES = 32
 

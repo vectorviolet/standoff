@@ -11,7 +11,7 @@ The game runs headless (dummy SDL drivers) and is driven by calling its own meth
 the key presses would. Nothing here touches a real save: the settings store opens in a
 temporary folder (what tests/conftest.py does) and the game is never asked to exit. The random
 numbers are seeded, the clock is a fake one that advances 1000 / FPS ms per frame, the zombies
-are placed by hand (the timed spawner never fires), and the player
+are placed by hand (the wave spawner never fires), and the player
 is steered by a script, so two runs write the same pictures.
 """
 
@@ -189,7 +189,9 @@ def start_match(studio: Studio) -> GameplayScene:
     scene = game.gameplay
     assert scene is not None and game.player_info is not None
     assert game.player_info.room is not None
-    game.player_info.room.last_spawn = 10**12  # the timed spawner never fires
+    # The waves never send a zombie: the fight is staged by hand, in wave 3.
+    game.player_info.room.waves.wave = 3
+    game.player_info.room.waves.to_spawn = 0
     scene.player.update_position(PLAYER_START)
     return scene
 

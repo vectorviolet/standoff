@@ -25,6 +25,8 @@ OK_FROM_CLIENT = [
     (Command.UPDATE_PLAYER, [7, (1, 2), 30.5, True]),
     (Command.UPDATE_PLAYER, [7, [1, 2], 30]),  # 0.2.1: no alive value
     (Command.HIT_MOB, (4, 20)),
+    (Command.BUY, "damage"),
+    (Command.BUY, "rocket"),  # an unknown item is answered with a refusal, not dropped
     (Command.LIST_ROOMS, None),
     (Command.START_GAME, None),
 ]
@@ -75,6 +77,11 @@ BAD_FROM_CLIENT = [
     (Command.HIT_MOB, (4, -5)),
     (Command.HIT_MOB, (4, math.inf)),
     (Command.HIT_MOB, ("4", 5)),
+    (Command.BUY, None),
+    (Command.BUY, ""),
+    (Command.BUY, 3),
+    (Command.BUY, ["damage"]),
+    (Command.BUY, "x" * 33),
 ]
 
 
@@ -152,6 +159,14 @@ OK_FROM_SERVER = [
     (Command.UPDATE_PLAYER, [2, [0, 0], 10]),  # a 0.2.1 host
     (Command.SHOOT, 2),
     (Command.KILL_MOB, 9),
+    (Command.WAVE, [1, 0]),
+    (Command.WAVE, (12, 20_000)),
+    (Command.COINS, 0),
+    (Command.COINS, 12_345),
+    (Command.UPGRADES, [2, [0, 0, 0, 0]]),
+    (Command.UPGRADES, (2, (3, 1, 4, 1))),
+    (Command.PURCHASE_RESULT, ["damage", ""]),
+    (Command.PURCHASE_RESULT, ("repair", "full")),
     (Command.DISCONNECT, 2),
     (Command.LEAVE_ROOM, PlayerInfo(2)),
     (Command.START_GAME, None),
@@ -184,6 +199,37 @@ BAD_FROM_SERVER = [
     (Command.SHOOT, 10**400),
     (Command.SHOOT, None),
     (Command.KILL_MOB, [1]),
+    (Command.WAVE, 3),
+    (Command.WAVE, [1]),
+    (Command.WAVE, [1, 0, 0]),
+    (Command.WAVE, [-1, 0]),
+    (Command.WAVE, [1, -5]),
+    (Command.WAVE, [10**400, 0]),
+    (Command.WAVE, [1, 10**7]),
+    (Command.WAVE, ["1", 0]),
+    (Command.WAVE, [1.5, 0]),
+    (Command.WAVE, [True, 0]),
+    (Command.COINS, -1),
+    (Command.COINS, 10**12),
+    (Command.COINS, "5"),
+    (Command.COINS, 2.5),
+    (Command.COINS, math.nan),
+    (Command.COINS, None),
+    (Command.UPGRADES, 2),
+    (Command.UPGRADES, [2]),
+    (Command.UPGRADES, [2, [0, 0, 0]]),  # one count per shop item
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0]]),
+    (Command.UPGRADES, [2, [0, 0, 0, -1]]),
+    (Command.UPGRADES, [2, [0, 0, 0, 10**7]]),
+    (Command.UPGRADES, [2, [0, 0, 0, math.nan]]),
+    (Command.UPGRADES, [2, "0000"]),
+    (Command.UPGRADES, ["2", [0, 0, 0, 0]]),
+    (Command.UPGRADES, [-2, [0, 0, 0, 0]]),
+    (Command.PURCHASE_RESULT, "damage"),
+    (Command.PURCHASE_RESULT, ["damage"]),
+    (Command.PURCHASE_RESULT, ["damage", 3]),
+    (Command.PURCHASE_RESULT, [None, ""]),
+    (Command.PURCHASE_RESULT, ["x" * 33, ""]),
     (Command.DISCONNECT, "2"),
 ]
 
@@ -294,3 +340,13 @@ def test_a_malformed_mob_object_fails_to_decode_with_a_value_error(data):
 def test_a_malformed_room_object_fails_to_decode_with_a_value_error(data):
     with pytest.raises(ValueError):
         Room.from_dict(data)
+
+
+def test_a_buy_with_a_bad_value_changes_nothing_on_the_server():
+    gs = make_server()
+    host = _host_in_room(gs)
+    before = len(host.sent)
+
+    gs._on_message(host, {"command": "!BUY", "value": 5})  # must not raise
+
+    assert len(host.sent) == before  # dropped: not even a refusal

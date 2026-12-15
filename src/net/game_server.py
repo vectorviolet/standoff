@@ -30,7 +30,9 @@ from gameplay.pathfinding import (
     load_map_navigator,
     load_map_outpost,
 )
+from gameplay.economy import bullet_damage
 from util.constants import (
+    COINS_PER_KILL,
     CORE_ATTACK_COOLDOWN,
     CORE_DAMAGE,
     MOB_HIT_RECT,
@@ -151,6 +153,7 @@ class GameServer:
             Command.SHOOT: self._cmd_shoot,
             Command.UPDATE_PLAYER: self._cmd_update_player,
             Command.HIT_MOB: self._cmd_hit_mob,
+            Command.BUY: self._cmd_buy,
             Command.DISCONNECT: self._cmd_disconnect,
         }
 
@@ -333,6 +336,9 @@ class GameServer:
         if room is None:
             self._log(f"{player.name} ({player.id}) sent START_GAME outside a room.")
             return
+        if room.started:
+            return  # a match is on: a second sim thread would double every zombie's step
+        room.reset_match()
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
         self._send(room, Command.START_GAME)
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
@@ -349,6 +355,10 @@ class GameServer:
             self._send(player, Command.START_GAME)
             if room.has_core:
                 self._send(player, Command.BASE_HP, room.core_hp)
+            self._send_wave(room, player)
+            self._send(player, Command.COINS, room.economy.balance(player.id))
+            for mate in room:
+                self._send_upgrades(room, mate, player)
             for mob in self._room_mobs(room):
                 self._send(player, Command.SPAWN, mob)
         else:
@@ -371,7 +381,7 @@ class GameServer:
             return  # not in a room: nobody to relay to
         self._send(room, Command.UPDATE_PLAYER, value)
 
-    def _cmd_hit_mob(self, _player: PlayerInfo, value, _connection) -> None:
+    def _cmd_hit_mob(self, player: PlayerInfo, value, _connection) -> None:
         # The server owns mob HP: apply the reported damage, and if the mob dies,
         # drop it from the sim and tell the room so every client removes it.
         #
@@ -382,18 +392,68 @@ class GameServer:
         # also mutated/iterated by the sim thread (spawn_mob / _room_mobs), all
         # under the same lock. Send KILL_MOB outside the lock to avoid holding it
         # across the network.
-        mob_id, damage = value
+        #
+        # Only the shooter's own client reports a bullet's hit, so the sender is the
+        # shooter: a kill pays them. The damage is theirs too: what the client claims is
+        # cut to what their purchases allow (a client can't hit harder than it paid for).
+        mob_id, claimed = value
+        room = player.room
+        if room is None:
+            return  # a client outside any room has nothing to hit
         killed = False
         with self._lock:
             mob = self.mobs.get(mob_id)
-            if mob is None:
+            if mob is None or mob.room is not room:
                 return  # already dead (another bullet got it, or a stale report)
-            mob.hp -= damage
+            mob.hp -= min(claimed, bullet_damage(room.economy.counts(player.id)))
             if mob.hp <= 0:
                 del self.mobs[mob_id]
-                killed, room = True, mob.room
+                killed = True
         if killed:
             self._send(room, Command.KILL_MOB, mob_id)
+            room.economy.earn(player.id, COINS_PER_KILL)
+            self._send_coins(room, player)
+
+    def _cmd_buy(self, player: PlayerInfo, value, _connection) -> None:
+        # The server owns the purse: it checks the room is in a break, the item is known,
+        # the base is not whole (a repair) and the coins cover the price, answers the buyer
+        # with PURCHASE_RESULT ("" when bought), and tells the room what changed.
+        room = player.room
+        if room is None or not room.started:
+            self._send(player, Command.PURCHASE_RESULT, [value, "break"])
+            return
+        reason = room.buy(player.id, value)
+        self._send(player, Command.PURCHASE_RESULT, [value, reason])
+        if reason:
+            return
+        self._send_coins(room, player)
+        self._send_upgrades(room, player)
+        if room.has_core:
+            self._send(room, Command.BASE_HP, room.core_hp)
+
+    def _send_coins(self, room: Room, player: PlayerInfo) -> None:
+        """Tell whoever owns the purse `player` pays into what is in it now."""
+        owners = room if room.economy.shared_purse else [player]
+        for owner in list(owners):
+            self._send(owner, Command.COINS, room.economy.balance(owner.id))
+
+    def _send_upgrades(
+        self, room: Room, player: PlayerInfo, to: PlayerInfo | None = None
+    ) -> None:
+        """Tell the room (or just `to`) what `player` has bought."""
+        self._send(
+            room if to is None else to,
+            Command.UPGRADES,
+            [player.id, list(room.economy.counts(player.id))],
+        )
+
+    def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:
+        waves = room.waves
+        self._send(
+            room if to is None else to,
+            Command.WAVE,
+            [waves.wave, math.ceil(waves.break_left_ms)],
+        )
 
     def _cmd_disconnect(  # noqa: PLR6301 -- command handler signature
         self, _player: PlayerInfo, _value, connection: Connection
@@ -490,7 +550,10 @@ class GameServer:
             dt, last = now - last, now
             try:
                 room.survived_ms += dt * 1000
-                room.update(self.spawn_mob)
+                wave_before = (room.waves.wave, room.waves.in_break)
+                room.update(self.spawn_mob, dt * 1000, len(self._room_mobs(room)))
+                if (room.waves.wave, room.waves.in_break) != wave_before:
+                    self._send_wave(room)
                 hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)
@@ -520,7 +583,7 @@ class GameServer:
             for mob_id in [m.id for m in self.mobs.values() if m.room is room]:
                 del self.mobs[mob_id]
         room.started = False
-        room.reset_core()
+        room.reset_match()
         for member in room:
             member.is_ready = member.is_ruler
         for member in room:
@@ -582,7 +645,7 @@ class GameServer:
             length = math.hypot(dir_x, dir_y)
             if length > 1e-6:
                 # speed is px per 60fps-frame on the client; convert to px/second.
-                step = MOB_SPEEDS[mob.id % len(MOB_SPEEDS)] * 60 * dt
+                step = MOB_SPEEDS[mob.id % len(MOB_SPEEDS)] * mob.speed_scale * 60 * dt
                 # The grid stops the mob at walls (separation can push into them).
                 mob.position = navigator.grid.move_box(
                     mob.position,
