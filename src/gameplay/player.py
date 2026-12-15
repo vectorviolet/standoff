@@ -16,6 +16,7 @@ from util.constants import (
 )
 import pygame
 from pygame.math import Vector2 as Vec
+from gameplay import economy
 from gameplay.controls import Controls
 from gameplay.bullet import Bullet
 from gameplay.entity import Entity
@@ -43,7 +44,11 @@ class Player(Entity):
 
         # Shooting
         self.is_shooting = False
-        self.shoot_rate = SHOOT_RATE
+        self.shoot_rate: float = SHOOT_RATE
+        # What the shop gave this player (the server's word online), and what it did to
+        # the gun: set_upgrades keeps these in step.
+        self.upgrades: economy.Counts = economy.NO_PURCHASES
+        self.bullet_damage = economy.bullet_damage(self.upgrades)
         self.last_shoot_time = -1000
 
         self.character, self.world = character, world
@@ -111,6 +116,19 @@ class Player(Entity):
                 self._gray_image = self._grayscale(self._color_image)
             image = self._gray_image
         self.set_image(image)
+
+    def set_upgrades(self, counts: economy.Counts) -> None:
+        """Apply the shop's purchases: a faster, harder-hitting gun and more health. Each
+        extra max-HP purchase also heals a living player to full."""
+        more_health = economy.bought(counts, "max_hp") > economy.bought(
+            self.upgrades, "max_hp"
+        )
+        self.upgrades = counts
+        self.bullet_damage = economy.bullet_damage(counts)
+        self.shoot_rate = SHOOT_RATE / economy.fire_rate_scale(counts)
+        self.set_max_hp(economy.max_hp(counts))
+        if more_health and self.alive:
+            self.set_hp(self.max_hp)
 
     def aim(self) -> None:
         # Face wherever the controls say (mouse cursor on desktop, auto-aim/stick

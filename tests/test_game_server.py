@@ -235,7 +235,8 @@ def test_spawn_mob_assigns_unique_ids_across_rooms():
     assert gs.mobs[mob2.id] is mob2
 
     # Killing room 2's mob must not touch room 1's.
-    gs._on_message(h2, {"command": "!HIT_MOB", "value": (mob2.id, mob2.hp)})
+    mob2.hp = 10  # one bullet from dead
+    gs._on_message(h2, {"command": "!HIT_MOB", "value": (mob2.id, 10)})
     assert mob1.id in gs.mobs
     assert mob2.id not in gs.mobs
 
@@ -260,8 +261,9 @@ def test_hit_mob_lethal_removes_and_broadcasts_kill():
     room = gs.room_list[1]
     mob = MobInfo(1, room, (0, 0), (0, 0))
     gs.spawn_mob(room, mob)
+    mob.hp = 10  # one bullet from dead
 
-    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, mob.hp)})
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
 
     assert mob.id not in gs.mobs
     kill = host.last_with("!KILL_MOB")

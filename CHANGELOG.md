@@ -11,9 +11,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The Outpost map (`assets/maps/outpost.tmx`, 40x40 tiles, written by `scripts/make_outpost_map.py`):
   a small town with eight enterable houses and a 2x2 base in the middle that all players protect.
-  The base has 1000 HP and a zombie at it takes 10 off once a second; zombies spawn at the edge
-  entrances (one per living player every 2 seconds), walk to the base and turn on a player who comes
-  close. An HP bar at the top center shows the base, and when it reaches 0 the match ends for everyone
+  The base has 1000 HP and a zombie at it takes 10 off once a second; zombies come in at the edge
+  entrances, walk to the base and turn on a player who comes close. An HP bar at the top center shows the base, and when it reaches 0 the match ends for everyone
   with a BASE DESTROYED screen, the time survived and a MAIN MENU button. Online, the server owns the
   base's HP (new `BASE_HP` and `GAME_OVER` messages); offline works the same way. The numbers are
   `CORE_*` in `src/util/constants.py`. A map without a `core` object keeps one base per player.
@@ -46,8 +45,29 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A GitHub social preview image (`docs/design/social-preview.png`), cropped from the cover by
   `scripts/make_social_preview.py`.
 
+- Waves, coins and a shop between waves. The zombies come in waves instead of a steady trickle: wave
+  N sends 4 + 3 * N zombies for each player, spread over the wave, each wave +8% HP and +3% speed
+  (the speed bonus stops at +50%). When the last zombie dies, a 20 second break starts with a
+  "WAVE N CLEARED" countdown and no zombies; then the next wave comes. The run is endless and ends
+  when the base falls: the end screen shows the wave reached and the time survived. A kill pays the
+  shooter 5 coins (the HUD shows your coins; upgrades and coins stay when you die). In a break, `B` or
+  the SHOP button (a touch button on Android; `Esc` or the break's end closes it) opens a shop that
+  does not pause the game: repair the base +200 HP (not above its max), weapon damage +20%, fire rate
+  +15%, and max HP +25 with a heal to full. Each purchase makes that item dearer for the buyer. The
+  best wave you reached is saved on your PC (`progress.json`, next to `settings.json`; online games
+  count too) and shown in the main menu. Online, the server owns the waves, the coins and the
+  purchases (new `WAVE`, `COINS`, `UPGRADES`, `BUY` and `PURCHASE_RESULT` messages, shape-checked,
+  fuzzed and listed in ADR 0003); a refused purchase is answered. Every number is in
+  `src/util/constants.py`, and `SHARED_PURSE` switches to one purse for the whole room.
+
 ### Changed
 
+- Only the shooter's own client reports a bullet's hit to the server, so a zombie takes one bullet's
+  damage per hit (every client used to report every bullet: two players meant double damage), and the
+  server cuts a reported hit to what the shooter's upgrades allow. A second `START_GAME` while a match
+  runs is ignored.
+- Zombies no longer spawn at the steady rate of one per living player every 2 seconds (`SPAWN_RATE` is
+  gone): the waves decide. On a map with a base per player a wave waits while every player is down.
 - HOST, CREATE ROOM and PLAY OFFLINE all play on the Outpost (`DEFAULT_MAP`). `level2` stays in the
   repo but is not offered. The README pictures show the Outpost.
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a

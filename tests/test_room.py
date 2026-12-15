@@ -1,9 +1,7 @@
-import pygame
 import pytest
 
 from net.player_info import PlayerInfo
 from net.room import Room
-from util.constants import SPAWN_RATE
 
 BASE_POINTS = {1: (100, 100), 2: (200, 200), 3: (300, 300), 4: (400, 400)}
 
@@ -54,61 +52,42 @@ def test_add_player_reuses_a_slot_freed_by_a_departed_player():
 # ── mob spawner ──────────────────────────────────────────────────────────────
 
 
-def test_handle_spawner_does_nothing_before_the_spawn_interval_elapses(monkeypatch):
-    room = make_room()
-    room.add_player(make_player(1), is_ruler=False)
-    room.last_spawn = 1000
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 1000 + SPAWN_RATE - 1)
-    spawned = []
-
-    room.handle_spawner(lambda room_, mob: spawned.append(mob))
-
-    assert spawned == []
-    assert room.last_spawn == 1000  # unchanged -- gate never opened
-
-
-def test_handle_spawner_spawns_one_mob_per_alive_player_online(monkeypatch):
+def test_a_room_spawns_its_first_zombie_at_once_online():
     room = make_room(is_online=True)
-    alive = make_player(1)
-    dead = make_player(2)
+    alive, dead = make_player(1), make_player(2)
     dead.alive = False
     room.add_player(alive, is_ruler=False)
     room.add_player(dead, is_ruler=False)
-    room.last_spawn = 0
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
     spawned = []
 
-    room.handle_spawner(lambda room_, mob: spawned.append((room_, mob)))
+    room.update(lambda room_, mob: spawned.append((room_, mob)), 16, 0)
 
-    assert len(spawned) == 1  # only the alive player attracted a mob
+    assert len(spawned) == 1
     got_room, mob_info = spawned[0]
     assert got_room is room
-    assert mob_info.target_base == alive.base_point
-    assert room.last_spawn == SPAWN_RATE
+    assert mob_info.target_base == alive.base_point  # only a living player's base
 
 
-def test_handle_spawner_offline_calls_spawn_func_with_just_the_mob(monkeypatch):
+def test_a_room_offline_calls_spawn_func_with_just_the_mob():
     room = make_room(is_online=False)
     room.add_player(make_player(1), is_ruler=False)
-    room.last_spawn = 0
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
     spawned = []
 
-    room.handle_spawner(lambda mob: spawned.append(mob))
+    room.update(lambda mob: spawned.append(mob), 16, 0)
 
     assert len(spawned) == 1
 
 
-def test_update_delegates_to_handle_spawner(monkeypatch):
+def test_nothing_spawns_while_every_player_is_down_on_a_map_with_a_base_each():
     room = make_room()
-    room.add_player(make_player(1), is_ruler=False)
-    room.last_spawn = 0
-    monkeypatch.setattr(pygame.time, "get_ticks", lambda: SPAWN_RATE)
-    calls = []
+    player = make_player(1)
+    room.add_player(player, is_ruler=False)
+    player.alive = False
+    spawned = []
 
-    room.update(lambda room_, mob: calls.append(mob))
+    room.update(lambda room_, mob: spawned.append(mob), 16, 0)
 
-    assert len(calls) == 1
+    assert spawned == [] and room.waves.to_spawn > 0  # the zombie waits
 
 
 # ── wire form ────────────────────────────────────────────────────────────────

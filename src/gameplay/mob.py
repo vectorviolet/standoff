@@ -25,7 +25,17 @@ class Mob(Entity):
     death_sound = "mob_death"
 
     def __init__(
-        self, entity_id, name, position, size, target_base, character, world
+        self,
+        entity_id,
+        name,
+        position,
+        size,
+        target_base,
+        character,
+        world,
+        max_hp=MOB_MAX_HP,
+        speed_scale=1.0,
+        hp=None,
     ) -> None:
         super().__init__(
             entity_id,
@@ -34,8 +44,8 @@ class Mob(Entity):
             position,
             size,
             world.assets.image_path(f"char_{character}_idle"),
-            MOB_MAX_HP,
-            MOB_MAX_HP,
+            max_hp if hp is None else hp,
+            max_hp,
         )
 
         self.target_base, self.character, self.world = target_base, character, world
@@ -57,7 +67,7 @@ class Mob(Entity):
         self.angle: float = 0
         # Keyed by the (server-assigned, synced) mob id rather than random, so
         # every client gives the same mob the same speed.
-        self.speed = MOB_SPEEDS[entity_id % len(MOB_SPEEDS)]
+        self.speed = MOB_SPEEDS[entity_id % len(MOB_SPEEDS)] * speed_scale
 
         self.target = target_base  # current chase target; refreshed by check_range
         self.chasing_player = False  # target is a (moving) player, not the base
@@ -194,6 +204,9 @@ class Mobs(list):
             mob_info.target_base,
             character,
             self.world,
+            mob_info.max_hp,
+            mob_info.speed_scale,
+            mob_info.hp,  # a zombie met mid-fight (a late join) may be hurt already
         )
         self.append(mob)
         return mob

@@ -34,6 +34,7 @@ from app.combat_sfx import CombatSfx, Falloff
 from app.lobby_scene import LobbyScene
 from app.gameplay_scene import GameplayScene
 from net.commands import Command
+from net.fields import MAX_WAVE, is_int
 from net.validate import check_from_server, split_envelope
 from net.player_info import PlayerInfo
 from app.scene import Scene
@@ -62,8 +63,11 @@ class Game(Application):
     def __init__(self) -> None:
         super().__init__(WINDOW_SIZE, WINDOW_TITLE, FPS, render_scale=RENDER_SCALE)
 
-        self.settings_store = self._make_settings_store()
+        self.settings_store = self._make_store("settings")
         self._saved_settings = self.settings_store.load()
+        # The best wave this player has reached, on this PC (online games too).
+        self.progress_store = self._make_store("progress")
+        self.best_wave = self._load_best_wave()
         self.restore_window_settings(self._saved_settings)
 
         self.assets = AssetManager()
@@ -163,6 +167,10 @@ class Game(Application):
             Command.KILL_MOB: self._on_kill_mob,
             Command.BASE_HP: self._on_base_hp,
             Command.GAME_OVER: self._on_game_over,
+            Command.WAVE: self._on_wave,
+            Command.COINS: self._on_coins,
+            Command.UPGRADES: self._on_upgrades,
+            Command.PURCHASE_RESULT: self._on_purchase_result,
             Command.DISCONNECT: self._on_disconnect_message,
         }
 
@@ -179,14 +187,31 @@ class Game(Application):
         self.lobby.open_panel("main_menu")
 
     @staticmethod
-    def _make_settings_store() -> SaveStore:
-        """The settings file: in the user data folder in a packaged build, or
-        SaveStore's own default (the cwd-relative ``saves/``) from source. A
-        method of its own so tests can check both."""
+    def _make_store(name: str) -> SaveStore:
+        """The save file `name` (``settings``, ``progress``): in the user data folder in a
+        packaged build, or SaveStore's own default (the cwd-relative ``saves/``) from
+        source. A method of its own so tests can check both."""
         directory = packaged_data_dir("standoff", "saves")
         if directory is None:
-            return SaveStore("settings")
-        return SaveStore("settings", directory=directory)
+            return SaveStore(name)
+        return SaveStore(name, directory=directory)
+
+    def _load_best_wave(self) -> int:
+        """The saved best wave; 0 for a missing, corrupt or hand-edited file."""
+        best = self.progress_store.load().get("best_wave", 0)
+        return best if is_int(best, 0, MAX_WAVE) else 0
+
+    def record_wave(self, wave: int) -> None:
+        """The player reached `wave`: if it beats their best, keep it (saved at once, so
+        leaving the match or closing the game never loses it) and show it in the menu."""
+        if wave <= self.best_wave:
+            return
+        self.best_wave = wave
+        self.lobby.show_best_wave(wave)
+        try:
+            self.progress_store.update(best_wave=wave)
+        except OSError as error:  # read-only or full disk, a locked file: keep playing
+            self.debug_log(f"[SAVE] could not save the best wave: {error}")
 
     def _sync_version_label(self) -> None:
         """Scales the version label with the menus (they're authored for
@@ -480,6 +505,22 @@ class Game(Application):
         if self.gameplay:
             self.gameplay.game_over(value)
 
+    def _on_wave(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_wave(value[0], value[1])
+
+    def _on_coins(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_coins(value)
+
+    def _on_upgrades(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_upgrades(value[0], tuple(value[1]))
+
+    def _on_purchase_result(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.purchase_result(value[0], value[1])
+
     def _on_disconnect_message(self, value) -> None:
         if self.player_info and self.player_info.id == value:
             # Server told us we're gone: drop the socket first so exit() doesn't
@@ -530,7 +571,10 @@ class Game(Application):
         return None
 
     def _handle_back(self) -> None:
-        if self.is_game_started:
+        scene = self._match_scene()
+        if scene is not None and scene.shop_open:
+            scene.close_shop()  # Esc shuts the shop first; a second Esc leaves
+        elif scene is not None:
             # Esc/back out of a match: to the multiplayer lobby online, else menu.
             self.leave_match(to_lobby=True)
         else:

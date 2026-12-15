@@ -1,6 +1,7 @@
 import pygame
 from pygame.math import Vector2 as Vec
 
+from net.player_info import MobInfo
 from gameplay.mob import Mob, Mobs
 from gameplay.pathfinding import NavGrid, Navigator
 from util.constants import AVOID_RADIUS, MOB_KNOCKBACK, REMOTE_SNAP_DISTANCE
@@ -228,9 +229,7 @@ def test_update_follows_the_network_position_when_networked(assets, monkeypatch)
 def test_mobs_add_mob_and_lookup_by_id(assets):
     world = FakeWorld(assets)
     mobs = Mobs(world)
-    info = type(
-        "Info", (), {"id": 7, "position": (0, 0), "size": 1.0, "target_base": (0, 0)}
-    )()
+    info = MobInfo(7, None, (0, 0), (0, 0))
 
     mob = mobs.add_mob(info)
 

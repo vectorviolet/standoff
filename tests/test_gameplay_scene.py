@@ -18,6 +18,7 @@ from pygamine import Debug
 from net.commands import Command
 from util.constants import (
     BULLET_BORDER_COLOR,
+    COINS_PER_KILL,
     CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
@@ -128,6 +129,8 @@ class FakeMob:
 
     def lose_hp(self, amount):
         self.hp -= amount
+        if self.hp <= 0:
+            self.kill()
 
     def kill(self):
         self.alive = False
@@ -182,8 +185,15 @@ class FakeGame:
         self.mode = mode
         self.client = SimpleNamespace(send=Spy())
         self.player_info = SimpleNamespace(
-            id=1, base_number=1, room=SimpleNamespace(update=Spy())
+            id=1,
+            base_number=1,
+            room=SimpleNamespace(
+                update=Spy(),
+                waves=SimpleNamespace(wave=0, break_left_ms=0.0),
+                economy=SimpleNamespace(earn=lambda player_id, amount: amount),
+            ),
         )
+        self.record_wave = Spy()
         self.size = (800, 600)
         self.window = pygame.Surface((800, 600))
         self._is_in_debug_mode = False
@@ -192,16 +202,31 @@ class FakeGame:
         self.combat_sfx = SimpleNamespace(play=Spy())
 
 
+class FakeShop:
+    """The shop panel as the scene uses it."""
+
+    def __init__(self):
+        self.refresh = Spy()
+        self.set_message = Spy()
+        self.items = ("repair", "damage", "fire_rate", "max_hp")
+
+
 class FakePanel:
     """A PanelManager with one tab of text objects, as the end screen builds it."""
 
     def __init__(self):
-        self.texts = {"time": SimpleNamespace(text=None, set_text=self._set_time)}
+        self.texts = {
+            "time": SimpleNamespace(text=None, set_text=self._set_time),
+            "wave": SimpleNamespace(text=None, set_text=self._set_wave),
+        }
         self.handle_event = Spy()
         self.draw = Spy()
 
     def _set_time(self, text):
         self.texts["time"].text = text
+
+    def _set_wave(self, text):
+        self.texts["wave"].text = text
 
     def __getitem__(self, tab):
         return self.texts
@@ -247,6 +272,17 @@ def make_scene(**overrides):
     scene._core_font = pygame.font.Font(None, 18)
     scene.delta_time = 0.0
     scene.mouse_position = (0, 0)
+    scene.wave = 0
+    scene.break_ms = 0.0
+    scene.coins = 0
+    scene.upgrades = {}
+    scene.shop_open = False
+    scene._shop = FakeShop()
+    scene._wave_font = scene._wave_note_font = scene._coin_font = pygame.font.Font(
+        None, 20
+    )
+    scene._wave_top = 40
+    scene._coin_pos = (10, 60)
     for key, value in overrides.items():
         setattr(scene, key, value)
     return scene
@@ -716,12 +752,25 @@ def test_hit_mob_online_reports_the_hit_instead_of_applying_it():
     scene.game.mode = Mode.ONLINE
     mob = FakeMob(1)
 
-    scene.hit_mob(mob, 25)
+    scene.hit_mob(mob, 25, scene.player)
 
     (command, value), _ = scene.game.client.send.calls[0]
     assert command == Command.HIT_MOB
     assert value == (1, 25)
     assert mob.hp == 100  # untouched locally
+
+
+def test_hit_mob_online_ignores_bullets_of_other_players():
+    scene = make_scene()
+    scene.game.mode = Mode.ONLINE
+    mob = FakeMob(1)
+
+    scene.hit_mob(
+        mob, 25, FakePlayer(2)
+    )  # a team-mate's bullet: their client reports it
+
+    assert scene.game.client.send.calls == []
+    assert mob.hp == 100
 
 
 def test_hit_mob_offline_applies_damage_and_stuns():
@@ -730,10 +779,23 @@ def test_hit_mob_offline_applies_damage_and_stuns():
     mob = FakeMob(1)
     mob.velocity = Vec(5, 5)
 
-    scene.hit_mob(mob, 25)
+    scene.hit_mob(mob, 25, scene.player)
 
     assert mob.hp == 75
     assert mob.velocity == Vec(0, 0)
+    assert scene.coins == 0  # not dead: no coins
+
+
+def test_hit_mob_offline_pays_the_killing_shot_once():
+    scene = make_scene()
+    scene.game.mode = Mode.OFFLINE
+    mob = FakeMob(1)
+
+    scene.hit_mob(mob, 100, scene.player)
+    scene.hit_mob(mob, 100, scene.player)  # a second bullet meets the corpse
+
+    assert not mob.alive
+    assert scene.coins == COINS_PER_KILL
 
 
 def test_update_mobs_applies_position_and_hp_to_known_mobs_only():

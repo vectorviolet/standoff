@@ -3,7 +3,7 @@ from __future__ import annotations
 import pygame
 from pygame.math import Vector2 as Vec
 
-from util.constants import BULLET_SPEED, BULLET_DAMAGE, BULLET_LAYER, Blue
+from util.constants import BULLET_SPEED, BULLET_LAYER, Blue
 from gameplay.game_sprite import GameSprite
 
 
@@ -11,7 +11,7 @@ class Bullet(GameSprite):
     def __init__(self, source, position, angle) -> None:
         self.world, self.source = source.world, source
         self.movement_speed = BULLET_SPEED
-        self.damage = BULLET_DAMAGE
+        self.damage = source.bullet_damage  # what the shooter's upgrades make of it
         self.angle = angle
 
         super().__init__(position, size=(10, 10), layer=BULLET_LAYER)
@@ -40,7 +40,7 @@ class Bullet(GameSprite):
             if mob is not self.source and self.rect.colliderect(mob.rect):
                 # The world decides what a hit means: report it to the server
                 # online (it owns mob HP), or apply it locally offline.
-                self.world.hit_mob(mob, self.damage)
+                self.world.hit_mob(mob, self.damage, self.source)
                 self.kill()
                 return
 

@@ -12,10 +12,12 @@ lives on Game and is read through self.game.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from util.constants import (
     BULLET_BORDER_COLOR,
+    COINS_PER_KILL,
     CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
@@ -29,6 +31,7 @@ from util.constants import (
     Yellow,
     White,
     Gray,
+    SHOP_ITEMS,
 )
 import pygame
 from pygame.math import Vector2 as Vec
@@ -42,18 +45,21 @@ from pygamine import Transform
 from pygamine import TextObject
 
 from app.scene import Scene
+from gameplay import economy
 from gameplay.map import Map
 from gameplay.bullet import Bullet
 from gameplay.muzzle_flash import MuzzleFlash
 from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
 from gameplay.player import Player, Players
-from gameplay.controls import make_controls
+from gameplay.controls import is_touch, make_controls
 from gameplay.mob import Mobs
 from gameplay.pathfinding import NavGrid, Navigator
 from net.commands import Command
 from net.player_info import PlayerInfo
 from net.room import Room
+from ui import shop_panel
+from ui.shop_panel import ShopPanel
 from ui.widgets import ShapeButton
 
 if TYPE_CHECKING:
@@ -95,8 +101,8 @@ class GameplayScene(Scene):
         self.core_rect: pygame.Rect | None = self.map.core_rect
         self.core_hp = CORE_MAX_HP
         self._game_over_ms: int | None = None  # set when the base is destroyed
-        if game.mode == Mode.OFFLINE and self.core_rect is not None:
-            self._room.reset_core()  # a restarted match starts with a whole base
+        if game.mode == Mode.OFFLINE:
+            self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
         self.players = Players(self)
         self.mobs = Mobs(self)
         self.mob_grid = SpatialGrid(AVOID_RADIUS)
@@ -139,6 +145,15 @@ class GameplayScene(Scene):
         self._paused = False
         self._build_pause_ui()
         self._build_core_ui()
+
+        # The wave loop as this client shows it: the server's word online (WAVE, COINS,
+        # UPGRADES, PURCHASE_RESULT), the offline room's own otherwise.
+        self.wave = 0
+        self.break_ms = 0.0  # > 0 between waves; counted down here online
+        self.coins = 0
+        self.upgrades: dict[int, economy.Counts] = {}  # player id -> purchase counts
+        self.shop_open = False
+        self._build_shop_ui()
 
     def _build_death_ui(self) -> None:
         # A gray wash + "YOU DIED" + buttons, drawn over the live game while dead.
@@ -244,10 +259,21 @@ class GameplayScene(Scene):
         )
         self._game_over_panel.add_object(
             "game_over",
+            "wave",
+            TextObject(
+                screen,
+                ("CENTER", int(h * 0.40)),
+                "Wave reached: 0",
+                pygame.font.Font(None, max(28, h // 18)),
+                White,
+            ),
+        )
+        self._game_over_panel.add_object(
+            "game_over",
             "time",
             TextObject(
                 screen,
-                ("CENTER", int(h * 0.42)),
+                ("CENTER", int(h * 0.48)),
                 "Time survived: 0:00",
                 pygame.font.Font(None, max(28, h // 18)),
                 White,
@@ -255,7 +281,7 @@ class GameplayScene(Scene):
         )
         self._game_over_menu_button = ShapeButton(
             screen,
-            ("CENTER", int(h * 0.56)),
+            ("CENTER", int(h * 0.62)),
             (min(360, w - 40), 60),
             normal_color=Green,
             hover_color=Red,
@@ -265,6 +291,24 @@ class GameplayScene(Scene):
         self._game_over_panel.add_object(
             "game_over", "mainmenu", self._game_over_menu_button
         )
+
+    def _build_shop_ui(self) -> None:
+        w, h = self.game.size
+        items = tuple(
+            i for i in SHOP_ITEMS if i != "repair" or self.core_rect is not None
+        )
+        self._shop = ShopPanel(self.game.size, items, touch=is_touch())
+        font_h = max(28, h // 14)
+        self._wave_font = pygame.font.Font(None, font_h)
+        self._wave_note_font = pygame.font.Font(None, max(22, font_h * 2 // 3))
+        top = self._core_bar.bottom + 10 if self.core_rect is not None else 12
+        self._wave_top = top
+        # The SHOP button sits under the wave line and its countdown while there is a break.
+        self._shop.place_open_button(
+            top + font_h + self._wave_note_font.get_height() + 14
+        )
+        self._coin_font = pygame.font.Font(None, max(26, h // 20))
+        self._coin_pos = (self._pause_rect.left, self._pause_rect.bottom + 12)
 
     @staticmethod
     def format_survived(milliseconds: int) -> str:
@@ -369,6 +413,8 @@ class GameplayScene(Scene):
             self._paused = True
             return
         if self.player.alive:
+            if self._handle_shop_event(event):
+                return
             self.controls.handle_event(event)
         elif self._showing_death_panel:
             self._handle_death_panel(event)
@@ -384,6 +430,45 @@ class GameplayScene(Scene):
             and self._pause_rect.collidepoint(event.pos)
         )
 
+    def _handle_shop_key(self, key) -> bool:
+        """B toggles the shop; 1 to 4 buy while it is open. True if the key was the shop's."""
+        if key == pygame.K_b:
+            self.toggle_shop()
+            return True
+        keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4)
+        if self.shop_open and key in keys:
+            index = keys.index(key)
+            if index < len(self._shop.items):
+                self.buy(self._shop.items[index])
+            return True
+        return False
+
+    def _handle_shop_event(self, event) -> bool:
+        """The shop's keys and clicks while the player is alive; True if it took the event
+        (so the gun does not fire at a click on the panel)."""
+        if event.type == pygame.KEYDOWN:
+            return self._handle_shop_key(event.key)
+        if not self.in_break:
+            return False
+        action = self._shop.handle_event(
+            event, self.game.mouse.position, self.shop_open
+        )
+        if action == shop_panel.OPEN:
+            self.open_shop()
+        elif action == shop_panel.CLOSE:
+            self.close_shop()
+        elif action is not None:
+            self.buy(action)
+        # Only presses are swallowed: a release (mouse or finger) always reaches the
+        # controls, so a held trigger or joystick can never stay stuck.
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            return self._shop.covers(event.pos, self.shop_open)
+        if event.type in (pygame.FINGERDOWN, pygame.FINGERMOTION):
+            # Finger positions are 0..1 over the window; SDL also sends the emulated mouse event.
+            w, h = self.game.size
+            return self._shop.covers((event.x * w, event.y * h), self.shop_open)
+        return False
+
     def _handle_pause_panel(self, event) -> None:
         mouse = self.game.mouse.position
         self._pause_panel.handle_event(event, mouse)
@@ -392,6 +477,14 @@ class GameplayScene(Scene):
         elif self._pause_mainmenu_button.is_clicked(event, mouse):
             self._main_menu()
 
+    def _count_down_break(self) -> None:
+        """Online the server sent how long the break lasts and the countdown runs here, even
+        while paused (the server's clock does not stop). Offline the room counts it."""
+        if self.game.mode == Mode.ONLINE and self.break_ms > 0:
+            self.break_ms = max(0.0, self.break_ms - self.game.clock.get_time())
+            if self.break_ms == 0:
+                self.close_shop()
+
     def update(self) -> None:
         # Clamp the timestep: a long frame (the first in-world frame, or any fps
         # dip on mobile) must not teleport entities through walls or destabilise
@@ -399,6 +492,7 @@ class GameplayScene(Scene):
         self.delta_time = min(self.game.clock.get_time() * 0.001 * FPS, MAX_DELTA_TIME)
         self.mouse_position = self.game.mouse.position
 
+        self._count_down_break()
         if self._paused:
             return  # frozen: skip world sim, networking, and spawning while paused
         if self._game_over_ms is not None:
@@ -410,6 +504,7 @@ class GameplayScene(Scene):
             self._spectate_index = 0
             self._death_time = pygame.time.get_ticks()
             self._respawn_secs_shown = -1
+            self.close_shop()
         self._was_alive = self.player.alive
         self._alive_by_id[self._info.id] = self.player.alive  # for roster
 
@@ -450,7 +545,13 @@ class GameplayScene(Scene):
                 ],
             )
         elif self.game.mode == Mode.OFFLINE:
-            self._room.update(self.spawn_mob)
+            waves = self._room.waves
+            self._room.update(
+                self.spawn_mob,
+                self.game.clock.get_time(),
+                sum(1 for mob in self.mobs if mob.alive),
+            )
+            self.set_wave(waves.wave, math.ceil(waves.break_left_ms))
             if self.core_rect is not None:
                 self._room.survived_ms += self.game.clock.get_time()
                 if self._room.core_destroyed:
@@ -518,6 +619,15 @@ class GameplayScene(Scene):
         if self.core_rect is not None:
             self._draw_core_label(window)  # above the zombies standing on the base
 
+        self._draw_screen_state(window)
+        self._draw_roster(window)  # always on top, readable in any state
+        if self.core_rect is not None:
+            self._draw_core_bar(window)
+        self._draw_hud(window)
+
+    def _draw_screen_state(self, window) -> None:
+        # What covers the world: the end screen, the pause screen, the death screen, or (alive)
+        # the touch controls, the pause button and the shop.
         if self._game_over_ms is not None:
             window.blit(self._tint, (0, 0))
             self._game_over_panel.draw(window)
@@ -526,12 +636,43 @@ class GameplayScene(Scene):
         elif self.player.alive:
             self.controls.draw(window)  # touch HUD (no-op on desktop); hidden when dead
             self._draw_pause_button(window)
+            if self.shop_open:
+                self._shop.draw(window)
+            elif self.in_break:
+                self._shop.draw_open_button(window)
         else:
             self._draw_death_ui(window)
 
-        self._draw_roster(window)  # always on top, readable in any state
-        if self.core_rect is not None:
-            self._draw_core_bar(window)
+    def _draw_hud(self, window) -> None:
+        # The wave (top center, under the base's bar), and the coins under the pause button.
+        centerx = self.game.size[0] // 2
+        if self.wave:
+            if self.in_break:
+                title = f"WAVE {self.wave} CLEARED"
+                note = f"Next wave in {math.ceil(self.break_ms / 1000)} s"
+            else:
+                title, note = f"WAVE {self.wave}", None
+            top = self._wave_top
+            for text, font, color in (
+                (title, self._wave_font, Yellow if self.in_break else White),
+                (note, self._wave_note_font, White),
+            ):
+                if text is None:
+                    continue
+                label = font.render(text, True, color)
+                shadow = font.render(text, True, (20, 20, 20))
+                spot = label.get_rect(midtop=(centerx, top))
+                window.blit(shadow, spot.move(2, 2))
+                window.blit(label, spot)
+                top = spot.bottom + 2
+        coins = self._coin_font.render(str(self.coins), True, Yellow)
+        shadow = self._coin_font.render(str(self.coins), True, (20, 20, 20))
+        x, y = self._coin_pos
+        radius = coins.get_height() // 2
+        pygame.draw.circle(window, Yellow, (x + radius, y + radius), radius)
+        pygame.draw.circle(window, (150, 110, 0), (x + radius, y + radius), radius, 2)
+        window.blit(shadow, (x + 2 * radius + 10, y + 2))
+        window.blit(coins, (x + 2 * radius + 8, y))
 
     def _draw_core(self, window) -> None:
         # The shared base: an outline over the map's 2x2 pad, so it reads as the thing
@@ -707,6 +848,7 @@ class GameplayScene(Scene):
     def set_core_hp(self, hp: int) -> None:
         """The server's value of the base's HP."""
         self.core_hp = hp
+        self._refresh_shop()
 
     def game_over(self, survived_ms: int) -> None:
         """The base is destroyed: show the end screen with the time the match lasted.
@@ -716,6 +858,11 @@ class GameplayScene(Scene):
         self._game_over_ms = survived_ms
         self.core_hp = 0
         self.player.is_shooting = False
+        self.break_ms = 0.0  # the base fell: no "wave cleared" over the end screen
+        self.close_shop()
+        self._game_over_panel["game_over"]["wave"].set_text(
+            f"Wave reached: {self.wave}"
+        )
         time_text = self._game_over_panel["game_over"]["time"]
         time_text.set_text(f"Time survived: {self.format_survived(survived_ms)}")
 
@@ -733,14 +880,92 @@ class GameplayScene(Scene):
         # runs its own AI.
         mob.is_network = self.game.mode == Mode.ONLINE
 
-    def hit_mob(self, mob, damage) -> None:
-        # Online the server owns mob HP, so just report the hit; offline we apply
-        # it locally (and keep the old hit-stun).
+    def hit_mob(self, mob, damage, shooter) -> None:
+        # Online the server owns mob HP, so just report the hit, and only for our own
+        # bullets: every client flies every player's bullets, so the server hears of a hit
+        # from the shooter alone, and that is who a kill pays. Offline we apply it locally
+        # (and keep the old hit-stun) and pay the kill ourselves.
         if self.game.mode == Mode.ONLINE:
-            self.game.client.send(Command.HIT_MOB, (mob.id, damage))
+            if shooter.is_local:
+                self.game.client.send(Command.HIT_MOB, (mob.id, damage))
+            return
+        was_alive = mob.alive  # a bullet can still meet a zombie killed this frame
+        mob.velocity = Vec(0, 0)
+        mob.lose_hp(damage)
+        if was_alive and not mob.alive:
+            self.set_coins(self._room.economy.earn(self._info.id, COINS_PER_KILL))
+
+    # The wave loop (the server's messages online, the offline room's state otherwise)
+
+    @property
+    def in_break(self) -> bool:
+        return self.break_ms > 0
+
+    def set_wave(self, wave: int, break_ms: int) -> None:
+        """The wave being fought (or just cleared, in a break) and the milliseconds of the
+        break left. A new wave counts toward the player's best."""
+        new_wave = wave != self.wave
+        self.wave, self.break_ms = wave, float(break_ms)
+        if new_wave and wave > 0:
+            self.game.record_wave(wave)
+        if not self.in_break:
+            self.close_shop()
+
+    def set_coins(self, coins: int) -> None:
+        self.coins = coins
+        self._refresh_shop()
+
+    def set_upgrades(self, player_id: int, counts: economy.Counts) -> None:
+        """What a player has bought (their gun and health follow it)."""
+        self.upgrades[player_id] = counts
+        player = (
+            self.player
+            if player_id == self.player.id
+            else self.players.get_player_with_id(player_id)
+        )
+        if player:  # a remote player we have not seen yet gets them when first seen
+            player.set_upgrades(counts)
+        if player_id == self.player.id:
+            self._refresh_shop()
+
+    def _refresh_shop(self) -> None:
+        counts = self.upgrades.get(self.player.id, economy.NO_PURCHASES)
+        self._shop.refresh(self.coins, counts, core_full=self.core_hp >= CORE_MAX_HP)
+
+    def open_shop(self) -> None:
+        if self.in_break and self.player.alive and not self._paused:
+            self.shop_open = True
+            self._shop.set_message("", True)
+            self._refresh_shop()
+
+    def close_shop(self) -> None:
+        self.shop_open = False
+
+    def toggle_shop(self) -> None:
+        if self.shop_open:
+            self.close_shop()
         else:
-            mob.velocity = Vec(0, 0)
-            mob.lose_hp(damage)
+            self.open_shop()
+
+    def buy(self, item: str) -> None:
+        """Ask for `item`: the server decides online, the room itself offline."""
+        if self.game.mode == Mode.ONLINE:
+            self.game.client.send(Command.BUY, item)
+            return
+        reason = self._room.buy(self._info.id, item)
+        if not reason:
+            self.set_coins(self._room.economy.balance(self._info.id))
+            self.set_upgrades(self._info.id, self._room.economy.counts(self._info.id))
+            self.core_hp = self._room.core_hp
+            self._refresh_shop()
+        self.purchase_result(item, reason)
+
+    def purchase_result(self, item: str, reason: str) -> None:
+        """The answer to a purchase: "" when it went through, else why not."""
+        if reason:
+            self._shop.set_message(shop_panel.REFUSALS.get(reason, "Refused"), False)
+        else:
+            self._shop.set_message(f"Bought: {shop_panel.NAMES.get(item, item)}", True)
 
     def update_mobs(self, mobs) -> None:
         for mob_id, position, hp in mobs:
@@ -768,6 +993,8 @@ class GameplayScene(Scene):
         if info is None:
             return None
         player = self.players.add_player(info, Yellow)
+        if player_id in self.upgrades:
+            player.set_upgrades(self.upgrades[player_id])
         self._alive_by_id.setdefault(player_id, True)
         # Show the late joiner in the top-right roster too (built from the room
         # snapshot, which may predate their join).

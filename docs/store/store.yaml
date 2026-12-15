@@ -151,14 +151,15 @@ description:
           - "**PLAY OFFLINE:** a solo match, no server needed."
           - "**HOST:** run a room on your own computer, then create it. Friends can join it, even while the match is running."
           - "**CONNECT:** join a friend's room by their IP address, from the room list or with its room ID."
-      - p: The match is set in the Outpost, a small town with a base in the middle that everyone protects. Zombies come in from the edges of the map and head for the base, steering around the houses, and turn on any player who gets close. The base has 1000 HP and every zombie at it takes a bite each second; when it falls, the match is over and the screen shows how long you survived. If you go down you can respawn after a few seconds, or watch a teammate.
+      - p: The match is set in the Outpost, a small town with a base in the middle that everyone protects. Zombies come in from the edges of the map and head for the base, steering around the houses, and turn on any player who gets close. The base has 1000 HP and every zombie at it takes a bite each second. They come in waves, each bigger, tougher and faster than the last, with a 20 second break between them. Every kill pays you 5 coins, and in a break you can open the shop (`B`) to repair the base or buy a stronger gun, a faster gun or more health. When the base falls, the match is over and the screen shows the wave you reached and how long you survived; the main menu keeps your best wave. If you go down you can respawn after a few seconds, or watch a teammate.
   - heading: Features
     blocks:
       - ul:
           - "**8 playable characters**, WASD and mouse aim, hold the button to keep firing."
           - "**Up to 4 players** in a room, with a room list and join in progress."
-          - "**A town to defend:** houses, a shared base with an HP bar, and a time-survived score."
-          - "**Endless zombies** that head for the base, chase a player who comes close and find their way around walls."
+          - "**A town to defend:** houses, a shared base with an HP bar, and the wave you reached."
+          - "**Endless waves and a shop:** coins from kills, a break between waves, repairs and upgrades."
+          - "**Zombies** that head for the base, chase a player who comes close and find their way around walls."
           - "**Sound for every shot, hit and kill**, quieter the farther away it is."
           - "**An Android version** with on-screen touch controls."
   - heading: Controls
@@ -167,6 +168,7 @@ description:
           - "**Move:** WASD or the arrow keys."
           - "**Aim:** the mouse."
           - "**Shoot:** left click (hold to keep firing)."
+          - "**Shop (in a break):** `B` or the SHOP button; `1` to `4` buy; `Esc` closes it."
           - "**Pause:** the pause button, top left. **Leave the match:** `Esc`. **Fullscreen:** `F11`."
   - heading: Multiplayer
     blocks:

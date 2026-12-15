@@ -26,13 +26,19 @@ def is_android() -> bool:
     return bool(os.environ.get("ANDROID_ARGUMENT"))
 
 
+def is_touch() -> bool:
+    """True when the game is played by touch: on Android, or on desktop with STANDOFF_TOUCH
+    set so the on-screen controls can be play-tested with the mouse."""
+    return is_android() or bool(os.environ.get("STANDOFF_TOUCH"))
+
+
 def make_controls(*, size, assets, get_keys, get_mouse_pos) -> Controls:
     """Pick the input backend for this device.
 
     Touch on Android, or on desktop when STANDOFF_TOUCH is set so the on-screen
     controls can be play-tested with the mouse before there's a phone in hand.
     """
-    if is_android() or os.environ.get("STANDOFF_TOUCH"):
+    if is_touch():
         return TouchControls(size, assets)
     return KeyboardMouseControls(get_keys, get_mouse_pos)
 

@@ -27,6 +27,7 @@ class Command:
     # match already in progress (server replies with START_GAME + the live mobs).
     JOIN_GAME = "!JOIN_GAME"
     HIT_MOB = "!HIT_MOB"  # a client's bullet hit a mob; server owns the HP/kill
+    BUY = "!BUY"  # buy a shop item (the name); the server checks and answers PURCHASE_RESULT
 
     # Server -> Client (state pushes)
     SET_PLAYER_COUNT = "!SET_PLAYER_COUNT"
@@ -38,6 +39,14 @@ class Command:
     # with the milliseconds it held. The server owns both.
     BASE_HP = "!BASE_HP"
     GAME_OVER = "!GAME_OVER"
+    # The wave loop, all owned by the server: the wave number with the break's milliseconds
+    # left (0 while it is fought), the receiver's coins (the shooter's, or the room's with a
+    # shared purse), a player's purchase counts (to the whole room: they change what the
+    # player's gun and health are), and the answer to a BUY.
+    WAVE = "!WAVE"
+    COINS = "!COINS"
+    UPGRADES = "!UPGRADES"
+    PURCHASE_RESULT = "!PURCHASE_RESULT"
 
     # Bidirectional (sent by one side, relayed/echoed by the other)
     LEAVE_ROOM = "!LEAVE_ROOM"

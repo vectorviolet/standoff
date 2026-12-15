@@ -72,6 +72,7 @@ MOB = {
     "size": 1,
     "target_base": [100, 100],
     "hp": 100,
+    "max_hp": 100,
 }
 ROOM_SUMMARY = {
     "id": 1,
@@ -108,6 +109,10 @@ TO_CLIENT = {
     Command.KILL_MOB: 5,
     Command.BASE_HP: 640,
     Command.GAME_OVER: 95_000,
+    Command.WAVE: [4, 12_000],
+    Command.COINS: 45,
+    Command.UPGRADES: [3, [0, 1, 2, 1]],
+    Command.PURCHASE_RESULT: ["damage", "coins"],
     Command.DISCONNECT: 3,
 }
 
@@ -125,6 +130,7 @@ TO_SERVER = {
     Command.SHOOT: 1,
     Command.UPDATE_PLAYER: [1, [10, 20], 30.5, True],
     Command.HIT_MOB: [1, 20],
+    Command.BUY: "damage",
 }
 
 

@@ -160,7 +160,12 @@ class MobInfo:
             self.size,
             self.target_player,
         ) = mob_id, room, target_base, position, 1, target_player
-        self.hp = MOB_MAX_HP  # server-authoritative; clients display, don't decide
+        # Server-authoritative; clients display, don't decide. max_hp is what a full
+        # bar means: it grows with the wave (gameplay.waves.zombie_hp).
+        self.hp = self.max_hp = MOB_MAX_HP
+        # Server and offline only (a client's zombie follows the server's positions):
+        # what the zombie's speed is multiplied by (gameplay.waves.zombie_speed_scale).
+        self.speed_scale = 1.0
         # Server only: when (time.monotonic) this zombie last hit the shared base.
         self.last_core_attack = float("-inf")
 
@@ -176,6 +181,7 @@ class MobInfo:
             if self.target_base is not None
             else None,
             "hp": self.hp,
+            "max_hp": self.max_hp,
         }
 
     @classmethod
@@ -190,11 +196,16 @@ class MobInfo:
             _as_point(_require(data, "position")),
         )
         size = data.get("size", 1)
-        hp = data.get("hp", mob.hp)
+        # 0.2.1 sends no max_hp: a full bar is the base HP.
+        max_hp = data.get("max_hp", MOB_MAX_HP)
+        hp = data.get("hp", max_hp)
         if not is_int(size, 1, MAX_SIZE):
             raise ValueError(f"size must be a small integer, got {size!r}")
         if not is_number(hp, MAX_HP):
             raise ValueError(f"hp must be a number, got {hp!r}")
+        if not is_number(max_hp, MAX_HP) or max_hp <= 0:
+            raise ValueError(f"max_hp must be a positive number, got {max_hp!r}")
         mob.size = size
         mob.hp = hp
+        mob.max_hp = max_hp
         return mob

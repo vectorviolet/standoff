@@ -1,9 +1,9 @@
 # 0003. Network events are handled on the main loop
-<!-- index | refs: #37, #40, PR #39 -->
+<!-- index | refs: #37, #40, #47, PR #39, PR #50 -->
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
-- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [PR #39](https://github.com/vectorviolet/standoff/pull/39)
+- **Issues / PRs:** [#37](https://github.com/vectorviolet/standoff/issues/37), [#40](https://github.com/vectorviolet/standoff/issues/40), [#47](https://github.com/vectorviolet/standoff/issues/47), [PR #39](https://github.com/vectorviolet/standoff/pull/39), [PR #50](https://github.com/vectorviolet/standoff/pull/50)
 
 ## Context
 
@@ -63,6 +63,10 @@ zombies from a thread of its own.
   `CHARACTER_LIST`), and a `PlayerInfo` decoded with an unknown character gets the default one.
 - Handlers run on the main thread, so a message for a match that is over finds `gameplay` set to `None` and
   does nothing.
+- The wave loop (#47) is the server's: `Room` holds the match's `WaveClock` and `Economy`, `handle_room`
+  advances them every tick, and a client only shows what `WAVE`, `COINS`, `UPGRADES` and `PURCHASE_RESULT`
+  say (a purchase is a `BUY` request, never a client-side change). A kill and a purchase run on a
+  connection thread, so `Economy` and the base's repair take a lock of their own.
 - A `START_GAME` carries no room, so the client can't check it against the room. `Game` remembers instead
   that it asked to leave (`request_leave_room()`, from the Leave Room button and `leave_match()`) until the
   server's `LEAVE_ROOM` answer arrives, and drops a `START_GAME` that comes in between: the server sent it
@@ -121,17 +125,22 @@ question (not a shape one) that only the safety net covers.
 | | | position | Rect (client), squared in the mob simulation (server) | two numbers within +-100000 |
 | | | angle | `rotate()` | number within +-100000 |
 | | | alive | targeting, death state | optional bool (0.2.1 omits it) |
-| `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000 |
+| `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000. Only the shooter's own client sends it, so the sender is who a kill pays; a mob of another room is ignored, and the damage is cut to what the sender's purchases allow (`gameplay.economy.bullet_damage`) |
+| `BUY` | to server | item | `Room.buy`: the item's price and effect | text of 1 to 32 characters; a name that is not a shop item is answered with a refusal, not dropped |
 | `LIST_ROOMS`, `LEAVE_ROOM`, `GET_READY`, `GET_UNREADY`, `JOIN_GAME`, `START_GAME`, `DISCONNECT` | to server | none | | the value is ignored |
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |
 | `UPDATE_ROOM` | to client | player | `player_info`, room page, roster, match build | a `PlayerInfo` or `False`; id integer, name cleaned, character known, sizes 1 to 64, points inside the world, room a `Room` |
 | | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players, optional bool `started` (0.2.1 omits it). A base number the client's own map lacks is a game-data question: net |
-| `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000; a known id refreshes the mob |
+| `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000, optional `max_hp` above 0 and within 1,000,000 (0.2.1 omits it: the base HP); a known id refreshes the mob |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
 | `KILL_MOB` | to client | mob id | lookup | integer |
 | `BASE_HP` | to client | hp | the base's HP bar (maps with a shared base) | integer 0 to 1,000,000; sent when it changes and to a player who joins a running match |
 | `GAME_OVER` | to client | survived ms | the end screen's time | integer 0 to 2^31-1; sent once when the base reaches 0 |
+| `WAVE` | to client | wave, break ms | the HUD's wave line and break countdown, the shop (open in a break only) | two integers: the wave 0 to 1,000,000 (the one being fought, or just cleared in a break) and the break's milliseconds left 0 to 3,600,000 (0 while a wave is fought); sent when a wave starts or ends and to a player who joins a running match |
+| `COINS` | to client | coins | the HUD's coin count, which BUY buttons are enabled | integer 0 to 1,000,000,000; sent to the player a kill or a purchase concerns (the whole room with a shared purse) and to a late joiner |
+| `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many); sent to the whole room on a purchase, and to a late joiner for every member |
+| `PURCHASE_RESULT` | to client | item, reason | the shop's message line | two texts of at most 32 characters; the reason is "" for a purchase made, else why not (`coins`, `break`, `full`, `unavailable`, `unknown`; an unknown reason reads "Refused") |
 | `DISCONNECT` | to client | player id | compared with ours, player removal | integer |
 | `START_GAME` | to client | none | builds the scene | dropped without a room, while a match runs and between our leave and its answer |
 | `LEAVE_ROOM` | to client | player | ignored (its arrival is the answer to our leave) | none |

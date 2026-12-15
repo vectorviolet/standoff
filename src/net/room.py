@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import pygame
 import random
+import threading
 
+from gameplay.economy import Economy
 from gameplay.pathfinding import Outpost
+from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
 from util.constants import (
     CORE_MAX_HP,
     CORE_REACH,
     CORE_SIZE,
     MAX_ROOM_SIZE,
-    SPAWN_RATE,
+    SHOP_ITEMS,
+    SHOP_REPAIR_HP,
     TILE_WIDTH,
     TILE_HEIGHT,
 )
@@ -61,13 +65,18 @@ class Room(list[PlayerInfo]):
         # the offline match) and reaches online clients in BASE_HP messages.
         self.outpost = outpost
         self.core_hp = CORE_MAX_HP
+        self._core_lock = (
+            threading.Lock()
+        )  # the sim thread hurts it, a buyer repairs it
         # Milliseconds the match has run (counted by the simulation, not wall time,
         # so a paused offline match does not count the pause).
         self.survived_ms = 0.0
 
-        # Mob spawner
+        # The match's waves, and the coins and purchases of its players (server and
+        # offline: a client only shows what the server tells it).
+        self.waves = WaveClock()
+        self.economy = Economy()
         self.mob_id = 0
-        self.last_spawn = 0
 
     # Roster management. The room owns base-slot assignment because it owns
     # base_points; PlayerInfo just carries the resulting back-ref. Callers guard
@@ -118,42 +127,70 @@ class Room(list[PlayerInfo]):
     def damage_core(self, amount: int) -> None:
         """Take `amount` off the base's HP, which never goes below 0."""
         assert self.has_core, "this map has no shared base"
-        self.core_hp = max(0, self.core_hp - amount)
+        with self._core_lock:
+            self.core_hp = max(0, self.core_hp - amount)
 
     def reset_core(self) -> None:
         """A fresh match: full base HP and a clean clock."""
         self.core_hp = CORE_MAX_HP
         self.survived_ms = 0.0
 
-    def handle_spawner(self, spawn_func) -> None:
-        now = pygame.time.get_ticks()
+    def reset_match(self) -> None:
+        """A fresh match: the base whole, the clock at 0, wave 1 next, nobody has coins."""
+        self.reset_core()
+        self.waves = WaveClock()
+        self.economy.reset()
 
-        if now - self.last_spawn >= SPAWN_RATE:
-            for player in self:
-                if not player.alive:
-                    continue  # dead players stop attracting mobs: no wave at their base
-                assert player.base_point is not None  # set by add_player
-                self.mob_id += 1
-                if self.outpost is not None:
-                    # One shared base: zombies come in at a random edge entrance.
-                    spawn_point = random.choice(self.outpost.entrances)
-                    mob_info = MobInfo(
-                        self.mob_id, self, self.outpost.core, spawn_point
-                    )
-                    self._send_spawn(spawn_func, mob_info)
-                    continue
-                spawn_point = (
-                    player.base_point[0]
-                    + random.choice([-1, +1])
-                    * random.randint(10 * TILE_WIDTH, 20 * TILE_WIDTH),
-                    player.base_point[1]
-                    + random.choice([-1, +1])
-                    * random.randint(10 * TILE_HEIGHT, 20 * TILE_HEIGHT),
-                )
-                mob_info = MobInfo(self.mob_id, self, player.base_point, spawn_point)
-                self._send_spawn(spawn_func, mob_info)
+    def buy(self, player_id: int, item: str) -> str:
+        """The player buys `item` from the shop. Returns "" when it is bought, else why not:
+        "unknown" (no such item), "break" (the shop is open between waves only),
+        "unavailable" (a repair on a map with no shared base), "full" (the base is whole)
+        or "coins". Nothing changes on a refusal."""
+        if item not in SHOP_ITEMS:
+            return "unknown"
+        if not self.waves.in_break:
+            return "break"
+        if item != "repair":
+            return "" if self.economy.spend(player_id, item) else "coins"
+        if not self.has_core:
+            return "unavailable"
+        # The full-base check, the payment and the repair are one step: two buyers can't
+        # both pay for the same missing HP. (Lock order: core, then the economy's own.)
+        with self._core_lock:
+            if self.core_hp >= CORE_MAX_HP:
+                return "full"
+            if not self.economy.spend(player_id, item):
+                return "coins"
+            self.core_hp = min(CORE_MAX_HP, self.core_hp + SHOP_REPAIR_HP)
+        return ""
 
-            self.last_spawn = now
+    def _spawn_one(self, spawn_func, wave: int) -> bool:
+        """Send one zombie of wave `wave` in: at an edge entrance of a map with a shared
+        base, else near a living player's own base. False when nobody is alive to come for."""
+        if self.outpost is not None:
+            target = self.outpost.core
+            spawn_point = random.choice(self.outpost.entrances)
+        else:
+            living = [player for player in self if player.alive]
+            if not living:
+                return False  # dead players stop attracting mobs: no wave at their base
+            player = random.choice(living)
+            assert player.base_point is not None  # set by add_player
+            target = player.base_point
+            spawn_point = (
+                target[0]
+                + random.choice([-1, +1])
+                * random.randint(10 * TILE_WIDTH, 20 * TILE_WIDTH),
+                target[1]
+                + random.choice([-1, +1])
+                * random.randint(10 * TILE_HEIGHT, 20 * TILE_HEIGHT),
+            )
+        self.mob_id += 1
+        mob_info = MobInfo(self.mob_id, self, target, spawn_point)
+        mob_info.hp = mob_info.max_hp = zombie_hp(wave)
+        mob_info.speed_scale = zombie_speed_scale(wave)
+        self._send_spawn(spawn_func, mob_info)
+        return True
 
     def _send_spawn(self, spawn_func, mob_info) -> None:
         if self.is_online:
@@ -161,8 +198,15 @@ class Room(list[PlayerInfo]):
         else:
             spawn_func(mob_info)
 
-    def update(self, spawn_func) -> None:
-        self.handle_spawner(spawn_func)
+    def update(self, spawn_func, dt_ms: float, zombies_alive: int) -> None:
+        """Run the match's waves for `dt_ms` of play. `spawn_func` takes (room, mob) online
+        and just the mob offline; `zombies_alive` counts the room's zombies before this call."""
+        self.waves.update(
+            dt_ms,
+            len(self),
+            zombies_alive,
+            lambda wave: self._spawn_one(spawn_func, wave),
+        )
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt
