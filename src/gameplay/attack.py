@@ -1,0 +1,99 @@
+"""A zombie's attack as an explicit state: chase -> wind-up -> hit -> cooldown (#52).
+
+Pure rules with no pygame and no sockets, so the server's simulation, the offline game and a
+client that follows the server all use the same one. `Attack.update` decides (whoever
+simulates the zombie calls it every tick); `Attack.follow` and `Attack.set_code` only show
+what somebody else decided (a client that is told the server's state).
+
+A zombie in reach of its target stops and winds up. When the wind-up is over the hit lands
+once and the cooldown starts; when that is over the zombie chases (or winds up again). A
+wind-up is canceled when its target leaves reach or changes (a player coming into range pulls
+a zombie off the base).
+"""
+
+from __future__ import annotations
+
+CHASE = "chase"
+WINDUP = "windup"
+COOLDOWN = "cooldown"
+
+# The state on the wire (MOB_ATTACKS): what a client needs to show the lunge and to land a hit
+# on a player at the right moment. A zombie that is chasing is simply not listed.
+CODE_CHASE = 0
+CODE_WINDUP_BASE = 1
+CODE_WINDUP_PLAYER = 2
+CODE_COOLDOWN = 3
+MAX_CODE = CODE_COOLDOWN
+
+
+class Attack:
+    """One zombie's attack state. `windup_ms` is the zombie type's, `cooldown_ms` is shared."""
+
+    def __init__(self, windup_ms: float, cooldown_ms: float) -> None:
+        self.windup_ms = windup_ms
+        self.cooldown_ms = cooldown_ms
+        self.phase = CHASE
+        self.elapsed = 0.0  # ms in the current phase
+        self.on_player = False  # the wind-up's target: a player (True) or the base
+
+    def reset(self) -> None:
+        """Back to chasing, as if nothing had happened."""
+        self.phase = CHASE
+        self.elapsed = 0.0
+        self.on_player = False
+
+    def update(self, dt_ms: float, in_reach: bool, on_player: bool) -> bool:
+        """Advance by `dt_ms`. `in_reach` is whether the zombie's current target is in reach
+        and `on_player` whether that target is a player (else the base). True when the hit
+        lands in this call."""
+        if self.phase == COOLDOWN:
+            self.elapsed += dt_ms
+            if self.elapsed < self.cooldown_ms:
+                return False
+            self.reset()
+        if self.phase == WINDUP:
+            if not in_reach or on_player != self.on_player:
+                self.reset()  # the player dodged, or something else took the zombie's attention
+            else:
+                self.elapsed += dt_ms
+                if self.elapsed >= self.windup_ms:
+                    self.phase = COOLDOWN
+                    self.elapsed = 0.0
+                    return True
+                return False
+        if self.phase == CHASE and in_reach:
+            self.phase = WINDUP
+            self.elapsed = 0.0
+            self.on_player = on_player
+        return False
+
+    @property
+    def progress(self) -> float:
+        """How far the wind-up is, 0 (not winding up, or just started) to 1 (about to hit)."""
+        if self.phase != WINDUP or self.windup_ms <= 0:
+            return 0.0
+        return min(1.0, self.elapsed / self.windup_ms)
+
+    @property
+    def code(self) -> int:
+        """The state as sent in MOB_ATTACKS."""
+        if self.phase == WINDUP:
+            return CODE_WINDUP_PLAYER if self.on_player else CODE_WINDUP_BASE
+        return CODE_COOLDOWN if self.phase == COOLDOWN else CODE_CHASE
+
+    def set_code(self, code: int) -> None:
+        """Take the server's state (a client does not decide: see `update`)."""
+        if code == self.code:
+            return
+        self.reset()
+        if code == CODE_COOLDOWN:
+            self.phase = COOLDOWN
+        elif code in (CODE_WINDUP_BASE, CODE_WINDUP_PLAYER):
+            self.phase = WINDUP
+            self.on_player = code == CODE_WINDUP_PLAYER
+
+    def follow(self, dt_ms: float) -> None:
+        """Let time pass for a state somebody else decides: the wind-up's progress grows
+        (to the end and no further, the server says when the hit lands)."""
+        if self.phase == WINDUP:
+            self.elapsed = min(self.windup_ms, self.elapsed + dt_ms)

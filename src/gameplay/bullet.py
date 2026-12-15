@@ -32,7 +32,10 @@ class Bullet(GameSprite):
     def update(self) -> None:
         self.move()
 
-        if any(self.rect.colliderect(wall.rect) for wall in self.world.walls):
+        if any(
+            wall.blocks_bullets and self.rect.colliderect(wall.rect)
+            for wall in self.world.walls
+        ):
             self.kill()
             return
 

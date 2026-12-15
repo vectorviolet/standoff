@@ -31,6 +31,7 @@ from net.fields import (
     is_number,
     is_point,
 )
+from gameplay.attack import MAX_CODE
 from net.player_info import MobInfo, PlayerInfo
 from util.constants import SHOP_ITEMS
 
@@ -165,12 +166,22 @@ def check_from_server(command: str, value: Any) -> None:
         )
     elif command == Command.SPAWN:
         _need(isinstance(value, MobInfo), "SPAWN is not a mob")
-    elif command == Command.UPDATE_MOBS:
-        _need(
-            isinstance(value, list) and len(value) <= MAX_MOBS,
-            "UPDATE_MOBS is not a list",
-        )
-        for mob in value:
+    elif command in (Command.UPDATE_MOBS, Command.MOB_ATTACKS):
+        _check_mobs_from_server(command, value)
+    elif command == Command.UPDATE_PLAYER:
+        _player_update(value)
+    else:
+        _check_wave_loop_from_server(command, value)
+
+
+def _check_mobs_from_server(command: str, value: Any) -> None:
+    """The per-tick zombie messages: positions with HP, and the attack states."""
+    _need(
+        isinstance(value, list) and len(value) <= MAX_MOBS,
+        f"{command} is not a list",
+    )
+    for mob in value:
+        if command == Command.UPDATE_MOBS:
             _need(
                 isinstance(mob, (list, tuple))
                 and len(mob) == 3
@@ -179,10 +190,14 @@ def check_from_server(command: str, value: Any) -> None:
                 and is_number(mob[2], MAX_HP),
                 "a mob update needs (id, position, hp)",
             )
-    elif command == Command.UPDATE_PLAYER:
-        _player_update(value)
-    else:
-        _check_wave_loop_from_server(command, value)
+        else:
+            _need(
+                isinstance(mob, (list, tuple))
+                and len(mob) == 2
+                and is_int(mob[0])
+                and is_int(mob[1], 0, MAX_CODE),
+                "a mob attack needs (id, state code)",
+            )
 
 
 def _check_wave_loop_from_server(command: str, value: Any) -> None:

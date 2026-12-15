@@ -34,6 +34,9 @@ class Command:
     UPDATE_ROOM = "!UPDATE_ROOM"
     SPAWN = "!SPAWN"
     UPDATE_MOBS = "!UPDATE_MOBS"  # authoritative mob positions + hp, per tick
+    # Each zombie's attack state (gameplay.attack): (mob id, code) for those winding up or
+    # cooling down, after every UPDATE_MOBS. An older server sends none.
+    MOB_ATTACKS = "!MOB_ATTACKS"
     KILL_MOB = "!KILL_MOB"  # server decided a mob died; clients remove it
     # The shared base (maps with one): its HP when it changes, and the end of the match
     # with the milliseconds it held. The server owns both.

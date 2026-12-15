@@ -22,7 +22,7 @@ from typing import NamedTuple
 import pytmx
 from xml.etree import ElementTree
 
-from util.constants import MOB_HIT_RECT
+from util.constants import CORE_SIZE, MOB_HIT_RECT
 
 # A wall as (left, top, right, bottom) in pixels.
 Box = tuple[float, float, float, float]
@@ -69,6 +69,12 @@ def is_entrance_object(obj) -> bool:
     return (obj.name or "").startswith("entrance")
 
 
+def core_box(center: Point) -> Box:
+    """The solid box of the shared base (CORE_SIZE square) around its center."""
+    half = CORE_SIZE / 2
+    return (center[0] - half, center[1] - half, center[0] + half, center[1] + half)
+
+
 def wall_box(obj) -> Box:
     return (obj.x, obj.y, obj.x + obj.width, obj.y + obj.height)
 
@@ -78,14 +84,21 @@ class NavGrid:
 
     def __init__(self, cols: int, rows: int, tile: int, walls: Iterable[Box]) -> None:
         self.cols, self.rows, self.tile = cols, rows, tile
-        self.walls = tuple(walls)
+        self.walls: tuple[Box, ...] = ()
         self.blocked = bytearray(cols * rows)
         self._cell_walls: dict[int, list[Box]] = {}
-        for wall in self.walls:
-            for cy in range(*self._span(wall[1], wall[3], rows)):
-                for cx in range(*self._span(wall[0], wall[2], cols)):
-                    self.blocked[cy * cols + cx] = 1
-                    self._cell_walls.setdefault(cy * cols + cx, []).append(wall)
+        for wall in walls:
+            self.add_wall(wall)
+
+    def add_wall(self, wall: Box) -> None:
+        """Block `wall` (a box in pixels) too: cells, collision and line of sight."""
+        if wall in self.walls:
+            return
+        self.walls += (wall,)
+        for cy in range(*self._span(wall[1], wall[3], self.rows)):
+            for cx in range(*self._span(wall[0], wall[2], self.cols)):
+                self.blocked[cy * self.cols + cx] = 1
+                self._cell_walls.setdefault(cy * self.cols + cx, []).append(wall)
 
     def _span(self, low: float, high: float, limit: int) -> tuple[int, int]:
         """Cell index range [first, stop) a wall edge pair covers, clamped to the map."""
@@ -195,17 +208,21 @@ class NavGrid:
                     found.extend(self._cell_walls.get(cy * self.cols + cx, ()))
         return found
 
-    def flow_field(self, goal: int, max_cost: float | None = None) -> dict[int, int]:
-        """Map cell index -> next cell index on the cheapest path to `goal`.
+    def flow_field(
+        self, goal: int | Iterable[int], max_cost: float | None = None
+    ) -> dict[int, int]:
+        """Map cell index -> next cell index on the cheapest path to `goal` (one cell, or
+        several: the nearest one counts).
 
         Dijkstra outward from the goal, so each cell's entry points back toward it.
-        The goal is always included, even if its own cell is partly walled. With
+        A goal is always included, even if its own cell is partly walled. With
         `max_cost`, cells farther than that (in cell steps) are left out.
         """
         cols = self.cols
-        cost = {goal: 0.0}
-        field = {goal: goal}
-        heap = [(0.0, goal)]
+        goals = [goal] if isinstance(goal, int) else list(goal)
+        cost = {g: 0.0 for g in goals}
+        field = {g: g for g in goals}
+        heap = [(0.0, g) for g in goals]
         while heap:
             dist, current = heapq.heappop(heap)
             if dist > cost[current]:
@@ -254,6 +271,58 @@ class Navigator:
         # Player fields are rebuilt per tile entered, so only the recent ones are kept.
         self._base_fields: dict[int, dict[int, int]] = {}
         self._player_fields: OrderedDict[int, dict[int, int]] = OrderedDict()
+        # The shared base is solid (set_core): the cells it covers, the open cells around
+        # it (where a zombie at the base stands) and the one field that leads to them.
+        self._core_cells: frozenset[int] = frozenset()
+        self._core_ring: frozenset[int] = frozenset()
+        self._core_field: dict[int, int] | None = None
+
+    def set_core(self, center: Point) -> None:
+        """Make the shared base around `center` a solid block (like a wall) for walking and
+        for routes. Zombies then aim for the open cells around it, not for its center."""
+        grid = self.grid
+        box = core_box(center)
+        grid.add_wall(box)
+        covered = {
+            cy * grid.cols + cx
+            for cy in range(*grid._span(box[1], box[3], grid.rows))
+            for cx in range(*grid._span(box[0], box[2], grid.cols))
+        }
+        ring = set()
+        for index in covered:
+            cy, cx = divmod(index, grid.cols)
+            for dx, dy, _step in _STEPS:
+                if grid.is_open(cx + dx, cy + dy):
+                    ring.add((cy + dy) * grid.cols + cx + dx)
+        self._core_cells = frozenset(covered)
+        self._core_ring = frozenset(ring)
+        self._core_field = None
+        self._base_fields.clear()
+
+    def _toward_core(self, position: Point, target: Point) -> Point:
+        """Unit vector toward the solid base: along the route to the cells around it, then
+        straight at it (walking into it stops the zombie flush against its side)."""
+        grid = self.grid
+        cell = grid.cell_of(position)
+        index = cell[1] * grid.cols + cell[0]
+        dx, dy = target[0] - position[0], target[1] - position[1]
+        dist = math.hypot(dx, dy)
+        direct = (dx / dist, dy / dist) if dist > 1e-6 else (0.0, 0.0)
+        if (
+            index in self._core_ring
+            or index in self._core_cells
+            or not grid.in_bounds(*cell)
+        ):
+            return direct
+        if self._core_field is None:
+            self._core_field = grid.flow_field(self._core_ring)
+        nxt = self._core_field.get(index)
+        if nxt is None:
+            return direct
+        wx, wy = grid.center_of(nxt)
+        wx, wy = wx - position[0], wy - position[1]
+        wdist = math.hypot(wx, wy)
+        return (wx / wdist, wy / wdist) if wdist > 1e-6 else direct
 
     def _field(self, goal: int, chasing: bool) -> dict[int, int]:
         if not chasing:
@@ -276,7 +345,8 @@ class Navigator:
     ) -> Point:
         """Unit vector from `position` toward `target`, routed around walls.
 
-        `chasing` is True for a moving target (a player) and False for a base.
+        `chasing` is True for a moving target (a player) and False for a base. A base made
+        solid with `set_core` is approached through the cells around it.
         Returns (0, 0) once basically on the target. With no known path (the mob
         is off the map or in a wall cell, or the target is out of the chase field's
         reach) it heads straight for the target and wall collision does the rest.
@@ -293,6 +363,12 @@ class Navigator:
 
         cell = grid.cell_of(position)
         goal_cell = grid.cell_of(target)
+        if (
+            not chasing
+            and self._core_cells
+            and goal_cell[1] * grid.cols + goal_cell[0] in self._core_cells
+        ):
+            return self._toward_core(position, target)
         if cell == goal_cell or not grid.in_bounds(*goal_cell):
             return direct
         if dist <= LINE_OF_SIGHT_TILES * grid.tile and grid.line_clear(

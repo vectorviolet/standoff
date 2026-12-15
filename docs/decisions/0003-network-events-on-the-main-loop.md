@@ -70,6 +70,15 @@ zombies from a thread of its own.
 - The zombie types (#48) are the server's choice: `Room` picks each wave's mix and `MobInfo.kind` travels in
   `SPAWN`; the client derives the sprite, hit box and damage from the name, and a kill's coins come from the
   server's own table (`ZOMBIE_KINDS`), never from the client.
+- The zombies' attack state (#52) is the server's: `GameServer._simulate_mobs` runs `gameplay.attack.Attack`
+  for every zombie (chase, wind-up, hit, cooldown), takes the hit on the base off itself and, after each
+  `UPDATE_MOBS`, sends `MOB_ATTACKS`: `(mob id, code)` for the zombies that are winding up (on the base or on a
+  player) or cooling down; a chasing zombie is not listed. A client shows the lunge from the code and applies a
+  hit on its players when a wind-up on a player turns into a cooldown, so the hit on a player is still applied
+  on the clients, now at the server's moment. It is a message of its own, not a fourth field of `UPDATE_MOBS`,
+  because a 0.2.1 client drops a mob update that does not have exactly three values. A server that sends none
+  (an older one) leaves `GameplayScene.server_attacks` false and the client decides its hits on players from
+  its own view; the first `MOB_ATTACKS` switches that off.
 - A `START_GAME` carries no room, so the client can't check it against the room. `Game` remembers instead
   that it asked to leave (`request_leave_room()`, from the Leave Room button and `leave_match()`) until the
   server's `LEAVE_ROOM` answer arrives, and drops a `START_GAME` that comes in between: the server sent it
@@ -137,6 +146,7 @@ question (not a shape one) that only the safety net covers.
 | | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players, optional bool `started` (0.2.1 omits it). A base number the client's own map lacks is a game-data question: net |
 | `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000, optional `max_hp` above 0 and within 1,000,000 (0.2.1 omits it: the base HP), optional `kind`, one of the names in `ZOMBIE_KINDS` (`normal`, `runner`, `tank`, `boss`; an older server omits it: a normal zombie; any other value drops the message); a known id refreshes the mob. Size, damage and the tint come from the kind, not the wire |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
+| `MOB_ATTACKS` | to client | (id, code) | the lunge and the moment of a hit on a player | at most 10000 entries, integer id, code an integer 0 to 3 (1 wind-up on the base, 2 wind-up on a player, 3 cooldown after a hit); sent after every `UPDATE_MOBS`, an older server sends none |
 | `KILL_MOB` | to client | mob id | lookup | integer |
 | `BASE_HP` | to client | hp | the base's HP bar (maps with a shared base) | integer 0 to 1,000,000; sent when it changes and to a player who joins a running match |
 | `GAME_OVER` | to client | survived ms | the end screen's time | integer 0 to 2^31-1; sent once when the base reaches 0 |

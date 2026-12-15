@@ -33,8 +33,9 @@ from gameplay.pathfinding import (
 from gameplay.economy import bullet_damage
 from gameplay.zombies import kind_of
 from util.constants import (
-    CORE_ATTACK_COOLDOWN,
+    ATTACK_REACH,
     MOB_HIT_RECT,
+    PLAYER_HIT_RECT,
     MOB_SPEEDS,
     RANGE_RADIUS,
     AVOID_RADIUS,
@@ -480,6 +481,8 @@ class GameServer:
         navigator = self._load_navigator(map_name)
         map_bases = self._load_bases(map_name)
         outpost = self._load_outpost(map_name)
+        if outpost is not None:
+            navigator.set_core(outpost.core)  # the base is solid, like a wall
         numbers = {base_number(key) for key in base_points}
         if None in numbers or not numbers <= set(map_bases):
             raise ValueError(f"base numbers do not match the map {map_name!r}")
@@ -642,10 +645,18 @@ class GameServer:
             )
             cx, cy = navigator.direction(mob.position, target, chasing, half_w)
 
-            if shared_base and self._at_core(room, mob, half_w, half_h):
-                self._hit_core(room, mob)
-                if not chasing:
-                    continue  # at the base: stand and hit it
+            # Chase -> wind-up -> hit -> cooldown. In reach of its target (a player in
+            # range, else the shared base) the zombie stands and attacks; a hit on the
+            # base is taken off here, one on a player is applied by the clients.
+            in_reach = (
+                self._player_in_reach(target, half_w, half_h, mob.position)
+                if chasing
+                else shared_base and self._at_core(room, mob, half_w, half_h)
+            )
+            if mob.attack.update(dt * 1000, in_reach, chasing) and not chasing:
+                room.damage_core(kind_of(mob.kind).damage)
+            if in_reach:
+                continue
 
             dir_x = cx + MOB_SEPARATION * sep_x[i]
             dir_y = cy + MOB_SEPARATION * sep_y[i]
@@ -682,14 +693,28 @@ class GameServer:
         return room.reaches_core(box)
 
     @staticmethod
-    def _hit_core(room: Room, mob) -> None:
-        """One zombie's hit on the shared base, at most once per CORE_ATTACK_COOLDOWN."""
-        now = time.monotonic()
-        if now - mob.last_core_attack >= CORE_ATTACK_COOLDOWN / 1000:
-            mob.last_core_attack = now
-            room.damage_core(kind_of(mob.kind).damage)
+    def _player_in_reach(
+        player_position, half_w: float, half_h: float, position
+    ) -> bool:
+        """True if a zombie's box (centered at `position`) is within ATTACK_REACH of the
+        box of a player at `player_position`."""
+        box = pygame.Rect(0, 0, round(2 * half_w), round(2 * half_h))
+        box.center = (round(position[0]), round(position[1]))
+        player = PLAYER_HIT_RECT.copy()
+        player.center = (round(player_position[0]), round(player_position[1]))
+        return box.inflate(2 * ATTACK_REACH, 2 * ATTACK_REACH).colliderect(player)
 
     def _broadcast_mobs(self, room: Room) -> None:
-        mobs = [(mob.id, mob.position, mob.hp) for mob in self._room_mobs(room)]
-        if mobs:
-            self._send(room, Command.UPDATE_MOBS, mobs)
+        live = self._room_mobs(room)
+        if not live:
+            return
+        self._send(
+            room, Command.UPDATE_MOBS, [(mob.id, mob.position, mob.hp) for mob in live]
+        )
+        # Every tick, even with nobody attacking: a client takes the first one as "this
+        # server decides the attacks" (an older server never sends it).
+        self._send(
+            room,
+            Command.MOB_ATTACKS,
+            [(mob.id, mob.attack.code) for mob in live if mob.attack.code],
+        )
