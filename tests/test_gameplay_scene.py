@@ -81,6 +81,7 @@ class FakePlayer:
         self.controls = None
         self.position = Vec(0, 0)
         self.death_sound = "player_death"
+        self.weapon = "pistol"
         self.update_calls = 0
         self.shoot_calls = 0
         self.aim_calls = 0
@@ -100,6 +101,9 @@ class FakePlayer:
 
     def set_alive(self, value):
         self.alive = value
+
+    def set_weapon(self, weapon):
+        self.weapon = weapon
 
     def set_hp(self, value):
         self.hp = value
@@ -176,6 +180,10 @@ class FakeControls:
 
     @staticmethod
     def take_place_request():
+        return False
+
+    @staticmethod
+    def take_weapon_request():
         return False
 
     def draw(self, window):
@@ -280,7 +288,7 @@ def make_scene(**overrides):
     scene.wave = 0
     scene.break_ms = 0.0
     scene.coins = 0
-    scene.upgrades = {}
+    scene.upgrades, scene.weapons = {}, {}
     scene._init_barricades()
     scene.shop_open = False
     scene._shop = FakeShop()

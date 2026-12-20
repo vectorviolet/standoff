@@ -9,6 +9,19 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Weapons in the shop and a perk per character (#26). Everyone starts with the pistol; the shop sells a machine gun
+  (150 coins: 2.5x the fire rate, 60% damage a bullet, a little spread) and a shotgun (200 coins: 5 pellets in a
+  cone, 50% damage each, they vanish after 6 tiles, 1.5x slower), each once (the row then says "Owned"), and a
+  bought gun is in your hand at once. Keys `1` to `3` pick the pistol, machine gun and shotgun (in the shop they buy
+  the row with that number, as before), the mouse wheel cycles through the guns you own, and on Android a button
+  above the fire button does; a label next to the coins names the gun in hand. The gun and the shop's upgrades
+  last the whole match, through death and respawn. The damage and fire-rate upgrades apply to every gun, and the
+  machine pose of each character holds both new guns. Each character has one perk shown under the picture on the
+  character page: Hitman and Soldier +15% damage, Man Blue and Survivor +15% speed, Robot and Old Man +30 max HP,
+  Man Brown and Woman Green +15% fire rate (`WEAPONS`, `CHARACTER_PERKS` and the prices in `src/util/constants.py`;
+  the numbers are first guesses). Online the server owns the weapon in hand: the new `SET_WEAPON` request and
+  `WEAPON` message (shape-checked, fuzzed, in ADR 0003), a gun purchase is refused as `owned` the second time,
+  `UPGRADES` has two more counts (the guns), and a hit is cut to what the shooter's weapon, upgrades and perk allow.
 - Barricades in doorways (#49). A new shop item, 1 barricade for 30 coins (the price never rises; `BARRICADE_*`
   and `SHOP_BASE_PRICE` in `src/util/constants.py`), carried until placed: the HUD shows how many you carry,
   and **E** (a crate button beside the fire button on Android, grayed out at 0) puts one on the tile you face,

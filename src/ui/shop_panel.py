@@ -19,7 +19,9 @@ from util.constants import (
     SHOP_FIRE_RATE_STEP,
     SHOP_ITEMS,
     SHOP_MAX_HP_STEP,
+    SHOP_ONE_TIME,
     SHOP_REPAIR_HP,
+    WEAPONS,
     Gray,
     Green,
     Red,
@@ -38,6 +40,8 @@ NAMES = {
     "fire_rate": "Fire rate",
     "max_hp": "Max HP",
     "barricade": "Barricade",
+    "machine_gun": WEAPONS["machine_gun"].label,
+    "shotgun": WEAPONS["shotgun"].label,
 }
 EFFECTS = {
     "repair": f"+{SHOP_REPAIR_HP} base HP",
@@ -45,6 +49,10 @@ EFFECTS = {
     "fire_rate": f"+{round(SHOP_FIRE_RATE_STEP * 100)}% shots per second",
     "max_hp": f"+{SHOP_MAX_HP_STEP} max HP and heal to full",
     "barricade": f"E places it where you aim ({BARRICADE_HP} HP)",
+    "machine_gun": f"{WEAPONS['machine_gun'].rate:g}x fire rate, "
+    f"{round(WEAPONS['machine_gun'].damage * 100)}% damage",
+    "shotgun": f"{WEAPONS['shotgun'].pellets} pellets at "
+    f"{round(WEAPONS['shotgun'].damage * 100)}%, short range",
 }
 # What a refused purchase says (PURCHASE_RESULT's reason).
 REFUSALS = {
@@ -52,6 +60,7 @@ REFUSALS = {
     "break": "The shop is open between waves",
     "full": "The base is already whole",
     "unavailable": "Not on this map",
+    "owned": "You already own it",
     "unknown": "No such item",
 }
 
@@ -138,8 +147,11 @@ class ShopPanel:
         self.coins, self.counts = coins, counts
         for item, button in self._buy_buttons.items():
             price = item_price(item, bought(counts, item))
-            button.set_label(f"BUY  {price}")
-            button.set_enabled(coins >= price and not (item == "repair" and core_full))
+            owned = item in SHOP_ONE_TIME and bought(counts, item) > 0
+            button.set_label("Owned" if owned else f"BUY  {price}")
+            button.set_enabled(
+                not owned and coins >= price and not (item == "repair" and core_full)
+            )
 
     def handle_event(self, event, mouse, open_shop: bool) -> str | None:
         """Feed an event. Returns CLOSE, an item's name (a BUY click), or None. With the shop
@@ -189,19 +201,20 @@ class ShopPanel:
             name = self._name_font.render(f"{i + 1}  {NAMES[item]}", True, White)
             name_top = top + self._row_h // 6
             window.blit(name, (self.rect.left + pad, name_top))
-            word = "carrying" if item in SHOP_CONSUMABLES else "bought"
-            owned = self._text_font.render(
-                f"{word} {bought(self.counts, item)}", True, Gray
-            )
-            window.blit(
-                owned,
-                owned.get_rect(
-                    midleft=(
-                        self.rect.left + pad + name.get_width() + 16,
-                        name.get_rect(topleft=(0, name_top)).centery,
-                    )
-                ),
-            )
+            if item not in SHOP_ONE_TIME:  # a weapon's button says "Owned" itself
+                word = "carrying" if item in SHOP_CONSUMABLES else "bought"
+                owned = self._text_font.render(
+                    f"{word} {bought(self.counts, item)}", True, Gray
+                )
+                window.blit(
+                    owned,
+                    owned.get_rect(
+                        midleft=(
+                            self.rect.left + pad + name.get_width() + 16,
+                            name.get_rect(topleft=(0, name_top)).centery,
+                        )
+                    ),
+                )
             text = self._text_font.render(EFFECTS[item], True, Gray)
             window.blit(text, (self.rect.left + pad, name_top + name.get_height() + 2))
         if self.message:

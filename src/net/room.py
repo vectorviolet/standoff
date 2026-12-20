@@ -22,6 +22,7 @@ from util.constants import (
     CORE_SIZE,
     MAX_ROOM_SIZE,
     SHOP_ITEMS,
+    SHOP_ONE_TIME,
     SHOP_REPAIR_HP,
     TILE_WIDTH,
     TILE_HEIGHT,
@@ -161,12 +162,18 @@ class Room(list[PlayerInfo]):
     def buy(self, player_id: int, item: str) -> str:
         """The player buys `item` from the shop. Returns "" when it is bought, else why not:
         "unknown" (no such item), "break" (the shop is open between waves only),
-        "unavailable" (a repair on a map with no shared base), "full" (the base is whole)
-        or "coins". Nothing changes on a refusal."""
+        "unavailable" (a repair on a map with no shared base), "full" (the base is whole),
+        "owned" (a weapon the buyer has) or "coins". Nothing changes on a refusal. A bought
+        weapon goes into the buyer's hand."""
         if item not in SHOP_ITEMS:
             return "unknown"
         if not self.waves.in_break:
             return "break"
+        if (
+            item in SHOP_ONE_TIME
+            and economy.bought(self.economy.counts(player_id), item) > 0
+        ):
+            return "owned"
         if item != "repair":
             return "" if self.economy.spend(player_id, item) else "coins"
         if not self.has_core:

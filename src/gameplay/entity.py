@@ -69,9 +69,10 @@ class Entity(GameSprite):
         self.set_hp(hp)
         self.set_entity_image(image_path, position, size, tint)
 
-    def set_entity_image(self, image_path, position, size, tint=None) -> None:
-        # `tint` (r, g, b) is multiplied onto the sprite; the result is cached like the scaled
-        # image, so a tinted zombie is made once, not every frame.
+    @staticmethod
+    def scaled_image(image_path, size, tint=None) -> pygame.Surface:
+        """The sprite at `image_path` scaled by `size` (and tinted: `tint`, an (r, g, b), is
+        multiplied onto it). The result is cached, so a tinted zombie is made once."""
         key = (image_path, round(size, 4), tint)
         surface = _SCALED_IMAGE_CACHE.get(key)
         if surface is None:
@@ -81,7 +82,10 @@ class Entity(GameSprite):
             if tint is not None:
                 surface.fill((*tint, 255), special_flags=pygame.BLEND_RGBA_MULT)
             _SCALED_IMAGE_CACHE[key] = surface
-        self.set_image(surface)
+        return surface
+
+    def set_entity_image(self, image_path, position, size, tint=None) -> None:
+        self.set_image(self.scaled_image(image_path, size, tint))
         self.set_position(position)
 
     def set_name(self, value: str, color) -> None:

@@ -33,6 +33,7 @@ from net.fields import (
     is_int,
     is_number,
     is_point,
+    is_weapon,
 )
 from gameplay.attack import MAX_CODE, NO_PLAYER
 from net.player_info import MobInfo, PlayerInfo
@@ -76,6 +77,13 @@ def base_number(key: Any) -> int | None:
     if isinstance(key, str) and key.isascii() and key.isdecimal() and len(key) <= 3:
         return int(key) if int(key) <= MAX_BASES else None
     return None
+
+
+# Client messages that carry one short name: what is wrong when it is not.
+_NAMES_FROM_CLIENT = {
+    Command.BUY: "BUY needs the item's name as short text",
+    Command.SET_WEAPON: "SET_WEAPON needs the weapon's name as short text",
+}
 
 
 def check_from_client(command: str, value: Any, sender_id: int) -> None:
@@ -123,11 +131,12 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
         )
     elif command == Command.PLACE_BARRICADE:
         _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
-    elif command == Command.BUY:
-        # An unknown item is not a bad message: the server answers it with a refusal.
+    elif command in _NAMES_FROM_CLIENT:
+        # An unknown item or weapon is not a bad message: the server answers it with a refusal
+        # (BUY) or with what is in hand (SET_WEAPON).
         _need(
             isinstance(value, str) and 0 < len(value) <= MAX_TAG,
-            "BUY needs the item's name as short text",
+            _NAMES_FROM_CLIENT[command],
         )
 
 
@@ -225,6 +234,14 @@ def _check_wave_loop_from_server(command: str, value: Any) -> None:
             and len(value[1]) == len(SHOP_ITEMS)
             and all(is_int(n, 0, MAX_PURCHASES) for n in value[1]),
             "UPGRADES needs (player id, one purchase count per shop item)",
+        )
+    elif command == Command.WEAPON:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0])
+            and is_weapon(value[1]),
+            "WEAPON needs (player id, a weapon's name)",
         )
     elif command == Command.BARRICADES:
         _need(

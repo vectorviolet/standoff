@@ -8,11 +8,13 @@ from gameplay.game_sprite import GameSprite
 
 
 class Bullet(GameSprite):
-    def __init__(self, source, position, angle) -> None:
+    def __init__(self, source, position, angle, range_px: float | None = None) -> None:
         self.world, self.source = source.world, source
         self.movement_speed = BULLET_SPEED
         self.damage = source.bullet_damage  # what the shooter's upgrades make of it
         self.angle = angle
+        # How much farther it may fly before it vanishes (None: until it hits something).
+        self.range_left = range_px
 
         super().__init__(position, size=(10, 10), layer=BULLET_LAYER)
 
@@ -27,10 +29,16 @@ class Bullet(GameSprite):
         self.world.bullets.append(self)
 
     def move(self) -> None:
-        self.set_position(self.position + self.velocity * self.world.delta_time)
+        step = self.velocity * self.world.delta_time
+        self.set_position(self.position + step)
+        if self.range_left is not None:
+            self.range_left -= step.length()
 
     def update(self) -> None:
         self.move()
+        if self.range_left is not None and self.range_left <= 0:
+            self.kill()
+            return
 
         if any(
             wall.blocks_bullets and self.rect.colliderect(wall.rect)

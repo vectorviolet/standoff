@@ -82,16 +82,19 @@ def test_each_item_starts_at_its_price_and_gets_dearer_with_every_purchase(item,
 
 def test_what_the_purchases_do_to_a_player():
     none = economy.NO_PURCHASES
-    assert bullet_damage(none) == BULLET_DAMAGE
-    assert economy.max_hp(none) == PLAYER_MAX_HP
-    two_damage = (0, 2, 0, 0)
-    assert bullet_damage(two_damage) == round(
+    assert bullet_damage(none, "pistol", "robot") == BULLET_DAMAGE
+    assert economy.max_hp(none, "man_blue") == PLAYER_MAX_HP
+    two_damage = (0, 2, 0, 0, 0, 0, 0)
+    assert bullet_damage(two_damage, "pistol", "robot") == round(
         BULLET_DAMAGE * (1 + 2 * SHOP_DAMAGE_STEP)
     )
-    assert economy.fire_rate_scale((0, 0, 3, 0)) == pytest.approx(
+    assert economy.fire_rate_scale((0, 0, 3, 0, 0, 0, 0)) == pytest.approx(
         1 + 3 * SHOP_FIRE_RATE_STEP
     )
-    assert economy.max_hp((0, 0, 0, 2)) == PLAYER_MAX_HP + 2 * SHOP_MAX_HP_STEP
+    assert (
+        economy.max_hp((0, 0, 0, 2, 0, 0, 0), "man_blue")
+        == PLAYER_MAX_HP + 2 * SHOP_MAX_HP_STEP
+    )
 
 
 # ── the wave clock ───────────────────────────────────────────────────────────
@@ -239,7 +242,7 @@ def test_spending_takes_the_price_counts_it_and_raises_the_next_price():
     bank.earn(1, 500)
 
     assert bank.spend(1, "damage")
-    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0, 0)
+    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0, 0, 0, 0)
     assert bank.price(1, "damage") == item_price("damage", 1)
     assert bank.price(2, "damage") == item_price("damage", 0)  # another player's count
 
@@ -266,8 +269,16 @@ def _in_break(room):
     room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS
 
 
-def test_the_shop_items_are_the_five_in_wire_order():
-    assert SHOP_ITEMS == ("repair", "damage", "fire_rate", "max_hp", "barricade")
+def test_the_shop_items_are_in_wire_order():
+    assert SHOP_ITEMS == (
+        "repair",
+        "damage",
+        "fire_rate",
+        "max_hp",
+        "barricade",
+        "machine_gun",
+        "shotgun",
+    )
 
 
 def test_repairing_adds_two_hundred_hp_and_never_goes_above_the_max():
@@ -446,11 +457,17 @@ def _player(assets):
 def test_upgrades_speed_up_the_gun_and_harden_the_shot(assets):
     player = _player(assets)
 
-    player.set_upgrades((0, 2, 2, 0))
+    counts = (0, 2, 2, 0, 0, 0, 0)
+    player.set_upgrades(counts)
 
-    assert player.bullet_damage == bullet_damage((0, 2, 2, 0))
+    assert player.bullet_damage == bullet_damage(counts, "pistol", player.character)
     assert player.shoot_rate == pytest.approx(
-        SHOOT_RATE / (1 + 2 * SHOP_FIRE_RATE_STEP)
+        SHOOT_RATE
+        / (
+            1
+            + 2 * SHOP_FIRE_RATE_STEP
+            + economy.perk_bonus(player.character, "fire_rate")
+        )
     )
 
 
@@ -485,7 +502,11 @@ def _match(gs):
     gs._on_message(guest, {"command": "!JOIN_ROOM", "value": 1})
     room = gs.room_list[1]
     room.started = True
-    for conn in (host, guest):
+    for conn in (
+        host,
+        guest,
+    ):  # a character with no damage perk: the numbers are the base's
+        gs._players_by_connection[conn].set_character_name("robot")
         conn.sent.clear()
     return host, guest, room
 
@@ -589,7 +610,7 @@ def test_a_purchase_changes_the_buyer_alone_and_is_answered():
     assert host.last_with(Command.PURCHASE_RESULT) is None
     assert guest.last_with(Command.COINS)["value"] == 100 - SHOP_BASE_PRICE["fire_rate"]
     assert host.last_with(Command.COINS) is None  # their coins are their own
-    guest_counts = [_id(gs, guest), [0, 0, 1, 0, 0]]
+    guest_counts = [_id(gs, guest), [0, 0, 1, 0, 0, 0, 0]]
     for conn in (host, guest):  # what a gun is is everyone's business
         assert conn.last_with(Command.UPGRADES)["value"] == guest_counts
     assert room.economy.counts(_id(gs, host)) == economy.NO_PURCHASES
@@ -684,7 +705,7 @@ def test_a_player_who_joins_a_running_match_is_told_the_wave_coins_and_upgrades(
         for m in late.sent
         if m["command"] == Command.UPGRADES
     }
-    assert seen[_id(gs, host)] == [0, 1, 0, 0, 0]
+    assert seen[_id(gs, host)] == [0, 1, 0, 0, 0, 0, 0]
 
 
 def test_the_server_announces_each_wave_and_each_break_to_the_room(monkeypatch):
@@ -765,7 +786,9 @@ def test_an_offline_match_runs_waves_pays_kills_and_opens_the_shop(offline):
     scene.buy("max_hp")
 
     assert scene.coins == 200 - SHOP_BASE_PRICE["max_hp"]
-    assert scene.player.max_hp == PLAYER_MAX_HP + SHOP_MAX_HP_STEP
+    assert scene.player.max_hp == PLAYER_MAX_HP + SHOP_MAX_HP_STEP + economy.perk_bonus(
+        "robot", "max_hp"
+    )
     scene.buy("repair")  # the base is whole
     assert scene._shop.message == "The base is already whole"
     scene.draw()

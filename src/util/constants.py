@@ -111,6 +111,38 @@ CHARACTER_LIST = [
     "woman_green",
 ]
 
+
+# A character's perk (#26): one each, shown under the picture on the character page. `stat` is
+# what it changes: "damage" and "fire_rate" and "speed" are multipliers (amount 0.15 is +15%),
+# "max_hp" adds `amount` hit points.
+@dataclass(frozen=True)
+class Perk:
+    stat: str
+    amount: float
+
+    @property
+    def text(self) -> str:
+        """The perk as the character page shows it, e.g. "+15% damage"."""
+        if self.stat == "max_hp":
+            return f"+{round(self.amount)} max HP"
+        return f"+{round(self.amount * 100)}% {self.stat.replace('_', ' ')}"
+
+
+_DAMAGE_PERK = Perk("damage", 0.15)
+_SPEED_PERK = Perk("speed", 0.15)
+_HEALTH_PERK = Perk("max_hp", 30)
+_FIRE_RATE_PERK = Perk("fire_rate", 0.15)
+CHARACTER_PERKS: dict[str, Perk] = {
+    "hitman": _DAMAGE_PERK,
+    "solider": _DAMAGE_PERK,
+    "man_blue": _SPEED_PERK,
+    "survivor": _SPEED_PERK,
+    "robot": _HEALTH_PERK,
+    "man_old": _HEALTH_PERK,
+    "man_brown": _FIRE_RATE_PERK,
+    "woman_green": _FIRE_RATE_PERK,
+}
+
 # Shooting
 BARREL_OFFSET = Vec(30, 10)
 SHOOT_RATE = 300
@@ -119,6 +151,33 @@ GUN_SPREAD = 5
 BULLET_SPEED = 5
 BULLET_DAMAGE = 10
 FLASH_DURATOION = 40
+
+
+# Weapons (#26). The pistol is everyone's from the start; the others are bought once in the shop
+# (SHOP_BASE_PRICE has their prices) and equipped with the keys 1 to 3, the mouse wheel or the touch
+# button. The numbers are first guesses: the balance is the owner's to tune. The damage and fire-rate
+# upgrades of the shop and a character's perk apply to every weapon.
+@dataclass(frozen=True)
+class Weapon:
+    label: str  # shown in the shop and the HUD
+    rate: float  # shots per second, times the pistol's
+    damage: float  # per bullet, times BULLET_DAMAGE
+    pellets: int  # bullets per shot
+    spread: float  # degrees: each bullet strays up to this far from the aim (a cone for pellets)
+    range_px: float | None  # a bullet vanishes after flying this far; None: it flies on
+    pose: str  # which of a character's sprites holds it ("gun" or "machine")
+
+
+WEAPONS: dict[str, Weapon] = {
+    "pistol": Weapon("Pistol", 1.0, 1.0, 1, GUN_SPREAD, None, "gun"),
+    "machine_gun": Weapon("Machine gun", 2.5, 0.6, 1, 8, None, "machine"),
+    "shotgun": Weapon("Shotgun", 1 / 1.5, 0.5, 5, 18, 6 * TILE_WIDTH, "machine"),
+}
+# Each pellet of a shotgun also strays this many degrees from its place in the cone.
+PELLET_JITTER = 2
+DEFAULT_WEAPON = "pistol"
+# The weapons in the order the keys 1 to 3 and the wheel step through them.
+WEAPON_ORDER = ("pistol", "machine_gun", "shotgun")
 
 # Mob
 MOB_MAX_HP = 100
@@ -188,7 +247,15 @@ COINS_PER_KILL = 5
 # switch: the earning, spending and sending all go through Economy.purse_key).
 SHARED_PURSE = False
 # The shop. SHOP_ITEMS is the order of every list of purchase counts (and of the shop's rows).
-SHOP_ITEMS = ("repair", "damage", "fire_rate", "max_hp", "barricade")
+SHOP_ITEMS = (
+    "repair",
+    "damage",
+    "fire_rate",
+    "max_hp",
+    "barricade",
+    "machine_gun",
+    "shotgun",
+)
 # What the first purchase of each item costs; the n-th costs the base price times
 # (1 + SHOP_PRICE_GROWTH * purchases so far), rounded, counted per player and item.
 SHOP_BASE_PRICE = {
@@ -197,11 +264,16 @@ SHOP_BASE_PRICE = {
     "fire_rate": 50,
     "max_hp": 40,
     "barricade": 30,
+    "machine_gun": 150,
+    "shotgun": 200,
 }
 SHOP_PRICE_GROWTH = 0.2
 # Items you carry and use up (#49), not upgrades: the price never rises, and the item's slot in
 # a player's purchase counts is how many they carry now (a purchase adds one, using one takes one).
 SHOP_CONSUMABLES = ("barricade",)
+# Items bought once (#26): a weapon. The item's slot in a player's purchase counts is 0 or 1, and a
+# second purchase is refused.
+SHOP_ONE_TIME = ("machine_gun", "shotgun")
 # What one purchase gives. Damage and fire rate add to the multiplier (1 + step * purchases).
 SHOP_REPAIR_HP = 200
 SHOP_DAMAGE_STEP = 0.20

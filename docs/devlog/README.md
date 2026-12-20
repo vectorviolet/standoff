@@ -23,6 +23,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-15 | [Waves, coins and a shop between waves](2026-12-15-waves-and-shop.md) | Gameplay, network | #47, #23, PR #50 |
 | 2026-12-15 | [Runner, tank and boss zombies](2026-12-15-zombie-types.md) | Gameplay, network | #48, PR #51 |
 | 2026-12-20 | [Barricades in doorways](2026-12-20-barricades.md) | Gameplay, network | #49, PR #58 |
+| 2026-12-20 | [Weapons in the shop and a perk per character](2026-12-20-weapons-and-perks.md) | Gameplay, network | #26, PR #59 |
 <!-- index:end -->
 
 ## Adding an entry
