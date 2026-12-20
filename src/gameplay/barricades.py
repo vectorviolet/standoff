@@ -193,16 +193,40 @@ class Barricades:
                 raise PlacementRefused(reason)
             return self.add(cell)
 
-    def add(self, cell: Cell) -> Barricade:
+    def add(self, cell: Cell, barricade_id: int | None = None) -> Barricade:
         """Put a barricade on a tile `refusal` accepted (the caller holds `lock` from the
-        check to here, so nothing can have changed)."""
+        check to here, so nothing can have changed). `barricade_id` keeps a server's id on a
+        client's mirror (`mirror`); left out, the next free one is used."""
         with self.lock:
             self.navigator.add_barricade(cell)
-            self._next_id += 1
-            barricade = Barricade(self._next_id, cell, self.hp)
+            if barricade_id is None:
+                self._next_id += 1
+                barricade_id = self._next_id
+            else:
+                self._next_id = max(self._next_id, barricade_id)
+            barricade = Barricade(barricade_id, cell, self.hp)
             self._items[barricade.id] = barricade
             self._by_cell[cell] = barricade.id
             return barricade
+
+    def mirror(self, entries: Iterable[Sequence[int]]) -> None:
+        """A client's copy of the server's barricades, (id, column, row, hp) each and no
+        others, so the placement preview can run the same `refusal` the server will. An entry
+        that is off the map, on a solid tile, or a repeat of an id or tile is skipped: the
+        preview then only misses a refusal, the server stays the one that decides."""
+        with self.lock:
+            self.clear()
+            for barricade_id, column, row, hp in entries:
+                cell = (column, row)
+                grid = self.navigator.grid
+                if (
+                    barricade_id in self._items
+                    or cell in self._by_cell
+                    or not grid.in_bounds(column, row)
+                    or not grid.is_open(column, row)
+                ):
+                    continue
+                self.add(cell, barricade_id).hp = hp
 
     def damage(self, barricade_id: int, amount: int) -> bool:
         """A zombie's hit: take `amount` off the barricade's HP. True when it broke, and it is

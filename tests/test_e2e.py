@@ -622,7 +622,9 @@ def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
     assert both(
         lambda: tuple(host_info.position) == spot and host_scene.player.angle == 0
     )
-    host_scene.place_barricade()
+    host_scene.place_barricade()  # E: the preview
+    assert host_scene.previewing and host_scene.preview_refusal() == ""
+    host_scene.place_barricade()  # E again: place
 
     assert both(lambda: all(len(s.barricade_sprites) == 1 for s in scenes))
     assert host_scene.barricades_carried == 0
@@ -630,6 +632,10 @@ def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
         sprite = next(iter(scene.barricade_sprites.values()))
         assert sprite.cell == (6, 17) and sprite.hp == 20
         assert sprite in scene.walls and not sprite.blocks_bullets
+    # The host's preview knows the server's barricade, so it shows (and refuses) the tile.
+    assert not host_scene.previewing
+    assert host_scene.preview_cell() == (6, 17)
+    assert host_scene.preview_refusal() == "barricade"
 
 
 def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(

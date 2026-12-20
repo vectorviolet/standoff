@@ -170,7 +170,7 @@ description:
           - "**Aim:** the mouse."
           - "**Shoot:** left click (hold to keep firing)."
           - "**Shop (in a break):** `B` or the SHOP button; `1` to `5` buy; `Esc` closes it."
-          - "**Barricade:** `E` places one you carry on the tile you face (on Android, the crate button beside the fire button)."
+          - "**Barricade:** `E` shows where one you carry would go, `E` again places it (on Android, tap the crate button beside the fire button twice)."
           - "**Pause:** the pause button, top left. **Leave the match:** `Esc`. **Fullscreen:** `F11`."
   - heading: Multiplayer
     blocks:

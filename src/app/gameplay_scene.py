@@ -16,6 +16,7 @@ import math
 from typing import TYPE_CHECKING
 
 from util.constants import (
+    BARRICADE_PREVIEW_MS,
     BULLET_BORDER_COLOR,
     CORE_MAX_HP,
     FPS,
@@ -49,8 +50,9 @@ from gameplay.map import Map
 from gameplay.bullet import Bullet
 from gameplay.muzzle_flash import MuzzleFlash
 from gameplay.attack import CODE_CHASE, NO_PLAYER
-from gameplay.barricade_sprite import BarricadeSprite
+from gameplay.barricade_sprite import BarricadeSprite, crate_image
 from gameplay.barricades import (
+    Barricades,
     REASON_BARRICADE,
     REASON_BASE,
     REASON_DEAD,
@@ -81,6 +83,9 @@ from ui.widgets import ShapeButton
 
 if TYPE_CHECKING:
     from app.game import Game
+
+PREVIEW_ALPHA = 128  # the barricade preview is half see-through
+PREVIEW_RED_TINT = (255, 90, 90)  # multiplied onto it when the tile would be refused
 
 # What a refused placement says (PLACE_RESULT's reason).
 PLACE_REFUSALS = {
@@ -142,10 +147,7 @@ class GameplayScene(Scene):
         # client decides its own zombies' hits on players.
         self.server_attacks = False
         self._game_over_ms: int | None = None  # set when the base is destroyed
-        if game.mode == Mode.OFFLINE:
-            # the offline room places on this map, never on a spawn tile
-            self._room.barricades.bind(self.navigator, self.map.spawn_points.values())
-            self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
+        self._bind_barricade_rules()
         self.players = Players(self)
         self.mobs = Mobs(self)
         self.mob_grid = SpatialGrid(AVOID_RADIUS)
@@ -202,6 +204,23 @@ class GameplayScene(Scene):
         self.barricade_sprites: dict[int, BarricadeSprite] = {}
         self._notice = ""  # a short line at the bottom (why a barricade was refused)
         self._notice_until = 0  # pygame ticks
+        # The see-through crate E shows before the second press places it: the milliseconds
+        # left until it goes away by itself (0: no preview).
+        self._preview_left_ms = 0.0
+        self._preview_images: tuple[pygame.Surface, pygame.Surface] | None = None
+
+    def _bind_barricade_rules(self) -> None:
+        """The rules the placement preview checks a tile with, never on a spawn tile: the
+        offline room's own (which also starts its match here), online a copy of the server's
+        barricades (`set_barricades`)."""
+        spawns = self.map.spawn_points.values()
+        if self.game.mode == Mode.OFFLINE:
+            self._barricade_rules = self._room.barricades
+            self._barricade_rules.bind(self.navigator, spawns)
+            self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
+        else:
+            self._barricade_rules = Barricades()
+            self._barricade_rules.bind(self.navigator, spawns)
 
     def _build_death_ui(self) -> None:
         # A gray wash + "YOU DIED" + buttons, drawn over the live game while dead.
@@ -458,6 +477,7 @@ class GameplayScene(Scene):
             self._handle_pause_panel(event)
             return
         if self._pause_button_pressed(event):
+            self.cancel_preview()
             self._paused = True
             return
         if self.player.alive:
@@ -560,6 +580,7 @@ class GameplayScene(Scene):
             self.close_shop()
         self._was_alive = self.player.alive
         self._alive_by_id[self._info.id] = self.player.alive  # for roster
+        self._tick_preview()
 
         # Rebuild the mob grid from this frame's positions before anyone moves;
         # mob avoidance queries it instead of scanning every other mob.
@@ -658,6 +679,7 @@ class GameplayScene(Scene):
         if self.core_rect is not None:
             self._draw_core(window)
         camera.draw(window, self.barricade_sprites.values())
+        self._draw_preview(window, camera)
         camera.draw(window, self.mobs)
         camera.draw(window, self.players)
         camera.draw(window, self.bullets)
@@ -734,7 +756,9 @@ class GameplayScene(Scene):
         window.blit(shadow, (x + 2 * radius + 10, y + 2))
         window.blit(coins, (x + 2 * radius + 8, y))
         if not is_touch():  # on a phone the barricade button shows the count
-            text = f"Barricades: {self.barricades_carried}  (E to place)"
+            text = (
+                f"Barricades: {self.barricades_carried}  (E: preview, E again: place)"
+            )
             line = self._wave_note_font.render(text, True, White)
             shadow = self._wave_note_font.render(text, True, (20, 20, 20))
             at = (x, y + coins.get_height() + 8)
@@ -959,6 +983,7 @@ class GameplayScene(Scene):
         if self._game_over_ms is not None:
             return  # already over (a repeated message)
         self._game_over_ms = survived_ms
+        self.cancel_preview()
         self.core_hp = 0
         self.player.is_shooting = False
         self.break_ms = 0.0  # the base fell: no "wave cleared" over the end screen
@@ -1039,6 +1064,7 @@ class GameplayScene(Scene):
 
     def open_shop(self) -> None:
         if self.in_break and self.player.alive and not self._paused:
+            self.cancel_preview()
             self.shop_open = True
             self._shop.set_message("", True)
             self._refresh_shop()
@@ -1080,24 +1106,90 @@ class GameplayScene(Scene):
         counts = self.upgrades.get(self.player.id, economy.NO_PURCHASES)
         return economy.bought(counts, "barricade")
 
-    def place_barricade(self) -> None:
-        """E (or the touch button): put a carried barricade on the tile the player faces. The
-        server decides online (PLACE_RESULT answers); the offline room does it here."""
-        if not self.player.alive or self._game_over_ms is not None:
+    @property
+    def previewing(self) -> bool:
+        """True while the see-through crate shows where a second E (or tap) would place."""
+        return self._preview_left_ms > 0
+
+    def cancel_preview(self) -> None:
+        self._preview_left_ms = 0.0
+
+    def _tick_preview(self) -> None:
+        """Once a frame: the preview ends when it can no longer be placed (dead, the shop
+        open, nothing carried) or when the second press took too long."""
+        if not self.previewing:
             return
-        if self.game.mode == Mode.ONLINE:
-            self.game.client.send(Command.PLACE_BARRICADE, self.player.angle)
+        if not self.player.alive or self.shop_open or self.barricades_carried <= 0:
+            self.cancel_preview()
             return
-        cell = placement_cell(
+        self._preview_left_ms -= self.game.clock.get_time()
+        if self._preview_left_ms <= 0:
+            self.cancel_preview()
+
+    def preview_cell(self) -> Cell:
+        """The tile a barricade would go on from where the player stands and aims now (the
+        same `placement_cell` the server asks with its own position)."""
+        return placement_cell(
             tuple(self.player.position), self.player.angle, self.navigator.grid.tile
         )
-        reason = self._room.place_barricade(
-            self._info.id,
-            cell,
+
+    def _draw_preview(self, window, camera) -> None:
+        """The see-through crate on the previewed tile, tinted red when it would be refused."""
+        if not self.previewing:
+            return
+        if self._preview_images is None:
+            crate = crate_image(self.game.assets.get_image("tiles_sheet"))
+            normal = crate.convert_alpha()
+            normal.set_alpha(PREVIEW_ALPHA)
+            red = crate.convert_alpha()
+            red.fill(PREVIEW_RED_TINT, special_flags=pygame.BLEND_RGB_MULT)
+            red.set_alpha(PREVIEW_ALPHA)
+            self._preview_images = (normal, red)
+        image = self._preview_images[1 if self.preview_refusal() else 0]
+        column, row = self.preview_cell()
+        tile = pygame.Rect(
+            column * TILE_WIDTH, row * TILE_HEIGHT, TILE_WIDTH, TILE_HEIGHT
+        )
+        window.blit(image, camera.apply(tile))
+
+    def preview_refusal(self) -> str:
+        """Why the previewed tile would be refused ("" when it is fine): the same checks the
+        room makes, on this client's view of the barricades, players and zombies."""
+        return self._barricade_rules.refusal(
+            self.preview_cell(),
             [p.hit_rect for p in self.players if p.alive],
             [m.hit_rect for m in self.mobs if m.alive],
         )
+
+    def place_barricade(self) -> None:
+        """E (or the touch button). The first press shows the crate on the tile the player
+        faces; a second one, while it shows, puts a carried barricade there. A tile that
+        would be refused says why and keeps the preview, so the player can step aside. The
+        server decides online (PLACE_RESULT answers); the offline room does it here."""
+        if not self.player.alive or self._game_over_ms is not None or self.shop_open:
+            return
+        if self.barricades_carried <= 0:
+            self.cancel_preview()
+            self.place_result(REASON_NONE_CARRIED)
+            return
+        if not self.previewing:
+            self._preview_left_ms = float(BARRICADE_PREVIEW_MS)
+            return
+        cell = self.preview_cell()
+        reason = self.preview_refusal()
+        if not reason and self.game.mode == Mode.ONLINE:
+            self.game.client.send(Command.PLACE_BARRICADE, self.player.angle)
+            self.cancel_preview()
+            return
         if not reason:
+            reason = self._room.place_barricade(
+                self._info.id,
+                cell,
+                [p.hit_rect for p in self.players if p.alive],
+                [m.hit_rect for m in self.mobs if m.alive],
+            )
+        if not reason:
+            self.cancel_preview()
             self.set_barricades(self._room.barricades.snapshot())
             self.set_upgrades(self._info.id, self._room.economy.counts(self._info.id))
         self.place_result(reason)
@@ -1114,6 +1206,8 @@ class GameplayScene(Scene):
         """Show these barricades, (id, column, row, hp) each, and no others: the server's whole
         list online, the offline room's after every change. Solid tiles join or leave `walls`."""
         wanted = {entry[0]: entry for entry in entries}
+        if self.game.mode == Mode.ONLINE:
+            self._barricade_rules.mirror(wanted.values())
         for barricade_id in [i for i in self.barricade_sprites if i not in wanted]:
             sprite = self.barricade_sprites.pop(barricade_id)
             sprite.kill()

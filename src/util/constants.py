@@ -164,6 +164,8 @@ BARRICADE_HP = 300
 BARRICADE_MAX = 10  # at most this many in a room at once
 # A barricade whose HP is full shows no bar; a damaged one shows this bar over its tile (px).
 BARRICADE_BAR_SIZE = (44, 7)
+# The barricade preview (E once) goes away by itself when E isn't pressed again within this.
+BARRICADE_PREVIEW_MS = 3000
 
 # Waves, coins and the shop between waves (#47). Every number of the wave loop is here: the
 # balance is the owner's to tune.

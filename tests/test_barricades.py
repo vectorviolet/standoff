@@ -640,6 +640,12 @@ def _carry(scene, count):
         scene.buy("barricade")
 
 
+def _place_with_e(scene):
+    """E twice: the first press shows the preview, the second places on it."""
+    scene.place_barricade()
+    scene.place_barricade()
+
+
 def _stand_at(scene, cell, angle):
     scene.player.update_position(center(*cell))
     scene.player.angle = angle
@@ -653,7 +659,7 @@ def test_offline_you_buy_barricades_carry_them_and_place_one_on_the_tile_you_fac
     assert scene.barricades_carried == 2 and scene.coins == 0
 
     _stand_at(scene, (8, 20), 0)  # facing right
-    scene.place_barricade()
+    _place_with_e(scene)
 
     assert scene.barricades_carried == 1
     sprite = scene.barricade_sprites[1]
@@ -667,18 +673,18 @@ def test_offline_a_refused_placement_says_why_and_keeps_the_barricade(match):
     _carry(scene, 1)
 
     _stand_at(scene, (0, 20), 180)  # facing off the map
-    scene.place_barricade()
+    _place_with_e(scene)
     assert scene.barricades_carried == 1 and not scene.barricade_sprites
     assert "map" in scene._notice.lower()
 
     core = scene.core_rect
     _stand_at(scene, (core.left // TILE - 1, core.top // TILE), 0)  # facing the base
-    scene.place_barricade()
+    _place_with_e(scene)
     assert not scene.barricade_sprites and "base" in scene._notice.lower()
 
     _stand_at(scene, (8, 20), 0)
     scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))  # a zombie on the tile
-    scene.place_barricade()
+    _place_with_e(scene)
     assert not scene.barricade_sprites and "zombie" in scene._notice.lower()
     assert scene.barricades_carried == 1
 
@@ -687,17 +693,261 @@ def test_offline_placing_with_none_carried_is_refused(match):
     scene = match
     _stand_at(scene, (8, 20), 0)
 
-    scene.place_barricade()
+    _place_with_e(scene)
 
     assert not scene.barricade_sprites and scene.barricades_carried == 0
     assert "carry no barricade" in scene._notice
+
+
+def test_a_clients_mirror_of_the_servers_barricades_refuses_like_the_server():
+    nav = navigator([])
+    mirror = Barricades()
+    mirror.bind(nav)
+
+    mirror.mirror([(7, 3, 3, 120), (9, 4, 4, 300)])
+
+    assert mirror.snapshot() == [(7, 3, 3, 120), (9, 4, 4, 300)]
+    assert mirror.refusal((3, 3)) == REASON_BARRICADE
+    assert not nav.grid.is_open(3, 3)  # the client's own map is solid there too
+    mirror.mirror([(9, 4, 4, 300)])  # the server's whole list again: the first is gone
+    assert mirror.snapshot() == [(9, 4, 4, 300)] and nav.grid.is_open(3, 3)
+
+
+def test_a_mirror_skips_entries_it_can_not_hold():
+    nav = navigator([])
+    mirror = Barricades()
+    mirror.bind(nav)
+
+    mirror.mirror(
+        [(1, -1, 0, 5), (2, 99, 99, 5), (3, 2, 2, 5), (3, 5, 5, 5), (4, 2, 2, 5)]
+    )
+
+    assert mirror.snapshot() == [
+        (3, 2, 2, 5)
+    ]  # off the map, a repeated id, a repeated tile
+
+
+# ── the two-press placement and its preview ──────────────────────────────────
+
+
+def _running_clock(scene, step_ms):
+    """A clock the test steps: every frame lasts `step_ms`."""
+    scene.game.clock = SimpleNamespace(get_time=lambda: step_ms)
+
+
+def test_the_first_press_shows_a_preview_and_places_nothing(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+
+    scene.place_barricade()
+
+    assert scene.previewing and scene.preview_cell() == (9, 20)
+    assert not scene.barricade_sprites and scene.barricades_carried == 1
+    assert not scene.preview_refusal()
+
+
+def test_the_second_press_places_on_the_previewed_tile(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    scene.place_barricade()
+    previewed = scene.preview_cell()
+
+    scene.place_barricade()
+
+    assert not scene.previewing
+    assert [b.cell for b in scene.barricade_sprites.values()] == [previewed]
+    assert scene.barricades_carried == 0
+
+
+def test_the_preview_follows_the_player_and_the_aim(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    scene.place_barricade()
+    assert scene.preview_cell() == (9, 20)
+
+    scene.player.angle = 90  # up
+    assert scene.preview_cell() == (8, 19)
+    _stand_at(scene, (12, 22), 180)
+    assert scene.preview_cell() == (11, 22)
+    scene.place_barricade()  # the second press lands where the preview was last
+
+    assert [b.cell for b in scene.barricade_sprites.values()] == [(11, 22)]
+
+
+def test_the_preview_draws_a_see_through_crate_red_when_refused(match):
+    scene = match
+    _carry(scene, 1)
+    window = scene.game.window
+    camera = scene.camera
+    _stand_at(scene, (8, 20), 0)
+    camera.follow(scene.player.rect)
+    scene.place_barricade()
+
+    def preview_pixel():
+        window.fill((0, 0, 0))
+        scene._draw_preview(window, camera)
+        middle = pygame.Rect(9 * TILE + TILE // 2, 20 * TILE + TILE // 2, 1, 1)
+        return window.get_at(camera.apply(middle).topleft)
+
+    normal = preview_pixel()
+    assert normal != (0, 0, 0, 255)
+    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))  # now it is refused
+    assert scene.preview_refusal() == REASON_ZOMBIE
+    red = preview_pixel()
+    assert red != normal and red[1] < normal[1] and red[2] < normal[2]
+
+
+def test_escape_cancels_the_preview_and_nothing_else(match):
+    scene = match
+    game = scene.game
+    game.active_scene = scene
+    game.leave_match = lambda **_: pytest.fail("Esc left the match")
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    scene.place_barricade()
+
+    game._handle_back()
+
+    assert not scene.previewing and not scene._paused
+    assert not scene.barricade_sprites and scene.barricades_carried == 1
+
+
+def test_a_second_escape_leaves_the_match_as_before(match):
+    scene = match
+    game = scene.game
+    game.active_scene = scene
+    left = []
+    game.leave_match = lambda **kwargs: left.append(kwargs)
+
+    game._handle_back()  # no preview: Esc leaves
+
+    assert left == [{"to_lobby": True}]
+
+
+def test_the_preview_goes_away_after_three_seconds(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    _running_clock(scene, 1000)
+    scene.place_barricade()
+
+    scene._tick_preview()
+    scene._tick_preview()
+    assert scene.previewing  # 2 s
+    scene._tick_preview()
+    assert not scene.previewing  # 3 s
+    scene.place_barricade()  # a press now starts a new preview, it places nothing
+    assert scene.previewing and not scene.barricade_sprites
+
+
+def test_a_refused_preview_says_why_on_the_second_press_and_stays(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 17), 0)
+    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 17)))
+    scene.place_barricade()
+    assert scene.preview_refusal() == REASON_ZOMBIE
+
+    scene.place_barricade()
+
+    assert "zombie" in scene._notice.lower()
+    assert scene.previewing and not scene.barricade_sprites
+    assert scene.barricades_carried == 1
+    _stand_at(scene, (3, 17), 0)  # step aside: the same press now works
+    scene.place_barricade()
+    assert [b.cell for b in scene.barricade_sprites.values()] == [(4, 17)]
+
+
+def test_no_preview_when_nothing_is_carried(match):
+    scene = match
+    _stand_at(scene, (8, 20), 0)
+
+    scene.place_barricade()
+
+    assert not scene.previewing
+    assert "carry no barricade" in scene._notice
+
+
+def test_no_preview_when_dead_or_in_the_shop_and_it_ends_with_them(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+
+    scene.open_shop()
+    scene.place_barricade()
+    assert scene.shop_open and not scene.previewing
+    scene.close_shop()
+
+    scene.place_barricade()
+    assert scene.previewing
+    scene.open_shop()  # opening the shop ends it
+    assert not scene.previewing
+    scene.close_shop()
+
+    scene.place_barricade()
+    scene.player.alive = False  # died with the preview up
+    scene._tick_preview()
+    assert not scene.previewing
+    scene.place_barricade()
+    assert not scene.previewing  # and a dead player gets none
+
+    scene.player.alive = True
+    scene.place_barricade()
+    scene.game_over(1000)
+    assert not scene.previewing
+
+
+def test_the_preview_ends_when_the_carried_barricade_is_gone(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    scene.place_barricade()
+
+    scene.set_upgrades(scene._info.id, economy.NO_PURCHASES)  # e.g. a new match
+    scene._tick_preview()
+
+    assert not scene.previewing
+
+
+def test_android_two_taps_preview_then_place(match):
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+
+    class Taps:
+        """The touch controls after a tap on the crate button."""
+
+        barricades_carried = 1
+        tapped = False
+
+        def handle_event(self, event):
+            pass
+
+        def take_place_request(self):
+            tapped, self.tapped = self.tapped, False
+            return tapped
+
+    taps = scene.controls = Taps()
+    event = pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0))
+
+    taps.tapped = True
+    scene.handle_event(event)
+    assert scene.previewing and not scene.barricade_sprites
+    scene.handle_event(event)  # no tap: nothing happens
+    assert scene.previewing and not scene.barricade_sprites
+    taps.tapped = True
+    scene.handle_event(event)
+    assert not scene.previewing and len(scene.barricade_sprites) == 1
 
 
 def test_offline_a_barricade_blocks_a_player_and_a_bullet_flies_over_it(match):
     scene = match
     _carry(scene, 1)
     _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
+    _place_with_e(scene)
     tile = scene.barricade_sprites[1].rect
 
     scene.player.update_position(center(7, 20))
@@ -717,7 +967,7 @@ def test_offline_a_barricade_blocks_a_zombie_and_the_pathfinder_goes_around(matc
     scene = match
     _carry(scene, 1)
     _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
+    _place_with_e(scene)
     scene.player.update_position((100, 100))
     scene.player.hit_rect.center = (100, 100)
     tile = scene.barricade_sprites[1].rect
@@ -742,7 +992,7 @@ def test_offline_the_barricades_are_gone_in_a_new_match(match):
     scene = match
     _carry(scene, 1)
     _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
+    _place_with_e(scene)
     game = scene.game
 
     game.start()
@@ -1079,7 +1329,7 @@ def test_offline_the_placer_is_never_left_inside_the_crate_and_spawn_tiles_are_r
     scene.player.update_position((8 * TILE + 32 + 25, 20 * TILE + 32))
     scene.player.angle = 0
 
-    scene.place_barricade()
+    _place_with_e(scene)
 
     sprite = next(iter(scene.barricade_sprites.values()))
     assert sprite.cell == (10, 20) and not sprite.rect.colliderect(
@@ -1089,5 +1339,5 @@ def test_offline_the_placer_is_never_left_inside_the_crate_and_spawn_tiles_are_r
     spawn = next(iter(scene.map.spawn_points.values()))
     cell = (int(spawn[0] // TILE), int(spawn[1] // TILE))
     _stand_at(scene, (cell[0] - 1, cell[1]), 0)
-    scene.place_barricade()
+    _place_with_e(scene)
     assert len(scene.barricade_sprites) == 1 and "spawn" in scene._notice.lower()

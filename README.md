@@ -46,7 +46,7 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 | Aim | Mouse |
 | Shoot | Left click (hold to keep firing) |
 | Shop (in a break between waves) | B or the SHOP button; 1 to 5 buy an item; B or Esc closes it |
-| Place a barricade | E puts one you carry on the tile you face (buy them in the shop; at most 10 in a room) |
+| Place a barricade | E shows where one you carry would go (the tile you face), E again places it there, Esc or 3 seconds cancels (buy them in the shop; at most 10 in a room) |
 | Pause | The pause button, top left |
 | Leave the match (back to the menu) | Esc (closes the shop first) |
 | Fullscreen | F11 |

@@ -81,6 +81,7 @@ class FakeGameplay:
         self._player = FakePlayer()
         self.panels = SimpleNamespace(current_panel="pause")
         self.shop_open = False
+        self.previewing = False
 
     def update_player_position(self, *a):
         self.calls.append(("update_player_position", a))

@@ -9,7 +9,7 @@ The owner's spec: a shop item (1 barricade for 30 coins) you carry and place wit
 blocks players and zombies, bullets fly over it, it has 300 HP, zombies go around it and attack it only when it
 is in their way, and a broken one is removed. Online the server owns them. Owner decisions of 2026-12-20: a zombie
 hits a barricade with the attack state of #52 (one hit of its type's damage per wind-up and cooldown, not 10 per
-second), E places on the tile where you aim, Android gets a button next to the fire button showing the count
+second), E places on the tile where you aim (changed after the first play-test, see "Two presses and a preview"), Android gets a button next to the fire button showing the count
 (grayed out at 0), the crate is an existing tile and the HP bar shows only once it is damaged. The numbers
 (`BARRICADE_*`, the price in `SHOP_BASE_PRICE`) are first guesses in `src/util/constants.py`.
 
@@ -41,7 +41,33 @@ second), E places on the tile where you aim, Android gets a button next to the f
   [ADR 0003](../decisions/0003-network-events-on-the-main-loop.md).
 - **Match end:** `Room.reset_match` clears the barricades; the server then sends an empty `BARRICADES`.
 - **Android:** a crate button left of the fire button (the fire button's art, smaller, with the crate and the
-  count on it; grayed out at 0). On desktop the HUD shows "Barricades: N (E to place)" under the coins.
+  count on it; grayed out at 0). On desktop the HUD shows "Barricades: N  (E: preview, E again: place)" under the coins.
+
+## Two presses and a preview
+
+After the first play-test the owner asked to see the tile before placing. Decision: placing takes two presses.
+The first E (or tap on the Android button) shows a half see-through crate on the tile the barricade would go on
+(`placement_cell` for the current position and aim, so it moves with the player); the second E (or tap) places it
+there. Esc or 3 s without the second press (`BARRICADE_PREVIEW_MS`) cancels it; Esc cancels only the preview, the
+next Esc leaves the match as before (`Game._handle_back`, like the shop). The preview turns red when the tile would
+be refused; a second press on a red preview shows the same note as before and keeps the preview, so the player can
+step aside. No preview when carrying none (the "no barricade" note shows), dead, or with the shop open, and it ends
+on death, opening the shop, pausing, the end of the match and when the last carried barricade is gone.
+
+![Left: the preview on a free tile. Right: facing a wall, it is red](img/2026-12-20-barricades-preview.png)
+
+| | Option A: always-on preview while you carry one | Option B (chosen): preview on the first press |
+|---|---|---|
+| Screen noise | A crate follows you all match | Only when you ask |
+| Accidental placing | None (E places) | None (the first press places nothing) |
+| Cost | One key press | Two presses |
+
+B was the owner's choice. Online the refusal check runs on the client too: `GameplayScene` keeps a `Barricades`
+copy of the server's list (`Barricades.mirror`, rebuilt on every `BARRICADES` message, entries that do not fit the
+map are skipped) bound to its own map and spawn tiles, and asks the same `refusal` with the boxes of the living
+players and zombies it knows. The server still decides: a second press on a tile this view calls free sends
+`PLACE_BARRICADE` (only the aim angle, as before) and `PLACE_RESULT` can still refuse; one it calls refused is
+not sent.
 
 ## "In their way"
 

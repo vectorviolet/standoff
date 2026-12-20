@@ -85,7 +85,7 @@ cached flow fields, which rebuild when a zombie next asks; `Navigator.route` and
 connection thread while its simulation thread hits them. The server owns them online
 (`GameServer._cmd_place_barricade` picks the tile from the sender's known position and aim angle with
 `placement_cell`; `PLACE_BARRICADE`, `BARRICADES`, `PLACE_RESULT`); the offline `GameplayScene` runs the same room
-code. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
+code. Placing takes two presses: the first E shows a preview crate on `placement_cell` (red when `Barricades.refusal` would refuse it, checked on the offline room's own rules or, online, a `Barricades.mirror` of the server's list), the second places it. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
 over, drawn as a crate of the tiles' spritesheet) per barricade, added to `walls` and the wall grid.
 
 A zombie meets a barricade through `Navigator.route`: the route goes around barricades while a way exists. When
