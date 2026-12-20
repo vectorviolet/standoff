@@ -34,6 +34,7 @@ from util.constants import (
     SHOP_ITEMS,
     DEFAULT_WEAPON,
     WEAPON_ORDER,
+    WEAPON_WHEEL_DEBOUNCE_MS,
     WEAPONS,
 )
 import pygame
@@ -209,6 +210,7 @@ class GameplayScene(Scene):
         self.coins = 0
         self.upgrades: dict[int, economy.Counts] = {}  # player id -> purchase counts
         self.weapons: dict[int, str] = {}  # player id -> the weapon in hand (#26)
+        self._wheel_ms = -WEAPON_WHEEL_DEBOUNCE_MS  # when the wheel last switched guns
         self.shop_open = False
         self._build_shop_ui()
 
@@ -541,7 +543,7 @@ class GameplayScene(Scene):
                 return True
             return self._handle_shop_key(event.key)
         if event.type == pygame.MOUSEWHEEL:
-            self.cycle_weapon(1 if event.y > 0 else -1)
+            self._wheel_weapon(event.y)
             return True
         if not self.in_break:
             return False
@@ -1011,6 +1013,15 @@ class GameplayScene(Scene):
         owned = economy.owned_weapons(counts)
         index = owned.index(self.player.weapon) if self.player.weapon in owned else 0
         self.select_weapon(owned[(index + step) % len(owned)])
+
+    def _wheel_weapon(self, y: int) -> None:
+        """A wheel turn: one gun by the sign of `y`; a sideways scroll (y 0) does nothing and
+        turns closer than WEAPON_WHEEL_DEBOUNCE_MS to the last one are dropped."""
+        now = pygame.time.get_ticks()
+        if y == 0 or now - self._wheel_ms < WEAPON_WHEEL_DEBOUNCE_MS:
+            return
+        self._wheel_ms = now
+        self.cycle_weapon(1 if y > 0 else -1)
 
     def set_weapon(self, player_id: int, weapon: str) -> None:
         """The weapon in a player's hand (the server's word online): their gun and pose follow."""

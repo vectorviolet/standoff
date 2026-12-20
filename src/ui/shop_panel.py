@@ -29,6 +29,11 @@ from util.constants import (
     Yellow,
 )
 
+# The panel starts this fraction of the window down (under the HUD's base bar and wave line) and
+# ends this many pixels above the bottom edge.
+SHOP_TOP_FRACTION = 0.14
+SHOP_BOTTOM_MARGIN = 12
+
 CLOSE = (
     "close"  # what handle_event returns for the CLOSE button (an item name otherwise)
 )
@@ -74,13 +79,15 @@ class ShopPanel:
         w, h = size
         screen = Transform((0, 0), size)
         rows = len(items) + 2  # the title row, the items, the footer
-        row_h = min(max(64, h // 10), (h - 40) // rows)
-        self.rect = pygame.Rect(0, 0, min(720, w - 40), rows * row_h)
-        self.rect.center = (w // 2, round(h * 0.58))
+        # Below the HUD (the base bar, the wave line) down to the bottom edge, at any size.
+        top = round(h * SHOP_TOP_FRACTION)
+        row_h = min(h // 10, (h - top - SHOP_BOTTOM_MARGIN) // rows)
+        self.rect = pygame.Rect(0, top, min(720, w - 40), rows * row_h)
+        self.rect.centerx = w // 2
         self._row_h = row_h
-        self._title_font = pygame.font.Font(None, max(36, row_h * 2 // 3))
-        self._name_font = pygame.font.Font(None, max(26, row_h * 2 // 5))
-        self._text_font = pygame.font.Font(None, max(20, row_h // 3))
+        self._title_font = pygame.font.Font(None, max(26, row_h * 2 // 3))
+        self._name_font = pygame.font.Font(None, max(20, row_h * 2 // 5))
+        self._text_font = pygame.font.Font(None, max(15, row_h // 3))
         self._wash = pygame.Surface(self.rect.size, pygame.SRCALPHA)
         pygame.draw.rect(
             self._wash, (0, 0, 0, 225), self._wash.get_rect(), border_radius=14
@@ -96,7 +103,7 @@ class ShopPanel:
 
         self._panel = PanelManager(starting_tab="shop")
         self._buy_buttons: dict[str, ShapeButton] = {}
-        btn_w, btn_h = max(150, row_h * 2), max(44, row_h * 3 // 4)
+        btn_w, btn_h = max(150, row_h * 2), min(max(44, row_h * 3 // 4), row_h - 4)
         right = self.rect.right - 20
         for i, item in enumerate(items):
             top = self.rect.top + (i + 1) * row_h + (row_h - btn_h) // 2
@@ -111,7 +118,7 @@ class ShopPanel:
             )
             self._buy_buttons[item] = button
             self._panel.add_object("shop", f"buy_{item}", button)
-        close_h = max(44, row_h * 3 // 4)
+        close_h = btn_h
         self._close_button = ShapeButton(
             screen,
             (right - btn_w, self.rect.bottom - row_h + (row_h - close_h) // 2),

@@ -23,6 +23,11 @@ from gameplay.entity import Entity
 from gameplay.muzzle_flash import MuzzleFlash
 from random import uniform
 
+# The downed (gray) look of each pose, made once per color image. GameSprite.rotate caches rotations
+# by id(original_image), so a gray surface must never be freed and its address reused by another
+# surface: the color image (kept alive here, and by the scaled-image cache) pins the gray one.
+_GRAY_IMAGES: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
+
 BASE_MAX_SPEED = 5  # px per frame; a character's speed perk scales it
 
 
@@ -93,9 +98,8 @@ class Player(Entity):
         ) * self.density
 
         # Live vs downed appearance. Keep the color surface so we can swap back on
-        # respawn; the gray one is built lazily the first time this player dies.
+        # respawn; the gray one is built lazily the first time a player of this pose dies.
         self._color_image = self.original_image
-        self._gray_image: pygame.Surface | None = None
         self._size = size
         self._pose_images = {WEAPONS[DEFAULT_WEAPON].pose: self._color_image}
 
@@ -152,7 +156,6 @@ class Player(Entity):
                 self._size,
             )
         self._color_image = self._pose_images[pose]
-        self._gray_image = None  # the downed look is made from the new pose when needed
         self._show_pose()
 
     def _show_pose(self) -> None:
@@ -160,9 +163,13 @@ class Player(Entity):
         if self.alive:
             image = self._color_image
         else:
-            if self._gray_image is None:
-                self._gray_image = self._grayscale(self._color_image)
-            image = self._gray_image
+            pinned = _GRAY_IMAGES.get(id(self._color_image))
+            if pinned is None:
+                pinned = _GRAY_IMAGES[id(self._color_image)] = (
+                    self._color_image,
+                    self._grayscale(self._color_image),
+                )
+            image = pinned[1]
         self.set_image(image)
 
     def aim(self) -> None:

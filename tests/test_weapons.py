@@ -371,19 +371,25 @@ def test_number_keys_buy_while_the_shop_is_open_and_do_not_switch(offline):
     assert scene.player.weapon == "machine_gun"
 
 
-def test_the_wheel_cycles_through_owned_guns_only(offline):
+def test_the_wheel_cycles_through_owned_guns_only(offline, monkeypatch):
     _game, scene = offline
     _break_with_coins(scene, 1000)
     scene.buy("shotgun")
     assert scene.player.weapon == "shotgun"
+    ticks = [10_000]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: ticks[0])
 
-    _wheel(scene, 1)  # pistol and shotgun are owned: wraps to the pistol
+    def turn(y):
+        ticks[0] += 1000  # well apart: no debounce here
+        _wheel(scene, y)
+
+    turn(1)  # pistol and shotgun are owned: wraps to the pistol
     assert scene.player.weapon == "pistol"
-    _wheel(scene, 1)
+    turn(1)
     assert scene.player.weapon == "shotgun"
-    _wheel(scene, -1)
+    turn(-1)
     assert scene.player.weapon == "pistol"
-    _wheel(scene, -1)  # the other way round wraps too
+    turn(-1)  # the other way round wraps too
     assert scene.player.weapon == "shotgun"
 
 
@@ -564,3 +570,87 @@ def test_room_reset_match_returns_every_weapon_to_the_pistol():
     room.reset_match()
 
     assert room.economy.weapon(1) == "pistol"
+
+
+# ── review fixes: the shop fits the window, gray poses are pinned, the wheel is debounced ──
+
+
+@pytest.mark.parametrize(
+    "items", [SHOP_ITEMS, SHOP_ITEMS[1:]], ids=["7 rows", "6 rows"]
+)
+@pytest.mark.parametrize("size", [(960, 540), (1280, 720), (1920, 1080)])
+def test_the_whole_shop_panel_is_on_screen_and_its_rows_are_readable(size, items):
+    pygame.font.init()
+    w, h = size
+    shop = ShopPanel(size, items, touch=False)
+
+    assert pygame.Rect(0, 0, w, h).contains(shop.rect)
+    assert shop.rect.top >= round(h * 0.13)  # under the HUD's base bar and wave line
+    buttons = [*shop._buy_buttons.values(), shop._close_button]
+    for (
+        button
+    ) in buttons:  # every button, the footer's CLOSE included, lies in the panel
+        assert shop.rect.contains(button.rect)
+    rows = sorted(b.rect.centery for b in buttons)
+    assert all(b - a >= shop._row_h - 1 for a, b in zip(rows, rows[1:]))  # no overlap
+    for button in buttons:
+        assert button.rect.height >= 40  # a button you can click
+    # a row's name and its effect line fit under each other inside the row
+    assert (
+        shop._name_font.get_height() + shop._text_font.get_height() + shop._row_h // 6
+        <= shop._row_h
+    )
+
+
+def test_a_gray_pose_is_made_once_and_never_freed(assets):
+    from gameplay.player import _GRAY_IMAGES
+
+    first, _ = make_player(assets)
+    second, _ = make_player(assets)
+    first.set_alive(False)
+    gray = first.image
+    color = first._color_image
+    assert (
+        _GRAY_IMAGES[id(color)][0] is color
+    )  # the color image is held with its gray one
+
+    second.set_alive(False)
+    assert second.image is gray  # shared, not rebuilt per player
+    first.set_weapon("machine_gun")
+    first.set_weapon("pistol")
+    assert first.image is gray and not first.alive  # back to the same gray surface
+
+
+def _wheel_scene(offline, monkeypatch):
+    _game, scene = offline
+    _break_with_coins(scene, 1000)
+    scene.buy("shotgun")
+    scene.select_weapon("pistol")
+    ticks = [10_000]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: ticks[0])
+    return scene, ticks
+
+
+def test_a_sideways_scroll_does_not_switch_guns(offline, monkeypatch):
+    scene, _ticks = _wheel_scene(offline, monkeypatch)
+
+    _wheel(scene, 0)
+
+    assert scene.player.weapon == "pistol"
+
+
+def test_a_flurry_of_wheel_events_is_one_step_and_later_turns_count(
+    offline, monkeypatch
+):
+    from util.constants import WEAPON_WHEEL_DEBOUNCE_MS
+
+    scene, ticks = _wheel_scene(offline, monkeypatch)
+
+    for _ in range(10):  # a touchpad swipe: many events in a few milliseconds
+        _wheel(scene, 1)
+        ticks[0] += 5
+    assert scene.player.weapon == "shotgun"  # one step, not ten
+
+    ticks[0] += WEAPON_WHEEL_DEBOUNCE_MS
+    _wheel(scene, -1)  # the sign decides the direction
+    assert scene.player.weapon == "pistol"

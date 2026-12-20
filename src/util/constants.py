@@ -176,6 +176,8 @@ WEAPONS: dict[str, Weapon] = {
 # Each pellet of a shotgun also strays this many degrees from its place in the cone.
 PELLET_JITTER = 2
 DEFAULT_WEAPON = "pistol"
+# The mouse wheel (a touchpad sends many events per swipe) switches guns at most this often.
+WEAPON_WHEEL_DEBOUNCE_MS = 150
 # The weapons in the order the keys 1 to 3 and the wheel step through them.
 WEAPON_ORDER = ("pistol", "machine_gun", "shotgun")
 
