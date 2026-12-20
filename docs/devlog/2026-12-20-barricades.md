@@ -1,5 +1,5 @@
 # Barricades in doorways
-<!-- index | refs: #49 | area: Gameplay, network -->
+<!-- index | refs: #49, PR #58 | area: Gameplay, network -->
 
 **Date:** 2026-12-20 · **Area:** Gameplay, network · **Issues:** [#49](https://github.com/vectorviolet/standoff/issues/49)
 
