@@ -1,6 +1,7 @@
 """Barricades (#49): buying and carrying, placing (and every refusal), blocking, the pathfinder
 going around, zombies breaking one that is in their way, offline and on the server."""
 
+import threading
 from types import SimpleNamespace
 
 import pygame
@@ -23,16 +24,19 @@ from gameplay.barricades import (
     REASON_MAP,
     REASON_NONE_CARRIED,
     REASON_PLAYER,
+    REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
     Barricades,
     PlacementRefused,
     facing_cell,
+    placement_cell,
 )
 from gameplay.bullet import Bullet
 from gameplay.mob import Mob
 from gameplay.pathfinding import NavGrid, Navigator, Outpost
 from net.commands import Command
+from net.game_server import GameServer
 from net.player_info import MobInfo, PlayerInfo
 from net.room import Room
 from util.constants import (
@@ -257,6 +261,29 @@ def test_removing_a_wall_keeps_the_cells_another_wall_still_covers():
     assert grid.is_open(2, 0)
 
 
+def test_the_tile_is_one_further_when_the_placers_own_box_touches_the_faced_one():
+    # 35 px box: off-center by more than 14 px toward the tile it reaches into it
+    off_center = (4 * TILE + 32 + 20, 4 * TILE + 32)
+    assert facing_cell(off_center, 0, TILE) == (5, 4)
+    assert placement_cell(off_center, 0, TILE) == (6, 4)
+    assert placement_cell(center(4, 4), 0, TILE) == (5, 4)  # centered: the neighbor
+    corner = (4 * TILE + 60, 4 * TILE + 60)
+    assert placement_cell(corner, -45, TILE) == (6, 6)  # diagonal near the corner
+    assert placement_cell((4 * TILE + 4, 4 * TILE + 4), 135, TILE) == (2, 2)
+
+
+def test_a_barricade_is_refused_on_a_spawn_tile():
+    nav = navigator([])
+    barricades = Barricades()
+    barricades.bind(
+        nav, [center(3, 3), (9 * TILE, 2 * TILE)]
+    )  # tile centers or corners
+
+    assert barricades.refusal((3, 3)) == REASON_SPAWN
+    assert barricades.refusal((9, 2)) == REASON_SPAWN
+    assert barricades.refusal((4, 3)) == ""
+
+
 def _room_with_carrier(carried=1):
     room = Room(1, "x", {1: (1.0, 1.0)}, is_online=False)
     room.add_player(PlayerInfo(1), True)
@@ -360,6 +387,51 @@ def test_a_base_walled_in_by_barricades_is_reached_through_them():
     assert near.barricade is None and near.direction[0] > 0.5
     next_to = nav.route(center(3, 4), goal, chasing=False)
     assert next_to.barricade == (4, 4)
+
+
+def test_a_barricade_placed_while_a_field_is_being_built_is_not_lost_to_the_stale_field():
+    # Online the placement arrives on another thread than the room's simulation (#58 review).
+    barricades, nav = bound()
+    real = nav.grid.flow_field
+    state = {"during": None}
+
+    def slow_build(*args, **kwargs):
+        if state["during"] is None:
+            placer = threading.Thread(target=nav.add_barricade, args=((5, 3),))
+            placer.start()
+            placer.join(0.3)
+            state["during"] = not placer.is_alive()  # it must wait for the build
+            state["placer"] = placer
+        return real(*args, **kwargs)
+
+    nav.grid.flow_field = slow_build
+    goal = center(8, 5)
+    nav.route(center(2, 1), goal, chasing=False)  # builds the goal's field, door open
+    state["placer"].join(2)
+
+    assert state["during"] is False
+    after = nav.route(center(4, 3), goal, chasing=False)
+    assert after.barricade == (5, 3)  # the field was rebuilt with the barricade in it
+
+
+def test_a_chasing_zombie_does_not_attack_a_barricade_with_a_long_way_around():
+    # The chase field reaches only LOCAL_FIELD_COST steps: its silence is not "no way around".
+    walls = [
+        (5 * TILE, 0, 6 * TILE, 2 * TILE),
+        (5 * TILE, 3 * TILE, 6 * TILE, 39 * TILE),
+    ]
+    nav = Navigator(
+        NavGrid(12, 40, TILE, walls)
+    )  # a door at row 2, a way round at row 39
+    barricades = Barricades()
+    barricades.bind(nav)
+    barricades.place((5, 2))
+
+    route = nav.route(center(4, 2), center(7, 2), chasing=True)
+    assert route.barricade is None
+
+    nav.add_barricade((5, 39))  # now the way round is shut too: truly walled in
+    assert nav.route(center(4, 2), center(7, 2), chasing=True).barricade == (5, 2)
 
 
 def test_the_fields_are_rebuilt_when_a_barricade_changes_and_not_before():
@@ -943,3 +1015,79 @@ def test_the_end_of_a_match_clears_the_barricades_for_the_room():
     assert len(room.barricades) == 0 and gs._navigators[1].grid.is_open(*DOOR)
     for conn in (host, guest):
         assert conn.last_with(Command.BARRICADES)["value"] == []
+
+
+def test_the_server_places_beyond_the_doorway_when_the_placer_stands_off_center_toward_it():
+    gs = _walled_server()
+    host, _guest, room = _match(gs)
+    _far_away(gs)
+    player = gs._players_by_connection[host]
+    _carry_on_server(room, player.id)
+    player.position = (
+        9 * TILE + 32 + 25,
+        20 * TILE + 32,
+    )  # the box reaches into tile 10
+
+    _place(gs, host)
+
+    assert host.last_with(Command.PLACE_RESULT)["value"] == ""
+    barricade = next(iter(room.barricades.snapshot()))
+    assert barricade[1:3] == (
+        11,
+        20,
+    )  # one further: the placer is never inside the crate
+    assert not room.barricades.tile_box((11, 20)).colliderect(
+        GameServer._player_box(player.position)
+    )
+
+
+def test_the_server_still_refuses_a_tile_another_player_stands_in():
+    gs = _walled_server()
+    host, guest, room = _match(gs)
+    _far_away(gs)
+    player = gs._players_by_connection[host]
+    _carry_on_server(room, player.id)
+    player.position = center(9, 20)
+    gs._players_by_connection[guest].position = center(10, 20)
+
+    _place(gs, host)
+
+    assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_PLAYER
+
+
+def test_the_server_refuses_a_spawn_tile():
+    gs = make_server(
+        bases={1: center(30, 30), 2: center(40, 30), 3: center(50, 30)}, outpost=OUTPOST
+    )
+    host, _guest, room = _match(gs)
+    _far_away(gs)
+    player = gs._players_by_connection[host]
+    _carry_on_server(room, player.id)
+    player.position = center(29, 30)  # facing the tile players spawn on
+
+    _place(gs, host)
+
+    assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_SPAWN
+    assert len(room.barricades) == 0
+
+
+def test_offline_the_placer_is_never_left_inside_the_crate_and_spawn_tiles_are_refused(
+    match,
+):
+    scene = match
+    _carry(scene, 2)
+    scene.player.update_position((8 * TILE + 32 + 25, 20 * TILE + 32))
+    scene.player.angle = 0
+
+    scene.place_barricade()
+
+    sprite = next(iter(scene.barricade_sprites.values()))
+    assert sprite.cell == (10, 20) and not sprite.rect.colliderect(
+        scene.player.hit_rect
+    )
+
+    spawn = next(iter(scene.map.spawn_points.values()))
+    cell = (int(spawn[0] // TILE), int(spawn[1] // TILE))
+    _stand_at(scene, (cell[0] - 1, cell[1]), 0)
+    scene.place_barricade()
+    assert len(scene.barricade_sprites) == 1 and "spawn" in scene._notice.lower()

@@ -37,7 +37,7 @@ from gameplay.attack import (
     TARGET_PLAYER,
     WINDUP,
 )
-from gameplay.barricades import REASON_DEAD, REASON_MATCH, facing_cell
+from gameplay.barricades import REASON_DEAD, REASON_MATCH, placement_cell
 from gameplay.economy import bullet_damage
 from gameplay.zombies import kind_of
 from util.constants import (
@@ -457,7 +457,7 @@ class GameServer:
         if not player.alive:
             self._send(player, Command.PLACE_RESULT, REASON_DEAD)
             return
-        cell = facing_cell(player.position, value, navigator.grid.tile)
+        cell = placement_cell(player.position, value, navigator.grid.tile)
         reason = room.place_barricade(
             player.id,
             cell,
@@ -554,7 +554,8 @@ class GameServer:
         room = Room(
             room_id, map_name, base_points, is_public=is_public, outpost=outpost
         )
-        room.barricades.bind(navigator)  # placed ones block this map's routes
+        # placed ones block this map's routes, and never go on a tile players spawn on
+        room.barricades.bind(navigator, map_bases.values())
         self.room_list[room_id] = room
 
     def leave_room(self, player: PlayerInfo) -> None:

@@ -180,6 +180,7 @@ OK_FROM_SERVER = [
     (Command.BARRICADES, [[1, 9, 20, 300], (2, 10, 20, 1)]),
     (Command.PLACE_RESULT, ""),
     (Command.PLACE_RESULT, "zombie"),
+    (Command.PLACE_RESULT, "spawn"),
     (Command.DISCONNECT, 2),
     (Command.LEAVE_ROOM, PlayerInfo(2)),
     (Command.START_GAME, None),

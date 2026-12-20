@@ -115,7 +115,7 @@ TO_CLIENT = {
     Command.COINS: 45,
     Command.UPGRADES: [3, [0, 1, 2, 1, 3]],
     Command.BARRICADES: [[1, 9, 20, 300], [2, 10, 20, 140]],
-    Command.PLACE_RESULT: "zombie",
+    Command.PLACE_RESULT: "spawn",
     Command.PURCHASE_RESULT: ["damage", "coins"],
     Command.DISCONNECT: 3,
 }

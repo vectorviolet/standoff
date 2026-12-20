@@ -24,9 +24,10 @@ second), E places on the tile where you aim, Android gets a button next to the f
   purchase adds one, placing takes one). So no new message tells a client what is carried: it is the fifth count of
   the existing `UPGRADES`.
 - **Placing** (`Room.place_barricade`, the same code online and offline): the tile is the neighbor of the player's
-  tile in the aim direction (one of eight, snapped to the grid). It is refused, with a short note under the HUD,
-  on the base, a wall, another barricade, off the map, under a player or a zombie, and when the room already has
-  10. The tile is checked first and the carried barricade is used up only when it is placed.
+  tile in the aim direction (one of eight, snapped to the grid), or the next one along the aim when the placer's own
+  box touches that neighbor (so the placer is never left inside the crate). It is refused, with a short note under
+  the HUD, on the base, a wall, a player spawn tile, another barricade, off the map, under another player or a
+  zombie, and when the room already has 10. The tile is checked first and the carried barricade is used up only when it is placed.
 - **Blocking.** A barricade is an `Obstacle` with `blocks_bullets=False`, like the base, so players and offline
   zombies collide with it and bullets fly over. On the server the same box is a wall in the room's `NavGrid`.
 - **Pathfinding.** A barricade blocks its cell for the flow fields, so routes go around it. Fields are cached,
@@ -59,7 +60,9 @@ while any route exists. When none exists (the barricades wall its side in, or th
 used, the one *as if the barricades were not there*: the zombie follows it up to the barricade and
 `Route.barricade` names the cell it steps into next. That barricade is the one "in its way", and a zombie flush
 against it (`ATTACK_REACH_BASE`, like the base) winds up and hits it. The second field is only built when a
-zombie has no way around and a barricade exists. A player in reach, then the base, still come first; if the way
+zombie has no way around and a barricade exists. For a zombie chasing a player the chase field is capped
+(`LOCAL_FIELD_COST`), so its silence proves nothing: there "no way around" is checked on the connected pieces of
+the open map (labeled once per change), so a barricade with a long detour is walked around, not attacked. A player in reach, then the base, still come first; if the way
 opens (another barricade breaks, or the target moves), the route stops naming the barricade and the wind-up is
 canceled.
 
@@ -77,13 +80,19 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
   a five-count `UPGRADES`; the whole feature is unreleased in 0.3.0, like `MOB_ATTACKS`.
 - **Carrying is not capped.** The spec caps barricades in a room (10), not what a player may carry.
 - **The tile.** The neighbor of the player's tile in the aim direction, eight directions, never the player's own
-  tile; the server computes it from its own copy of the position, so a client cannot place far away. A player
-  standing close to a tile edge counts as standing in the tile next door, which refuses the placement ("a player
-  is in the way"), as the spec asks for players.
+  tile; the server computes it from its own copy of the position, so a client cannot place far away. A placer
+  whose own 35 px box reaches into that tile (off-center toward it, or diagonal near a corner) gets the next tile
+  along the aim instead, the same rule on the client and the server (`placement_cell`). Another player's box in
+  the chosen tile still refuses it ("a player is in the way").
 - **A whole list, not deltas.** `BARRICADES` sends all of them (at most 10 entries), also when one is only hit.
   A lost or reordered message can never leave two screens with different sets.
 - **Zombies' damage on a barricade** is the type's damage (normal 10, runner 5, tank 25, boss 40), so a normal
   zombie needs 30 hits, about 42 s, for one barricade; a tank needs 12.
+- **Spawn tiles are refused** (new reason `spawn`): every player spawn point of the map. A crate on one would trap
+  a player who respawns or joins there, and zombies never clear it.
+- **Threads.** Online a barricade is placed on a client's connection thread while the room's simulation thread steers
+  zombies, so `Navigator.route` and every change of the map (`add_barricade`, `remove_barricade`, `set_core`) share
+  one lock: a route never reads a half-cleared cache and a field built before a change can't be stored after it.
 - **A barricade beside the base** blocks a ring cell, so a zombie aims for the other cells around the base; a
   fully ringed base is reached through the barricades.
 - **The crate looks like the map's crates.** The spec asks for an existing crate tile (tile 128 of the Kenney

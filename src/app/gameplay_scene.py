@@ -59,10 +59,11 @@ from gameplay.barricades import (
     REASON_MATCH,
     REASON_NONE_CARRIED,
     REASON_PLAYER,
+    REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
     Cell,
-    facing_cell,
+    placement_cell,
 )
 from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
@@ -87,6 +88,7 @@ PLACE_REFUSALS = {
     REASON_MAP: "Not on the edge of the map",
     REASON_BASE: "Not on the base",
     REASON_WALL: "Not on a wall",
+    REASON_SPAWN: "Not on a spawn tile",
     REASON_BARRICADE: "A barricade is already there",
     REASON_LIMIT: "The room has the most barricades it allows",
     REASON_PLAYER: "A player is in the way",
@@ -141,9 +143,8 @@ class GameplayScene(Scene):
         self.server_attacks = False
         self._game_over_ms: int | None = None  # set when the base is destroyed
         if game.mode == Mode.OFFLINE:
-            self._room.barricades.bind(
-                self.navigator
-            )  # the offline room places on this map
+            # the offline room places on this map, never on a spawn tile
+            self._room.barricades.bind(self.navigator, self.map.spawn_points.values())
             self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
         self.players = Players(self)
         self.mobs = Mobs(self)
@@ -1087,7 +1088,7 @@ class GameplayScene(Scene):
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.PLACE_BARRICADE, self.player.angle)
             return
-        cell = facing_cell(
+        cell = placement_cell(
             tuple(self.player.position), self.player.angle, self.navigator.grid.tile
         )
         reason = self._room.place_barricade(

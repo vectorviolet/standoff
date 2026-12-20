@@ -21,11 +21,12 @@ from dataclasses import dataclass
 import pygame
 
 from gameplay.pathfinding import Navigator
-from util.constants import BARRICADE_HP, BARRICADE_MAX
+from util.constants import BARRICADE_HP, BARRICADE_MAX, PLAYER_HIT_RECT
 
 # Why a placement is refused (PLACE_RESULT's reason). "" means placed.
 REASON_MAP = "map"
 REASON_BASE = "base"
+REASON_SPAWN = "spawn"
 REASON_WALL = "wall"
 REASON_BARRICADE = "barricade"
 REASON_LIMIT = "limit"
@@ -38,6 +39,7 @@ REASON_DEAD = "dead"
 REASONS = (
     REASON_MAP,
     REASON_BASE,
+    REASON_SPAWN,
     REASON_WALL,
     REASON_BARRICADE,
     REASON_LIMIT,
@@ -66,18 +68,36 @@ class Barricade:
     hp: int
 
 
-def facing_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
-    """The tile a player at `position` faces when aiming at `angle` degrees (counterclockwise
-    from the right, as the player's own angle is): the neighbor of the player's tile in that
-    direction, one of eight (a diagonal when the aim is about halfway between two)."""
+def _aim_step(angle: float) -> Cell:
     x = math.cos(math.radians(angle))
     y = -math.sin(math.radians(angle))  # screen y grows downward
     step_x = 0 if abs(x) < math.sin(math.radians(22.5)) else (1 if x > 0 else -1)
     step_y = 0 if abs(y) < math.sin(math.radians(22.5)) else (1 if y > 0 else -1)
+    return step_x, step_y
+
+
+def facing_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
+    """The tile a player at `position` faces when aiming at `angle` degrees (counterclockwise
+    from the right, as the player's own angle is): the neighbor of the player's tile in that
+    direction, one of eight (a diagonal when the aim is about halfway between two)."""
+    step_x, step_y = _aim_step(angle)
     return (
         math.floor(position[0] / tile) + step_x,
         math.floor(position[1] / tile) + step_y,
     )
+
+
+def placement_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
+    """The tile a barricade goes on: the one the player faces, or the next one along the aim
+    when the player's own box touches it (standing off-center toward it), so the placer is
+    never left inside the crate. Client and server both ask this, with the same position."""
+    cell = facing_cell(position, angle, tile)
+    own = PLAYER_HIT_RECT.copy()
+    own.center = (round(position[0]), round(position[1]))
+    if not own.colliderect((cell[0] * tile, cell[1] * tile, tile, tile)):
+        return cell
+    step_x, step_y = _aim_step(angle)
+    return cell[0] + step_x, cell[1] + step_y
 
 
 class Barricades:
@@ -92,13 +112,21 @@ class Barricades:
         self._by_cell: dict[Cell, int] = {}
         self._next_id = 0
         self._navigator: Navigator | None = None
+        self._spawn_cells: frozenset[Cell] = frozenset()
 
-    def bind(self, navigator: Navigator) -> None:
+    def bind(
+        self, navigator: Navigator, spawn_points: Iterable[Sequence[float]] = ()
+    ) -> None:
         """Use this map for the placement checks and keep its routes in step. Barricades
-        left from an earlier map are cleared first."""
+        left from an earlier map are cleared first. `spawn_points` are the map's player spawn
+        points (pixels): no barricade goes on their tiles, or a player who respawns or joins
+        there would be trapped inside it."""
         with self.lock:
             self.clear()
             self._navigator = navigator
+            self._spawn_cells = frozenset(
+                navigator.grid.cell_of((p[0], p[1])) for p in spawn_points
+            )
 
     @property
     def navigator(self) -> Navigator:
@@ -142,6 +170,8 @@ class Barricades:
                 return REASON_WALL
             if len(self._items) >= self.max_count:
                 return REASON_LIMIT
+            if cell in self._spawn_cells:
+                return REASON_SPAWN
             tile = pygame.Rect(*self._tile_rect(cell))
             if any(tile.colliderect(box) for box in players):
                 return REASON_PLAYER

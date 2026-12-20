@@ -81,7 +81,8 @@ zombies from a thread of its own.
   (an older one) leaves `GameplayScene.server_attacks` false and the client decides its hits on players from
   its own view; the first `MOB_ATTACKS` switches that off.
 - The barricades (#49) are the server's: `PLACE_BARRICADE` carries only the aim angle, and the server picks the
-  tile (`gameplay.barricades.facing_cell`) from the player's last position, checks it, uses up one carried
+  tile (`gameplay.barricades.placement_cell`: the faced tile, or the next one along the aim when the placer's own
+  box touches it) from the player's last position, checks it, uses up one carried
   barricade and answers the placer with `PLACE_RESULT`. The room hears the whole list in `BARRICADES` after every
   change (placed, hit by a zombie, broken, the match ended) and a late joiner is sent it on `JOIN_GAME`; sending
   the whole list (at most 10 entries) instead of deltas means a lost or reordered message can never leave a
@@ -146,7 +147,7 @@ question (not a shape one) that only the safety net covers.
 | | | alive | targeting, death state | optional bool (0.2.1 omits it) |
 | `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000. Only the shooter's own client sends it, so the sender is who a kill pays; a mob of another room is ignored, and the damage is cut to what the sender's purchases allow (`gameplay.economy.bullet_damage`) |
 | `BUY` | to server | item | `Room.buy`: the item's price and effect | text of 1 to 32 characters; a name that is not a shop item is answered with a refusal, not dropped |
-| `PLACE_BARRICADE` | to server | aim angle | `facing_cell`, then `Room.place_barricade` | number within +-100000 (not a bool); the tile is the sender's own, from the position the server knows, never the client's; answered with `PLACE_RESULT` |
+| `PLACE_BARRICADE` | to server | aim angle | `placement_cell`, then `Room.place_barricade` | number within +-100000 (not a bool); the tile is the sender's own, from the position the server knows, never the client's; answered with `PLACE_RESULT` |
 | `LIST_ROOMS`, `LEAVE_ROOM`, `GET_READY`, `GET_UNREADY`, `JOIN_GAME`, `START_GAME`, `DISCONNECT` | to server | none | | the value is ignored |
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |
@@ -162,7 +163,7 @@ question (not a shape one) that only the safety net covers.
 | `COINS` | to client | coins | the HUD's coin count, which BUY buttons are enabled | integer 0 to 1,000,000,000; sent to the player a kill or a purchase concerns (the whole room with a shared purse) and to a late joiner |
 | `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices, how many barricades they carry | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many; the barricade's is how many are carried); sent to the whole room on a purchase, and to a late joiner for every member |
 | `BARRICADES` | to client | list of (id, column, row, hp) | the barricade sprites, solid tiles in `walls` and the wall grid | at most 100 entries; integer id, column and row 0 to 100,000, integer HP 1 to 1,000,000; the room's complete list, so a client drops any it does not name; sent on every change and to a late joiner |
-| `PLACE_RESULT` | to client | reason | the short note under the HUD | text of at most 32 characters; "" when placed, else `none`, `map`, `base`, `wall`, `barricade`, `limit`, `player`, `zombie`, `dead` or `match` (an unknown one reads "Can't place it there") |
+| `PLACE_RESULT` | to client | reason | the short note under the HUD | text of at most 32 characters; "" when placed, else `none`, `map`, `base`, `wall`, `spawn`, `barricade`, `limit`, `player`, `zombie`, `dead` or `match` (an unknown one reads "Can't place it there") |
 | `PURCHASE_RESULT` | to client | item, reason | the shop's message line | two texts of at most 32 characters; the reason is "" for a purchase made, else why not (`coins`, `break`, `full`, `unavailable`, `unknown`; an unknown reason reads "Refused") |
 | `DISCONNECT` | to client | player id | compared with ours, player removal | integer |
 | `START_GAME` | to client | none | builds the scene | dropped without a room, while a match runs and between our leave and its answer |
