@@ -148,7 +148,7 @@ question (not a shape one) that only the safety net covers.
 | | | alive | targeting, death state | optional bool (0.2.1 omits it) |
 | `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000. Only the shooter's own client sends it, so the sender is who a kill pays; a mob of another room is ignored, and the damage is cut to what the sender's purchases allow (`gameplay.economy.bullet_damage`) |
 | `BUY` | to server | item | `Room.buy`: the item's price and effect | text of 1 to 32 characters; a name that is not a shop item is answered with a refusal, not dropped |
-| `PLACE_BARRICADE` | to server | tile (column, row) | `within_reach` of the position the server knows, then `Room.place_barricade` | two integers from -1 to 1000 (not bools); a tile more than 2 tiles from the sender's, or its own, is refused with `far`; answered with `PLACE_RESULT` |
+| `PLACE_BARRICADE` | to server | tile (column, row) | `within_reach` of the position the server knows, then `Room.place_barricade` | two integers from -1 to 1000 (not bools); a tile more than 3 tiles from the sender's, or its own, is refused with `far`; answered with `PLACE_RESULT` |
 | `LIST_ROOMS`, `LEAVE_ROOM`, `GET_READY`, `GET_UNREADY`, `JOIN_GAME`, `START_GAME`, `DISCONNECT` | to server | none | | the value is ignored |
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |

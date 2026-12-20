@@ -104,8 +104,8 @@ def placement_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
 
 # How far (in tiles, either way) from the player's own tile the server accepts a previewed tile:
 # placement_cell gives a tile one or two steps away, and the server's copy of the position
-# lags the client's by a step or so.
-PLACEMENT_REACH = 2
+# lags the client's by a step or so: two steps plus one of lag.
+PLACEMENT_REACH = 3
 
 
 def within_reach(position: Sequence[float], cell: Cell, tile: int) -> bool:

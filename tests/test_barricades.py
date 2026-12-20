@@ -27,10 +27,12 @@ from gameplay.barricades import (
     REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
+    PLACEMENT_REACH,
     Barricades,
     PlacementRefused,
     facing_cell,
     placement_cell,
+    within_reach,
 )
 from gameplay.bullet import Bullet
 from gameplay.mob import Mob
@@ -1243,7 +1245,7 @@ def test_a_moving_players_crate_lands_on_the_previewed_tile_not_one_behind():
     assert room.barricades.at((9, 20)) is None
 
 
-@pytest.mark.parametrize("cell", [(13, 20), (8, 17), (8, 20), (-1, -1), (500, 500)])
+@pytest.mark.parametrize("cell", [(13, 20), (8, 16), (8, 20), (-1, -1), (500, 500)])
 def test_the_server_refuses_a_tile_too_far_or_the_players_own(cell):
     gs = _walled_server()
     host, _guest, room = _match(gs)
@@ -1416,3 +1418,15 @@ def test_offline_the_placer_is_never_left_inside_the_crate_and_spawn_tiles_are_r
     _stand_at(scene, (cell[0] - 1, cell[1]), 0)
     _place_with_e(scene)
     assert len(scene.barricade_sprites) == 1 and "spawn" in scene._notice.lower()
+
+
+def test_a_tile_two_steps_out_still_lands_with_the_server_one_tile_behind():
+    """placement_cell can pick the tile two steps out (the placer's box touches the faced one),
+    and the server's copy of the position can be a tile behind: three tiles, still accepted."""
+    tile = 64
+    server_position = (
+        8 * tile + 32,
+        20 * tile + 32,
+    )  # the client is already at column 9
+    assert within_reach(server_position, (11, 20), tile)
+    assert not within_reach(server_position, (8 + PLACEMENT_REACH + 1, 20), tile)

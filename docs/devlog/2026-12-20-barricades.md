@@ -76,7 +76,7 @@ dark brown on the dirt).
 
 **What goes over the wire.** The request carries the previewed tile, not the aim angle: the server's copy of a
 moving player's position lags, so deriving the tile there could put the crate one tile off the preview. The
-server accepts the tile if it is within 2 tiles (Chebyshev) of the player's tile it knows and is not that tile
+server accepts the tile if it is within 3 tiles (Chebyshev) of the player's tile it knows and is not that tile
 (else `far`, "Too far away"), then runs the usual refusals; a client cannot place far away.
 
 ## "In their way"
@@ -116,7 +116,7 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
   a five-count `UPGRADES`; the whole feature is unreleased in 0.3.0, like `MOB_ATTACKS`.
 - **Carrying is not capped.** The spec caps barricades in a room (10), not what a player may carry.
 - **The tile.** The neighbor of the player's tile in the aim direction, eight directions, never the player's own
-  tile; the client sends it and the server accepts it within 2 tiles of its own copy of the position, so a client cannot place far away. A placer
+  tile; the client sends it and the server accepts it within 3 tiles of its own copy of the position, so a client cannot place far away. A placer
   whose own 35 px box reaches into that tile (off-center toward it, or diagonal near a corner) gets the next tile
   along the aim instead, the same rule on the client and the server (`placement_cell`). Another player's box in
   the chosen tile still refuses it ("a player is in the way").
