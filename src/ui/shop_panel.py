@@ -29,9 +29,7 @@ from util.constants import (
     Yellow,
 )
 
-# The panel starts this fraction of the window down (under the HUD's base bar and wave line) and
-# ends this many pixels above the bottom edge.
-SHOP_TOP_FRACTION = 0.14
+# The panel ends this many pixels above the bottom edge.
 SHOP_BOTTOM_MARGIN = 12
 
 CLOSE = (
@@ -72,15 +70,19 @@ REFUSALS = {
 
 class ShopPanel:
     def __init__(
-        self, size: tuple[int, int], items: tuple[str, ...], touch: bool
+        self,
+        size: tuple[int, int],
+        items: tuple[str, ...],
+        touch: bool,
+        top: int,
     ) -> None:
+        """`top` is the first row the panel may use: the HUD's text lines end above it."""
         assert items and set(items) <= set(SHOP_ITEMS)
         self.items = items
         w, h = size
         screen = Transform((0, 0), size)
         rows = len(items) + 2  # the title row, the items, the footer
-        # Below the HUD (the base bar, the wave line) down to the bottom edge, at any size.
-        top = round(h * SHOP_TOP_FRACTION)
+        # From `top` (under the HUD) down to the bottom edge, at any size.
         row_h = min(h // 10, (h - top - SHOP_BOTTOM_MARGIN) // rows)
         self.rect = pygame.Rect(0, top, min(720, w - 40), rows * row_h)
         self.rect.centerx = w // 2

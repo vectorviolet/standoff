@@ -378,18 +378,28 @@ class GameplayScene(Scene):
         items = tuple(
             i for i in SHOP_ITEMS if i != "repair" or self.core_rect is not None
         )
-        self._shop = ShopPanel(self.game.size, items, touch=is_touch())
         font_h = max(28, h // 14)
         self._wave_font = pygame.font.Font(None, font_h)
         self._wave_note_font = pygame.font.Font(None, max(22, font_h * 2 // 3))
         top = self._core_bar.bottom + 10 if self.core_rect is not None else 12
         self._wave_top = top
+        self._coin_font = pygame.font.Font(None, max(26, h // 20))
+        self._coin_pos = (self._pause_rect.left, self._pause_rect.bottom + 12)
+        # The shop starts under the HUD's text: the coins and gun line, and the barricades line.
+        self.hud_bottom = (
+            self._coin_pos[1]
+            + self._coin_font.get_height()
+            + 8
+            + self._wave_note_font.get_height()
+            + 10
+        )
+        self._shop = ShopPanel(
+            self.game.size, items, touch=is_touch(), top=self.hud_bottom
+        )
         # The SHOP button sits under the wave line and its countdown while there is a break.
         self._shop.place_open_button(
             top + font_h + self._wave_note_font.get_height() + 14
         )
-        self._coin_font = pygame.font.Font(None, max(26, h // 20))
-        self._coin_pos = (self._pause_rect.left, self._pause_rect.bottom + 12)
 
     @staticmethod
     def format_survived(milliseconds: int) -> str:

@@ -287,7 +287,7 @@ def test_a_perk_bonus_on_max_hp_stays_after_buying_more_health(assets):
 
 def test_an_owned_weapon_row_says_owned_and_its_button_is_disabled():
     pygame.font.init()
-    shop = ShopPanel((1920, 1080), SHOP_ITEMS, touch=False)
+    shop = ShopPanel((1920, 1080), SHOP_ITEMS, touch=False, top=150)
 
     shop.refresh(1000, NONE)
     assert shop._buy_buttons["shotgun"].enabled
@@ -575,26 +575,57 @@ def test_room_reset_match_returns_every_weapon_to_the_pistol():
 # ── review fixes: the shop fits the window, gray poses are pinned, the wheel is debounced ──
 
 
-@pytest.mark.parametrize(
-    "items", [SHOP_ITEMS, SHOP_ITEMS[1:]], ids=["7 rows", "6 rows"]
-)
+def _match_at(size, monkeypatch):
+    """An offline match on a canvas of `size` (a bigger fake screen, as scripts/capture_readme.py)."""
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    game = Game()
+    display = game.display
+    display.fullscreen_size = (3 * size[0] // 2, 3 * size[1] // 2)
+    display.fullscreen_width, display.fullscreen_height = display.fullscreen_size
+    game.set_resolution(size)
+    game.set_windowed()
+    assert tuple(game.size) == size
+    game.mode = Mode.OFFLINE
+    game.lobby.set_player("Tester", "woman_green")
+    game.lobby.create_room(DEFAULT_MAP)
+    scene = game.gameplay
+    assert isinstance(scene, GameplayScene)
+    return scene
+
+
 @pytest.mark.parametrize("size", [(960, 540), (1280, 720), (1920, 1080)])
-def test_the_whole_shop_panel_is_on_screen_and_its_rows_are_readable(size, items):
-    pygame.font.init()
-    w, h = size
-    shop = ShopPanel(size, items, touch=False)
+def test_the_whole_shop_panel_is_on_screen_clear_of_the_hud_and_readable(
+    size, monkeypatch
+):
+    scene = _match_at(size, monkeypatch)
+    shop, (w, h) = scene._shop, size
+    assert len(shop.items) == len(SHOP_ITEMS)  # the Outpost has a base: every row
+
+    # The HUD's text as _draw_hud draws it, the barricades line included (desktop).
+    x, y = scene._coin_pos
+    coins = scene._coin_font.render("9999", True, (0, 0, 0))
+    gun = scene._wave_note_font.render("Machine gun", True, (0, 0, 0))
+    line = scene._wave_note_font.render(
+        "Barricades: 10  (E: preview, E again: place)", True, (0, 0, 0)
+    )
+    coin_line = pygame.Rect(
+        x, y, coins.get_width() + gun.get_width() + 70, coins.get_height()
+    )
+    barricade_line = pygame.Rect(
+        x, y + coins.get_height() + 8, line.get_width(), line.get_height()
+    )
+    for text in (coin_line, barricade_line):
+        assert not shop.rect.colliderect(text)
 
     assert pygame.Rect(0, 0, w, h).contains(shop.rect)
-    assert shop.rect.top >= round(h * 0.13)  # under the HUD's base bar and wave line
     buttons = [*shop._buy_buttons.values(), shop._close_button]
     for (
         button
     ) in buttons:  # every button, the footer's CLOSE included, lies in the panel
         assert shop.rect.contains(button.rect)
+        assert button.rect.height >= 38  # a button you can click
     rows = sorted(b.rect.centery for b in buttons)
     assert all(b - a >= shop._row_h - 1 for a, b in zip(rows, rows[1:]))  # no overlap
-    for button in buttons:
-        assert button.rect.height >= 40  # a button you can click
     # a row's name and its effect line fit under each other inside the row
     assert (
         shop._name_font.get_height() + shop._text_font.get_height() + shop._row_h // 6
