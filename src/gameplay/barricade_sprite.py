@@ -24,11 +24,14 @@ from util.constants import (
 # row): tile 128 of assets/maps/tileset.tsx.
 CRATE_COLUMN, CRATE_ROW = 128 % 27, 128 // 27
 SHEET_STRIDE = TILE_WIDTH + 10
+# Added to the crate's colors so a placed barricade (and its preview and Android button) reads
+# orange, unlike the map's own decorative crates of the same tile.
+BARRICADE_TINT = (70, 20, 0)
 _CRATE_CACHE: dict[int, pygame.Surface] = {}
 
 
 def crate_image(sheet: pygame.Surface) -> pygame.Surface:
-    """The crate cut out of the tiles' spritesheet (cut once per sheet)."""
+    """The crate cut out of the tiles' spritesheet, tinted orange (cut once per sheet)."""
     image = _CRATE_CACHE.get(id(sheet))
     if image is None:
         frame = (
@@ -37,7 +40,9 @@ def crate_image(sheet: pygame.Surface) -> pygame.Surface:
             TILE_WIDTH,
             TILE_HEIGHT,
         )
-        image = _CRATE_CACHE[id(sheet)] = sheet.subsurface(frame).copy()
+        image = sheet.subsurface(frame).copy()
+        image.fill(BARRICADE_TINT, special_flags=pygame.BLEND_RGB_ADD)
+        _CRATE_CACHE[id(sheet)] = image
     return image
 
 

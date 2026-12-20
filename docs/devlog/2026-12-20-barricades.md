@@ -131,9 +131,14 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
   one lock: a route never reads a half-cleared cache and a field built before a change can't be stored after it.
 - **A barricade beside the base** blocks a ring cell, so a zombie aims for the other cells around the base; a
   fully ringed base is reached through the barricades.
-- **The crate looks like the map's crates.** The spec asks for an existing crate tile (tile 128 of the Kenney
-  tiles, cut from `spritesheet_tiles.png` at run time, no new file), and the Outpost already has crate decorations
-  of the same frame; the HP bar and the count are what tell them apart.
+- **An orange crate.** The spec asks for an existing crate tile (tile 128 of the Kenney tiles, cut from
+  `spritesheet_tiles.png` at run time, no new file), but the Outpost already has crate decorations of the same
+  frame, and at first nothing told them apart. After the play-test the owner picked an orange tint: the crate's
+  colors plus (70, 20, 0) (`BARRICADE_TINT`), so it matches the base's orange and keeps its drawing. Multiplying
+  by an orange made it dark red-brown, and mixing in orange washed out the detail. The preview and the Android
+  button use the same tinted crate.
+
+  ![Placed barricades (orange) next to the map's own crates (brown)](img/2026-12-20-barricades-tint.png)
 
 ## Rejected alternatives
 

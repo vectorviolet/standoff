@@ -1430,3 +1430,25 @@ def test_a_tile_two_steps_out_still_lands_with_the_server_one_tile_behind():
     )  # the client is already at column 9
     assert within_reach(server_position, (11, 20), tile)
     assert not within_reach(server_position, (8 + PLACEMENT_REACH + 1, 20), tile)
+
+
+def test_a_placed_barricade_is_tinted_orange_unlike_the_maps_crates():
+    import pygame
+
+    from gameplay.barricade_sprite import (
+        BARRICADE_TINT,
+        CRATE_COLUMN,
+        CRATE_ROW,
+        SHEET_STRIDE,
+        crate_image,
+    )
+
+    sheet = pygame.Surface((30 * SHEET_STRIDE, 6 * SHEET_STRIDE), pygame.SRCALPHA)
+    sheet.fill((100, 80, 60, 255))
+    crate = crate_image(sheet)
+
+    plain = sheet.get_at((CRATE_COLUMN * SHEET_STRIDE, CRATE_ROW * SHEET_STRIDE))
+    tinted = crate.get_at((0, 0))
+    assert tuple(tinted)[:3] == tuple(
+        min(255, c + t) for c, t in zip(tuple(plain)[:3], BARRICADE_TINT)
+    )
