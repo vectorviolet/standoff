@@ -34,7 +34,7 @@ second), E places on the tile where you aim (changed after the first play-test, 
   so placing or breaking one drops every cached field and they are rebuilt, one per goal, when a zombie next
   asks (a base field is about 50 ms, once). Barricades are rare (10 at most), so this stays cheap.
 - **Online:** the server owns placing, the cap, HP, removal and the purse. New messages: `PLACE_BARRICADE` (the
-  aim angle; the server takes the tile from the player's position it knows), `BARRICADES` (the room's complete
+  tile the preview showed; the server accepts it near the position it knows), `BARRICADES` (the room's complete
   list of `(id, column, row, hp)`, sent on every change and to a late joiner) and `PLACE_RESULT` (the reason, "" when
   placed). `MOB_ATTACKS` gets code 4, a wind-up on a barricade, and its last field is then the barricade's id, so
   both screens show the lunge facing it. All are shape-checked, fuzzed and in
@@ -65,9 +65,19 @@ on death, opening the shop, pausing, the end of the match and when the last carr
 B was the owner's choice. Online the refusal check runs on the client too: `GameplayScene` keeps a `Barricades`
 copy of the server's list (`Barricades.mirror`, rebuilt on every `BARRICADES` message, entries that do not fit the
 map are skipped) bound to its own map and spawn tiles, and asks the same `refusal` with the boxes of the living
-players and zombies it knows. The server still decides: a second press on a tile this view calls free sends
-`PLACE_BARRICADE` (only the aim angle, as before) and `PLACE_RESULT` can still refuse; one it calls refused is
-not sent.
+players and zombies it knows. That check only tints the preview: the server decides. Online the second press
+always sends `PLACE_BARRICADE` and `PLACE_RESULT` answers (the client's zombies and players lag the server's, so a
+red preview must not block the request; offline the room is the truth and a red preview does block it). The copy
+is read-only (`Barricades(keep_routes=False)`): it never blocks cells in the client's navigator, which would
+rebuild its walls on every `BARRICADES` message and block cells for client-only users such as a mob's open point.
+
+The red preview is the crate's silhouette filled with a strong red plus a 3 px outline (a plain tint read as
+dark brown on the dirt).
+
+**What goes over the wire.** The request carries the previewed tile, not the aim angle: the server's copy of a
+moving player's position lags, so deriving the tile there could put the crate one tile off the preview. The
+server accepts the tile if it is within 2 tiles (Chebyshev) of the player's tile it knows and is not that tile
+(else `far`, "Too far away"), then runs the usual refusals; a client cannot place far away.
 
 ## "In their way"
 
@@ -106,7 +116,7 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
   a five-count `UPGRADES`; the whole feature is unreleased in 0.3.0, like `MOB_ATTACKS`.
 - **Carrying is not capped.** The spec caps barricades in a room (10), not what a player may carry.
 - **The tile.** The neighbor of the player's tile in the aim direction, eight directions, never the player's own
-  tile; the server computes it from its own copy of the position, so a client cannot place far away. A placer
+  tile; the client sends it and the server accepts it within 2 tiles of its own copy of the position, so a client cannot place far away. A placer
   whose own 35 px box reaches into that tile (off-center toward it, or diagonal near a corner) gets the next tile
   along the aim instead, the same rule on the client and the server (`placement_cell`). Another player's box in
   the chosen tile still refuses it ("a player is in the way").
@@ -129,8 +139,7 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
 
 - **Zombies attack any barricade they touch** (option A above).
 - **Deltas** (`BARRICADE_ADDED`, `BARRICADE_HP`, `BARRICADE_REMOVED`). More messages and more ways to disagree.
-- **The client sends the tile.** The server would have to trust it or re-derive it; sending the aim angle and
-  deriving the tile there needs no trust.
+- **The client sends the aim angle** and the server derives the tile. It needs no trust, but the server's lagging position puts the crate off the preview, so the previewed tile is sent after all, checked against a reach.
 - **A rebuilt pathfinder per change.** Dropping the caches and rebuilding lazily is enough for 10 rare barricades.
 
 ## Result

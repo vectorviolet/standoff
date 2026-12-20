@@ -56,6 +56,7 @@ from gameplay.barricades import (
     REASON_BARRICADE,
     REASON_BASE,
     REASON_DEAD,
+    REASON_FAR,
     REASON_LIMIT,
     REASON_MAP,
     REASON_MATCH,
@@ -84,8 +85,11 @@ from ui.widgets import ShapeButton
 if TYPE_CHECKING:
     from app.game import Game
 
-PREVIEW_ALPHA = 128  # the barricade preview is half see-through
-PREVIEW_RED_TINT = (255, 90, 90)  # multiplied onto it when the tile would be refused
+PREVIEW_ALPHA = 150  # the barricade preview is see-through
+# The crate's silhouette and outline when the tile would be refused.
+PREVIEW_RED = (240, 10, 10)
+PREVIEW_RED_ALPHA = 190  # mostly opaque, so it reads red on any ground
+PREVIEW_OUTLINE = 3  # px
 
 # What a refused placement says (PLACE_RESULT's reason).
 PLACE_REFUSALS = {
@@ -98,6 +102,7 @@ PLACE_REFUSALS = {
     REASON_LIMIT: "The room has the most barricades it allows",
     REASON_PLAYER: "A player is in the way",
     REASON_ZOMBIE: "A zombie is in the way",
+    REASON_FAR: "Too far away",
     REASON_MATCH: "No match to place it in",
     REASON_DEAD: "You can't place while down",
 }
@@ -219,7 +224,7 @@ class GameplayScene(Scene):
             self._barricade_rules.bind(self.navigator, spawns)
             self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
         else:
-            self._barricade_rules = Barricades()
+            self._barricade_rules = Barricades(keep_routes=False)  # reads the map only
             self._barricade_rules.bind(self.navigator, spawns)
 
     def _build_death_ui(self) -> None:
@@ -1127,8 +1132,8 @@ class GameplayScene(Scene):
             self.cancel_preview()
 
     def preview_cell(self) -> Cell:
-        """The tile a barricade would go on from where the player stands and aims now (the
-        same `placement_cell` the server asks with its own position)."""
+        """The tile a barricade would go on from where the player stands and aims now. Online
+        PLACE_BARRICADE sends it, so the crate lands where the preview showed."""
         return placement_cell(
             tuple(self.player.position), self.player.angle, self.navigator.grid.tile
         )
@@ -1141,9 +1146,13 @@ class GameplayScene(Scene):
             crate = crate_image(self.game.assets.get_image("tiles_sheet"))
             normal = crate.convert_alpha()
             normal.set_alpha(PREVIEW_ALPHA)
-            red = crate.convert_alpha()
-            red.fill(PREVIEW_RED_TINT, special_flags=pygame.BLEND_RGB_MULT)
-            red.set_alpha(PREVIEW_ALPHA)
+            silhouette = pygame.mask.from_surface(crate)
+            red = silhouette.to_surface(
+                setcolor=(*PREVIEW_RED, PREVIEW_RED_ALPHA), unsetcolor=(0, 0, 0, 0)
+            )
+            pygame.draw.lines(
+                red, PREVIEW_RED, True, silhouette.outline(), PREVIEW_OUTLINE
+            )
             self._preview_images = (normal, red)
         image = self._preview_images[1 if self.preview_refusal() else 0]
         column, row = self.preview_cell()
@@ -1163,9 +1172,10 @@ class GameplayScene(Scene):
 
     def place_barricade(self) -> None:
         """E (or the touch button). The first press shows the crate on the tile the player
-        faces; a second one, while it shows, puts a carried barricade there. A tile that
-        would be refused says why and keeps the preview, so the player can step aside. The
-        server decides online (PLACE_RESULT answers); the offline room does it here."""
+        faces; a second one, while it shows, puts a carried barricade there. Offline a tile
+        that would be refused says why and keeps the preview, so the player can step aside.
+        Online the second press always sends the previewed tile and the server decides
+        (PLACE_RESULT answers, its refusal shows the note); the offline room does it here."""
         if not self.player.alive or self._game_over_ms is not None or self.shop_open:
             return
         if self.barricades_carried <= 0:
@@ -1176,11 +1186,13 @@ class GameplayScene(Scene):
             self._preview_left_ms = float(BARRICADE_PREVIEW_MS)
             return
         cell = self.preview_cell()
-        reason = self.preview_refusal()
-        if not reason and self.game.mode == Mode.ONLINE:
-            self.game.client.send(Command.PLACE_BARRICADE, self.player.angle)
+        if self.game.mode == Mode.ONLINE:
+            # The server decides (PLACE_RESULT): our view of the zombies and players lags
+            # it, so a red preview only tints, it never blocks the request.
+            self.game.client.send(Command.PLACE_BARRICADE, list(cell))
             self.cancel_preview()
             return
+        reason = self.preview_refusal()
         if not reason:
             reason = self._room.place_barricade(
                 self._info.id,

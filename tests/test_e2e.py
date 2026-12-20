@@ -634,6 +634,9 @@ def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
         assert sprite in scene.walls and not sprite.blocks_bullets
     # The host's preview knows the server's barricade, so it shows (and refuses) the tile.
     assert not host_scene.previewing
+    assert host_scene.navigator.grid.is_open(
+        6, 17
+    )  # the view never blocks the client's map
     assert host_scene.preview_cell() == (6, 17)
     assert host_scene.preview_refusal() == "barricade"
 

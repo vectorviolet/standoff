@@ -135,7 +135,7 @@ TO_SERVER = {
     Command.UPDATE_PLAYER: [1, [10, 20], 30.5, True],
     Command.HIT_MOB: [1, 20],
     Command.BUY: "damage",
-    Command.PLACE_BARRICADE: 30.5,
+    Command.PLACE_BARRICADE: [5, 6],
 }
 
 

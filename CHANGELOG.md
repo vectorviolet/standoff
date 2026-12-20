@@ -19,7 +19,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   is in its way, that is when the barricades leave it no route to its target, from flush against it, with the
   attack state of #52 (one hit of its type's damage per wind-up and cooldown). A broken barricade is removed and
   all barricades are cleared when a match ends. Online the server owns them: the new `PLACE_BARRICADE` request
-  (the aim angle), the `BARRICADES` list (sent on every change and to a late joiner) and the `PLACE_RESULT`
+  (the tile the preview showed), the `BARRICADES` list (sent on every change and to a late joiner) and the `PLACE_RESULT`
   answer, all shape-checked and fuzzed; `MOB_ATTACKS` gets code 4 (a wind-up on a barricade, with its id
   in the last field), and `UPGRADES` has a fifth count: the barricades a player carries. Placing takes two presses: E (or a tap on the Android button) shows a half see-through crate on the tile,
   red when it would be refused, and E again places it; Esc or 3 seconds cancels the preview (Esc then does not leave the match).

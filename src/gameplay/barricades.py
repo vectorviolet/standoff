@@ -32,6 +32,7 @@ REASON_BARRICADE = "barricade"
 REASON_LIMIT = "limit"
 REASON_PLAYER = "player"
 REASON_ZOMBIE = "zombie"
+REASON_FAR = "far"  # online: the tile is too far from where the server has the player
 # Reasons of the match and the purse, not of the tile (Room.place_barricade, GameServer).
 REASON_NONE_CARRIED = "none"
 REASON_MATCH = "match"
@@ -45,6 +46,7 @@ REASONS = (
     REASON_LIMIT,
     REASON_PLAYER,
     REASON_ZOMBIE,
+    REASON_FAR,
     REASON_NONE_CARRIED,
     REASON_MATCH,
     REASON_DEAD,
@@ -100,13 +102,37 @@ def placement_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
     return cell[0] + step_x, cell[1] + step_y
 
 
+# How far (in tiles, either way) from the player's own tile the server accepts a previewed tile:
+# placement_cell gives a tile one or two steps away, and the server's copy of the position
+# lags the client's by a step or so.
+PLACEMENT_REACH = 2
+
+
+def within_reach(position: Sequence[float], cell: Cell, tile: int) -> bool:
+    """Whether a client's previewed `cell` is a tile `placement_cell` could give for a player
+    at `position` (the server's copy, which can lag): within PLACEMENT_REACH tiles of the
+    player's tile and not that tile itself."""
+    own = (math.floor(position[0] / tile), math.floor(position[1] / tile))
+    distance = max(abs(cell[0] - own[0]), abs(cell[1] - own[1]))
+    return 0 < distance <= PLACEMENT_REACH
+
+
 class Barricades:
     """The barricades of one room. Thread-safe: online, a player's place arrives on their
     own connection thread while the room's simulation thread hits them."""
 
-    def __init__(self, max_count: int = BARRICADE_MAX, hp: int = BARRICADE_HP) -> None:
+    def __init__(
+        self,
+        max_count: int = BARRICADE_MAX,
+        hp: int = BARRICADE_HP,
+        keep_routes: bool = True,
+    ) -> None:
+        """`keep_routes` False makes a read-only view: the bound navigator is only read (its
+        map for `refusal`), never blocked or unblocked by the barricades kept here. A client's
+        copy of the server's list is one (`mirror`)."""
         self.max_count = max_count
         self.hp = hp
+        self._keep_routes = keep_routes
         self.lock = threading.RLock()
         self._items: dict[int, Barricade] = {}
         self._by_cell: dict[Cell, int] = {}
@@ -198,7 +224,8 @@ class Barricades:
         check to here, so nothing can have changed). `barricade_id` keeps a server's id on a
         client's mirror (`mirror`); left out, the next free one is used."""
         with self.lock:
-            self.navigator.add_barricade(cell)
+            if self._keep_routes:
+                self.navigator.add_barricade(cell)
             if barricade_id is None:
                 self._next_id += 1
                 barricade_id = self._next_id
@@ -246,7 +273,8 @@ class Barricades:
         with self.lock:
             barricade = self._items.pop(barricade_id)
             del self._by_cell[barricade.cell]
-            self.navigator.remove_barricade(barricade.cell)
+            if self._keep_routes:
+                self.navigator.remove_barricade(barricade.cell)
 
     def clear(self) -> None:
         """A fresh match, or a room reset: no barricades, every tile open again."""

@@ -37,7 +37,7 @@ from gameplay.attack import (
     TARGET_PLAYER,
     WINDUP,
 )
-from gameplay.barricades import REASON_DEAD, REASON_MATCH, placement_cell
+from gameplay.barricades import REASON_DEAD, REASON_FAR, REASON_MATCH, within_reach
 from gameplay.economy import bullet_damage
 from gameplay.zombies import kind_of
 from util.constants import (
@@ -446,9 +446,10 @@ class GameServer:
             self._send(room, Command.BASE_HP, room.core_hp)
 
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
-        # The server owns the barricades: it picks the tile the player faces from the position
-        # it knows, checks the tile and the purse, and answers the placer with PLACE_RESULT
-        # ("" when placed). A placed one reaches the whole room, with the placer's new count.
+        # The server owns the barricades: the client sends the tile its preview showed (its own
+        # position can be a step ahead of ours), we accept it only near the position we know,
+        # check the tile and the purse, and answer the placer with PLACE_RESULT ("" when
+        # placed). A placed one reaches the whole room, with the placer's new count.
         room = player.room
         navigator = None if room is None else self._navigators.get(room.id)
         if room is None or navigator is None or not room.started:
@@ -457,7 +458,10 @@ class GameServer:
         if not player.alive:
             self._send(player, Command.PLACE_RESULT, REASON_DEAD)
             return
-        cell = placement_cell(player.position, value, navigator.grid.tile)
+        cell = (value[0], value[1])
+        if not within_reach(player.position, cell, navigator.grid.tile):
+            self._send(player, Command.PLACE_RESULT, REASON_FAR)
+            return
         reason = room.place_barricade(
             player.id,
             cell,

@@ -83,9 +83,9 @@ slot in `Economy`'s purchase counts, see `SHOP_CONSUMABLES`) only when it is pla
 room's `Navigator` in step (`Navigator.add_barricade` / `remove_barricade` block and unblock the cell and drop the
 cached flow fields, which rebuild when a zombie next asks; `Navigator.route` and every change of the map take one lock, since the server places on a connection thread while its simulation thread steers zombies), and takes a lock because the server places on a
 connection thread while its simulation thread hits them. The server owns them online
-(`GameServer._cmd_place_barricade` picks the tile from the sender's known position and aim angle with
-`placement_cell`; `PLACE_BARRICADE`, `BARRICADES`, `PLACE_RESULT`); the offline `GameplayScene` runs the same room
-code. Placing takes two presses: the first E shows a preview crate on `placement_cell` (red when `Barricades.refusal` would refuse it, checked on the offline room's own rules or, online, a `Barricades.mirror` of the server's list), the second places it. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
+(`GameServer._cmd_place_barricade` takes the tile the client's preview showed, if it is within `PLACEMENT_REACH` tiles of the sender's known
+position (`within_reach`, else the reason `far`); `PLACE_BARRICADE`, `BARRICADES`, `PLACE_RESULT`); the offline `GameplayScene` runs the same room
+code. Placing takes two presses: the first E shows a preview crate on `placement_cell` (red when `Barricades.refusal` would refuse it, checked on the offline room's own rules or, online, a read-only `Barricades(keep_routes=False).mirror` of the server's list that never touches the client's navigator; online the second press always sends and the server decides), the second places it. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
 over, drawn as a crate of the tiles' spritesheet) per barricade, added to `walls` and the wall grid.
 
 A zombie meets a barricade through `Navigator.route`: the route goes around barricades while a way exists. When

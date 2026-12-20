@@ -29,6 +29,7 @@ from net.fields import (
     MAX_TAG,
     MAX_WAVE,
     is_angle,
+    is_cell,
     is_int,
     is_number,
     is_point,
@@ -121,7 +122,7 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             "HIT_MOB needs (mob id, positive damage)",
         )
     elif command == Command.PLACE_BARRICADE:
-        _need(is_angle(value), "PLACE_BARRICADE needs the aim angle")
+        _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
     elif command == Command.BUY:
         # An unknown item is not a bad message: the server answers it with a refusal.
         _need(

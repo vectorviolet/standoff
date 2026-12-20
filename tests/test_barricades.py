@@ -701,21 +701,37 @@ def test_offline_placing_with_none_carried_is_refused(match):
 
 def test_a_clients_mirror_of_the_servers_barricades_refuses_like_the_server():
     nav = navigator([])
-    mirror = Barricades()
+    mirror = Barricades(keep_routes=False)
     mirror.bind(nav)
 
     mirror.mirror([(7, 3, 3, 120), (9, 4, 4, 300)])
 
     assert mirror.snapshot() == [(7, 3, 3, 120), (9, 4, 4, 300)]
     assert mirror.refusal((3, 3)) == REASON_BARRICADE
-    assert not nav.grid.is_open(3, 3)  # the client's own map is solid there too
     mirror.mirror([(9, 4, 4, 300)])  # the server's whole list again: the first is gone
-    assert mirror.snapshot() == [(9, 4, 4, 300)] and nav.grid.is_open(3, 3)
+    assert mirror.snapshot() == [(9, 4, 4, 300)]
+    assert mirror.refusal((3, 3)) == ""
+
+
+def test_mirroring_leaves_the_navigators_cells_and_caches_alone():
+    nav = navigator([])
+    nav.route((10, 10), (500, 300), True)  # builds a cached field
+    blocked, cached = bytes(nav.grid.blocked), dict(nav._player_fields)
+    nav.add_barricade = nav.remove_barricade = lambda *_: pytest.fail("touched the map")
+    mirror = Barricades(keep_routes=False)
+    mirror.bind(nav)
+
+    mirror.mirror([(1, 3, 3, 300), (2, 4, 4, 300)])
+    mirror.mirror([(2, 4, 4, 300)])
+    mirror.clear()
+
+    assert bytes(nav.grid.blocked) == blocked and not nav.grid.barricade_cells
+    assert nav._player_fields == cached
 
 
 def test_a_mirror_skips_entries_it_can_not_hold():
     nav = navigator([])
-    mirror = Barricades()
+    mirror = Barricades(keep_routes=False)
     mirror.bind(nav)
 
     mirror.mirror(
@@ -859,6 +875,24 @@ def test_a_refused_preview_says_why_on_the_second_press_and_stays(match):
     _stand_at(scene, (3, 17), 0)  # step aside: the same press now works
     scene.place_barricade()
     assert [b.cell for b in scene.barricade_sprites.values()] == [(4, 17)]
+
+
+def test_online_the_second_press_sends_even_on_a_red_preview(match):
+    """Our zombies lag the server's, so a tile we see a zombie on may be free there."""
+    scene = match
+    _carry(scene, 1)
+    _stand_at(scene, (8, 20), 0)
+    sent = []
+    scene.game.mode = Mode.ONLINE
+    scene.game.client = SimpleNamespace(send=lambda *args: sent.append(args))
+    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))
+    scene.place_barricade()
+    assert scene.preview_refusal() == REASON_ZOMBIE  # red
+
+    scene.place_barricade()
+
+    assert sent == [(Command.PLACE_BARRICADE, [9, 20])]  # the previewed tile
+    assert not scene.previewing and not scene.barricade_sprites
 
 
 def test_no_preview_when_nothing_is_carried(match):
@@ -1048,8 +1082,13 @@ def _carry_on_server(room, player_id, count=1):
         assert room.economy.spend(player_id, "barricade")
 
 
-def _place(gs, conn, angle=0):
-    gs._on_message(conn, {"command": Command.PLACE_BARRICADE, "value": angle})
+def _place(gs, conn, angle=0, cell=None):
+    """The client's request: the tile its preview showed, which for a player the server has
+    where the client does is the one `placement_cell` gives for the aim `angle`."""
+    if cell is None:
+        player = gs._players_by_connection[conn]
+        cell = placement_cell(player.position, angle, TILE)
+    gs._on_message(conn, {"command": Command.PLACE_BARRICADE, "value": list(cell)})
 
 
 def test_the_server_places_a_barricade_and_tells_the_room_and_the_placer():
@@ -1173,7 +1212,7 @@ def test_the_server_refuses_each_bad_placement_and_keeps_the_barricade(setup, re
     assert host.last_with(Command.BARRICADES) is None  # nothing changed: nothing sent
 
 
-def test_the_server_picks_the_tile_from_the_players_own_position_not_the_clients():
+def test_the_server_places_on_the_sent_tile_when_the_player_is_near_it():
     gs = _walled_server()
     host, _guest, room = _match(gs)
     _far_away(gs)
@@ -1181,9 +1220,45 @@ def test_the_server_picks_the_tile_from_the_players_own_position_not_the_clients
     _carry_on_server(room, player.id)
     player.position = center(30, 30)
 
-    _place(gs, host, 0)  # the message carries only an angle
+    _place(gs, host, cell=(32, 31))
 
-    assert room.barricades.at((31, 30)) is not None
+    assert room.barricades.at((32, 31)) is not None
+    assert len(room.barricades) == 1
+
+
+def test_a_moving_players_crate_lands_on_the_previewed_tile_not_one_behind():
+    """The server has the player a tile behind the client (column 8): the client faced
+    right from column 9 and previewed the door at column 10, two tiles from the server's."""
+    gs = _walled_server()
+    host, _guest, room = _match(gs)
+    _far_away(gs)
+    player = gs._players_by_connection[host]
+    _carry_on_server(room, player.id)
+    player.position = center(8, 20)
+
+    _place(gs, host, cell=DOOR)
+
+    assert host.last_with(Command.PLACE_RESULT)["value"] == ""
+    assert room.barricades.at(DOOR) is not None
+    assert room.barricades.at((9, 20)) is None
+
+
+@pytest.mark.parametrize("cell", [(13, 20), (8, 17), (8, 20), (-1, -1), (500, 500)])
+def test_the_server_refuses_a_tile_too_far_or_the_players_own(cell):
+    gs = _walled_server()
+    host, _guest, room = _match(gs)
+    _far_away(gs)
+    player = gs._players_by_connection[host]
+    _carry_on_server(room, player.id)
+    player.position = center(8, 20)
+    host.sent.clear()
+
+    _place(gs, host, cell=cell)
+
+    assert host.last_with(Command.PLACE_RESULT)["value"] == "far"
+    assert len(room.barricades) == 0
+    assert economy.bought(room.economy.counts(player.id), "barricade") == 1
+    assert host.last_with(Command.BARRICADES) is None
 
 
 def test_a_late_joiner_is_told_the_barricades_that_stand():

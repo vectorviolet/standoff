@@ -40,6 +40,9 @@ MAX_BREAK_MS = 3_600_000
 MAX_TAG = 32
 # Barricades in one BARRICADES message (the room's cap is far below).
 MAX_BARRICADES = 100
+# A tile's column or row on the wire: 0 up to this (the largest map is 100 tiles), or -1 for
+# the one off the map's edge a player can face.
+MAX_CELL = 1000
 # Bases in one room (the shipped maps have a handful).
 MAX_BASES = 32
 
@@ -80,6 +83,16 @@ def is_point(value: Any) -> bool:
         and len(value) == 2
         and is_number(value[0])
         and is_number(value[1])
+    )
+
+
+def is_cell(value: Any) -> bool:
+    """A tile as (column, row): two integers from -1 to MAX_CELL, as a list or tuple."""
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 2
+        and is_int(value[0], -1, MAX_CELL)
+        and is_int(value[1], -1, MAX_CELL)
     )
 
 

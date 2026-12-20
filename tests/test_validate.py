@@ -26,8 +26,8 @@ OK_FROM_CLIENT = [
     (Command.UPDATE_PLAYER, [7, [1, 2], 30]),  # 0.2.1: no alive value
     (Command.HIT_MOB, (4, 20)),
     (Command.BUY, "damage"),
-    (Command.PLACE_BARRICADE, 0),
-    (Command.PLACE_BARRICADE, -137.5),
+    (Command.PLACE_BARRICADE, [3, 4]),
+    (Command.PLACE_BARRICADE, (-1, 0)),  # the tile off the edge a player can face
     (Command.BUY, "rocket"),  # an unknown item is answered with a refusal, not dropped
     (Command.LIST_ROOMS, None),
     (Command.START_GAME, None),
@@ -81,9 +81,15 @@ BAD_FROM_CLIENT = [
     (Command.HIT_MOB, ("4", 5)),
     (Command.PLACE_BARRICADE, None),
     (Command.PLACE_BARRICADE, "90"),
+    (Command.PLACE_BARRICADE, 90),  # the old aim angle
     (Command.PLACE_BARRICADE, True),
     (Command.PLACE_BARRICADE, math.nan),
     (Command.PLACE_BARRICADE, [90]),
+    (Command.PLACE_BARRICADE, [1, 2, 3]),
+    (Command.PLACE_BARRICADE, [1.5, 2]),
+    (Command.PLACE_BARRICADE, [True, 2]),
+    (Command.PLACE_BARRICADE, [-2, 0]),
+    (Command.PLACE_BARRICADE, [0, 1001]),
     (Command.BUY, None),
     (Command.BUY, ""),
     (Command.BUY, 3),
