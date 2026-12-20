@@ -9,6 +9,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- A solid base and a zombie attack state (#52). The base is a block like a wall for players and zombies,
+  online and offline, and the pathfinder routes around it: zombies aim for the open cells around the base and
+  a chase past it goes around it. A zombie in reach of its target (a player, or the base) now stops, winds up
+  (0.4 s, 0.6 s for tanks and the boss: `windup_ms` in `ZOMBIE_KINDS`) with a small forward lunge, hits once
+  and waits the 1 s cooldown; no damage on mere contact, and a player who steps out of reach during the
+  wind-up cancels the attack. A player is hit from 20 px and a wind-up on a player is canceled only past 30 px,
+  so a shooter who is kicked back by every shot is still bitten; the base keeps 6 px. The new numbers are
+  `ATTACK_*` in `src/util/constants.py` (`ATTACK_REACH_BASE` replaces `CORE_REACH`, `ATTACK_COOLDOWN_MS` replaces `CORE_ATTACK_COOLDOWN`). Online the server runs the
+  state for every zombie and sends it in the new `MOB_ATTACKS` message after each `UPDATE_MOBS`, so both
+  screens show the same lunge and a hit lands on the player the server names when its wind-up ends; an older server
+  that sends none keeps the clients deciding the hits on players themselves.
 - Zombie types (`ZOMBIE_KINDS` in `src/util/constants.py`): green runners from wave 3 (about 20% of a
   wave: 60% HP, 160% speed, hit for 5, pay 5 coins), dark tanks from wave 5 (about 10%: 400% HP, 60% speed,
   hit for 25, 1.4x size, pay 20 coins), and a boss on top of every 10th wave (20x HP, 70% speed, hit for 40,

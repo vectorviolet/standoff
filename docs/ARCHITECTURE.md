@@ -15,7 +15,7 @@ src/app/game.py        Game class — owns the active scene + network client, dr
 src/app/scene.py       Scene base — the per-frame handle_event/update/draw contract
 src/app/lobby_scene.py LobbyScene — menus, character select, room create/join
 src/app/gameplay_scene.py  GameplayScene — the in-world arena, entities, camera, game loop
-src/gameplay/          Entities (player, mob, bullet), map, camera, collision
+src/gameplay/          Entities (player, mob, bullet), the zombie attack state, map, camera, collision
 src/net/               Client + server networking, room / player state, protocol commands
 src/ui/                Panel widgets (vector buttons, text input)
 src/util/              Constants, database helper
@@ -54,6 +54,24 @@ entrance with the base as the zombies' target, and the base's HP (`Room.core_hp`
 constants) is owned by whoever simulates the room: `GameServer` online (it sends `BASE_HP` on every change
 and `GAME_OVER` at 0), the offline `GameplayScene` otherwise. A map without a `core` object keeps one base
 per player, as `level2` does.
+
+The base is solid like a wall: `Map` adds it as an `Obstacle` that bullets fly over (`blocks_bullets`), and
+`Navigator.set_core` (called by the scene and by `GameServer.create_room`) blocks its cells for routes. Base
+flow fields then lead to the open cells around it, and a zombie there walks straight at the base until it is
+flush against its side.
+
+## The attack state
+
+A zombie attacks through `gameplay/attack.py`: chase, wind-up (`windup_ms` of its type), hit once, cooldown
+(`ATTACK_COOLDOWN_MS`). In reach of its target (a player in range, else the base; `ATTACK_REACH_PLAYER` or
+`ATTACK_REACH_BASE` px between the boxes) it stands still and winds up; a player leaving reach cancels the
+wind-up, but only past `ATTACK_HOLD_PLAYER` (1.5x the player reach: a shooter is kicked back by every shot). The sprite lunges forward by
+the wind-up's progress (`Mob._lunge`: only the picture moves). Whoever simulates the zombie decides: the
+offline `Mob`, or `GameServer._simulate_mobs` for every zombie online, which takes the hit on the base off
+and sends each non-chasing zombie's state in `MOB_ATTACKS` after `UPDATE_MOBS`. A client follows that state
+(`Mob.set_attack_code`) and applies the hit to the player the server names in the message when a wind-up on a
+player ends. Against a server
+that sends none, the client decides the hits on players itself.
 
 ## Waves, coins and the shop
 

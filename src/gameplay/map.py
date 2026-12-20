@@ -32,6 +32,13 @@ class Map(TiledMap):
                 round(self.outpost.core[0]),
                 round(self.outpost.core[1]),
             )
+            # The base is solid for players and zombies (a bullet flies over it).
+            Obstacle(
+                self.world,
+                self.core_rect.topleft,
+                self.core_rect.size,
+                blocks_bullets=False,
+            )
 
     def get_objects(self) -> None:
         for obj in self.tmx.objects:

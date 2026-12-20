@@ -10,7 +10,7 @@ from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
 from util.constants import (
     DEFAULT_ZOMBIE_KIND,
     CORE_MAX_HP,
-    CORE_REACH,
+    ATTACK_REACH_BASE,
     CORE_SIZE,
     MAX_ROOM_SIZE,
     SHOP_ITEMS,
@@ -122,8 +122,12 @@ class Room(list[PlayerInfo]):
         return rect
 
     def reaches_core(self, box: pygame.Rect) -> bool:
-        """True if a zombie's box touches the shared base (CORE_REACH px of slack)."""
-        return self.core_rect().inflate(2 * CORE_REACH, 2 * CORE_REACH).colliderect(box)
+        """True if a zombie's box touches the shared base (ATTACK_REACH_BASE px of slack)."""
+        return (
+            self.core_rect()
+            .inflate(2 * ATTACK_REACH_BASE, 2 * ATTACK_REACH_BASE)
+            .colliderect(box)
+        )
 
     def damage_core(self, amount: int) -> None:
         """Take `amount` off the base's HP, which never goes below 0."""

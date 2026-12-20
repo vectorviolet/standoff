@@ -164,6 +164,7 @@ class Game(Application):
             Command.SHOOT: self._on_shoot,
             Command.SPAWN: self._on_spawn,
             Command.UPDATE_MOBS: self._on_update_mobs,
+            Command.MOB_ATTACKS: self._on_mob_attacks,
             Command.KILL_MOB: self._on_kill_mob,
             Command.BASE_HP: self._on_base_hp,
             Command.GAME_OVER: self._on_game_over,
@@ -492,6 +493,10 @@ class Game(Application):
     def _on_update_mobs(self, value) -> None:
         if self.gameplay:
             self.gameplay.update_mobs(value)
+
+    def _on_mob_attacks(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.update_mob_attacks(value)
 
     def _on_kill_mob(self, value) -> None:
         if self.gameplay:
