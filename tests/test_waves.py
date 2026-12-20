@@ -239,7 +239,7 @@ def test_spending_takes_the_price_counts_it_and_raises_the_next_price():
     bank.earn(1, 500)
 
     assert bank.spend(1, "damage")
-    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0)
+    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0, 0)
     assert bank.price(1, "damage") == item_price("damage", 1)
     assert bank.price(2, "damage") == item_price("damage", 0)  # another player's count
 
@@ -266,8 +266,8 @@ def _in_break(room):
     room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS
 
 
-def test_the_shop_items_are_the_four_of_the_spec_in_wire_order():
-    assert SHOP_ITEMS == ("repair", "damage", "fire_rate", "max_hp")
+def test_the_shop_items_are_the_five_in_wire_order():
+    assert SHOP_ITEMS == ("repair", "damage", "fire_rate", "max_hp", "barricade")
 
 
 def test_repairing_adds_two_hundred_hp_and_never_goes_above_the_max():
@@ -589,7 +589,7 @@ def test_a_purchase_changes_the_buyer_alone_and_is_answered():
     assert host.last_with(Command.PURCHASE_RESULT) is None
     assert guest.last_with(Command.COINS)["value"] == 100 - SHOP_BASE_PRICE["fire_rate"]
     assert host.last_with(Command.COINS) is None  # their coins are their own
-    guest_counts = [_id(gs, guest), [0, 0, 1, 0]]
+    guest_counts = [_id(gs, guest), [0, 0, 1, 0, 0]]
     for conn in (host, guest):  # what a gun is is everyone's business
         assert conn.last_with(Command.UPGRADES)["value"] == guest_counts
     assert room.economy.counts(_id(gs, host)) == economy.NO_PURCHASES
@@ -684,7 +684,7 @@ def test_a_player_who_joins_a_running_match_is_told_the_wave_coins_and_upgrades(
         for m in late.sent
         if m["command"] == Command.UPGRADES
     }
-    assert seen[_id(gs, host)] == [0, 1, 0, 0]
+    assert seen[_id(gs, host)] == [0, 1, 0, 0, 0]
 
 
 def test_the_server_announces_each_wave_and_each_break_to_the_room(monkeypatch):

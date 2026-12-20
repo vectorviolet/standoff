@@ -28,15 +28,18 @@ class Command:
     JOIN_GAME = "!JOIN_GAME"
     HIT_MOB = "!HIT_MOB"  # a client's bullet hit a mob; server owns the HP/kill
     BUY = "!BUY"  # buy a shop item (the name); the server checks and answers PURCHASE_RESULT
+    # Place a carried barricade on the tile the player faces (the aim angle in degrees); the
+    # server picks the tile from the player's position, checks it and answers PLACE_RESULT.
+    PLACE_BARRICADE = "!PLACE_BARRICADE"
 
     # Server -> Client (state pushes)
     SET_PLAYER_COUNT = "!SET_PLAYER_COUNT"
     UPDATE_ROOM = "!UPDATE_ROOM"
     SPAWN = "!SPAWN"
     UPDATE_MOBS = "!UPDATE_MOBS"  # authoritative mob positions + hp, per tick
-    # Each zombie's attack state (gameplay.attack): (mob id, code, player id) for those winding
-    # up or cooling down, after every UPDATE_MOBS; the player id is who a hit lands on (-1: the
-    # base, nobody). An older server sends none.
+    # Each zombie's attack state (gameplay.attack): (mob id, code, target id) for those winding
+    # up or cooling down, after every UPDATE_MOBS; the target id is who a hit lands on (-1: the
+    # base, nobody) or, for a wind-up on a barricade, that barricade. An older server sends none.
     MOB_ATTACKS = "!MOB_ATTACKS"
     KILL_MOB = "!KILL_MOB"  # server decided a mob died; clients remove it
     # The shared base (maps with one): its HP when it changes, and the end of the match
@@ -51,6 +54,11 @@ class Command:
     COINS = "!COINS"
     UPGRADES = "!UPGRADES"
     PURCHASE_RESULT = "!PURCHASE_RESULT"
+    # The barricades (#49), all owned by the server: the room's complete list as (id, column,
+    # row, hp), sent whenever it changes (placed, hit, broken, match reset) and to a late
+    # joiner; and the answer to a PLACE_BARRICADE ("" when placed, else the reason).
+    BARRICADES = "!BARRICADES"
+    PLACE_RESULT = "!PLACE_RESULT"
 
     # Bidirectional (sent by one side, relayed/echoed by the other)
     LEAVE_ROOM = "!LEAVE_ROOM"

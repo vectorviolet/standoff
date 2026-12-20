@@ -18,6 +18,7 @@ import os
 import pygame
 from pygame.math import Vector2 as Vec
 
+from gameplay.barricade_sprite import crate_image
 from util.constants import BARREL_OFFSET
 
 
@@ -62,10 +63,19 @@ class Controls:
         """Whether the fire control is held this frame."""
         return False
 
+    # How many barricades the player carries, kept up to date by the scene (the touch button
+    # shows it).
+    barricades_carried = 0
+
     def handle_event(self, event) -> None:
         """Feed a raw pygame event (button edges on desktop, finger lifts on
         touch). Polled state (movement/aim/firing) is read separately each frame.
         """
+
+    def take_place_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
+        """True once after the barricade button was pressed (a touch backend; on desktop the
+        scene reads the E key itself)."""
+        return False
 
     def draw(self, window) -> None:
         """Draw any on-screen controls (HUD). No-op for physical devices."""
@@ -153,6 +163,21 @@ class TouchControls(Controls):
         self._base_center = Vec(margin + base_r, self._h - margin - base_r)
         self._fire_r = fire_r
         self._fire_center = Vec(self._w - margin - fire_r, self._h - margin - fire_r)
+        # The barricade button sits left of the fire button: the same art, smaller, with a
+        # crate and the count on it; grayed out when the player carries none.
+        crate_r = int(fire_r * 0.7)
+        self._crate_r = crate_r
+        self._crate_center = Vec(
+            self._fire_center.x - fire_r - margin - crate_r, self._fire_center.y
+        )
+        self._crate_img = self._fit(assets.get_image("touch_fire_button"), crate_r, 190)
+        self._crate_img.fill((60, 40, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        crate_icon = crate_image(assets.get_image("tiles_sheet"))
+        side = int(crate_r * 1.1)
+        self._crate_icon = pygame.transform.smoothscale(crate_icon, (side, side))
+        self._count_font = pygame.font.Font(None, max(20, crate_r))
+        self._place_pending = False
+        self._crate_finger = None
 
         self._move = Vec()
         self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
@@ -224,7 +249,10 @@ class TouchControls(Controls):
         return Vec(event.x * self._w, event.y * self._h)
 
     def _press(self, finger, pos: Vec) -> None:
-        if pos.distance_to(self._fire_center) <= self._fire_r:
+        if pos.distance_to(self._crate_center) <= self._crate_r:
+            self._crate_finger = finger
+            self._place_pending = True
+        elif pos.distance_to(self._fire_center) <= self._fire_r:
             self._fire_finger = finger
             self._firing = True
         elif pos.x < self._w * 0.55:  # left side claims the stick
@@ -243,6 +271,12 @@ class TouchControls(Controls):
         if finger == self._fire_finger:
             self._fire_finger = None
             self._firing = False
+        if finger == self._crate_finger:
+            self._crate_finger = None
+
+    def take_place_request(self) -> bool:
+        pending, self._place_pending = self._place_pending, False
+        return pending
 
     def _update_move(self, pos: Vec) -> None:
         offset = pos - self._base_center
@@ -260,3 +294,24 @@ class TouchControls(Controls):
         window.blit(self._knob_img, self._knob_img.get_rect(center=knob_center))
         fire = self._fire_img_pressed if self._firing else self._fire_img
         window.blit(fire, fire.get_rect(center=self._fire_center))
+        self._draw_barricade_button(window)
+
+    def _draw_barricade_button(self, window) -> None:
+        carried = self.barricades_carried
+        button, icon = self._crate_img, self._crate_icon
+        if carried <= 0:  # nothing to place: grayed out
+            button, icon = button.copy(), icon.copy()
+            button.fill((110, 110, 110, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            icon.fill((110, 110, 110, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        window.blit(button, button.get_rect(center=self._crate_center))
+        window.blit(icon, icon.get_rect(center=self._crate_center))
+        count = self._count_font.render(str(carried), True, (255, 255, 255))
+        shadow = self._count_font.render(str(carried), True, (20, 20, 20))
+        spot = count.get_rect(
+            bottomright=(
+                self._crate_center.x + self._crate_r,
+                self._crate_center.y + self._crate_r,
+            )
+        )
+        window.blit(shadow, spot.move(2, 2))
+        window.blit(count, spot)

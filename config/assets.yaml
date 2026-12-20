@@ -29,6 +29,9 @@ images:
   touch_joystick_knob: {folder: mobile_controls, name: joystick_knob}
   touch_fire_button:   {folder: mobile_controls, name: fire_button}
 
+  # ── Tiles (the barricade's crate is cut from it)
+  tiles_sheet: {folder: spritesheets, name: spritesheet_tiles}
+
   # ── Muzzle flashes ────────────────────────────────────────────────────
   muzzle_1: {folder: effects/muzzle_flashes, name: muzzle_01}
   muzzle_2: {folder: effects/muzzle_flashes, name: muzzle_02}

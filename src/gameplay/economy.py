@@ -11,6 +11,7 @@ from util.constants import (
     PLAYER_MAX_HP,
     SHARED_PURSE,
     SHOP_BASE_PRICE,
+    SHOP_CONSUMABLES,
     SHOP_DAMAGE_STEP,
     SHOP_FIRE_RATE_STEP,
     SHOP_ITEMS,
@@ -18,16 +19,23 @@ from util.constants import (
     SHOP_PRICE_GROWTH,
 )
 
-Counts = tuple[int, ...]  # purchases of each of SHOP_ITEMS, in that order
+# Purchases of each of SHOP_ITEMS, in that order. For a consumable (SHOP_CONSUMABLES) the number
+# is how many the player carries now rather than how many they bought: a purchase adds one and
+# `Economy.use` takes one.
+Counts = tuple[int, ...]
 NO_PURCHASES: Counts = (0,) * len(SHOP_ITEMS)
 
 
 def item_price(item: str, bought: int) -> int:
-    """What `item` costs a player who has bought it `bought` times already."""
+    """What `item` costs a player who has bought it `bought` times already (a consumable
+    always costs its base price: what the player carries says nothing about the price)."""
+    if item in SHOP_CONSUMABLES:
+        return SHOP_BASE_PRICE[item]
     return round(SHOP_BASE_PRICE[item] * (1 + SHOP_PRICE_GROWTH * bought))
 
 
 def bought(counts: Counts, item: str) -> int:
+    """The purchases of `item`; for a consumable, how many are carried."""
     return counts[SHOP_ITEMS.index(item)]
 
 
@@ -79,7 +87,8 @@ class Economy:
             return self._coins[key]
 
     def spend(self, player_id: int, item: str) -> bool:
-        """Buy `item` if the purse can pay: take the price and count the purchase.
+        """Buy `item` if the purse can pay: take the price and count the purchase (a carried
+        one, for a consumable).
         False (nothing changed) when it can't."""
         key = self.purse_key(player_id)
         with self._lock:
@@ -89,6 +98,19 @@ class Economy:
             self._coins[key] -= price
             counts = list(self.counts(player_id))
             counts[SHOP_ITEMS.index(item)] += 1
+            self._counts[player_id] = tuple(counts)
+            return True
+
+    def use(self, player_id: int, item: str) -> bool:
+        """Use up one carried `item` (a consumable). False (nothing changed) when the player
+        carries none."""
+        assert item in SHOP_CONSUMABLES, f"{item!r} is not used up"
+        with self._lock:
+            counts = list(self.counts(player_id))
+            index = SHOP_ITEMS.index(item)
+            if counts[index] <= 0:
+                return False
+            counts[index] -= 1
             self._counts[player_id] = tuple(counts)
             return True
 

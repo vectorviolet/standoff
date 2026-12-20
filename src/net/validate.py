@@ -18,15 +18,18 @@ from typing import Any
 
 from net.commands import Command
 from net.fields import (
+    MAX_BARRICADES,
     MAX_BASES,
     MAX_BREAK_MS,
     MAX_COINS,
+    MAX_COORD,
     MAX_HP,
     MAX_ID,
     MAX_PURCHASES,
     MAX_TAG,
     MAX_WAVE,
     is_angle,
+    is_cell,
     is_int,
     is_number,
     is_point,
@@ -118,6 +121,8 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             and value[1] > 0,
             "HIT_MOB needs (mob id, positive damage)",
         )
+    elif command == Command.PLACE_BARRICADE:
+        _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
     elif command == Command.BUY:
         # An unknown item is not a bad message: the server answers it with a refusal.
         _need(
@@ -220,6 +225,26 @@ def _check_wave_loop_from_server(command: str, value: Any) -> None:
             and len(value[1]) == len(SHOP_ITEMS)
             and all(is_int(n, 0, MAX_PURCHASES) for n in value[1]),
             "UPGRADES needs (player id, one purchase count per shop item)",
+        )
+    elif command == Command.BARRICADES:
+        _need(
+            isinstance(value, (list, tuple)) and len(value) <= MAX_BARRICADES,
+            "BARRICADES is not a short list",
+        )
+        for barricade in value:
+            _need(
+                isinstance(barricade, (list, tuple))
+                and len(barricade) == 4
+                and is_int(barricade[0])
+                and is_int(barricade[1], 0, MAX_COORD)
+                and is_int(barricade[2], 0, MAX_COORD)
+                and is_int(barricade[3], 1, MAX_HP),
+                "a barricade needs (id, column, row, hp)",
+            )
+    elif command == Command.PLACE_RESULT:
+        _need(
+            isinstance(value, str) and len(value) <= MAX_TAG,
+            "PLACE_RESULT needs the reason as short text",
         )
     elif command == Command.PURCHASE_RESULT:
         _need(

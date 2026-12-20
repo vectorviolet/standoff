@@ -172,6 +172,8 @@ class Game(Application):
             Command.COINS: self._on_coins,
             Command.UPGRADES: self._on_upgrades,
             Command.PURCHASE_RESULT: self._on_purchase_result,
+            Command.BARRICADES: self._on_barricades,
+            Command.PLACE_RESULT: self._on_place_result,
             Command.DISCONNECT: self._on_disconnect_message,
         }
 
@@ -526,6 +528,14 @@ class Game(Application):
         if self.gameplay:
             self.gameplay.purchase_result(value[0], value[1])
 
+    def _on_barricades(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_barricades(value)
+
+    def _on_place_result(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.place_result(value)
+
     def _on_disconnect_message(self, value) -> None:
         if self.player_info and self.player_info.id == value:
             # Server told us we're gone: drop the socket first so exit() doesn't
@@ -579,6 +589,8 @@ class Game(Application):
         scene = self._match_scene()
         if scene is not None and scene.shop_open:
             scene.close_shop()  # Esc shuts the shop first; a second Esc leaves
+        elif scene is not None and scene.previewing:
+            scene.cancel_preview()  # likewise the barricade preview: only it goes away
         elif scene is not None:
             # Esc/back out of a match: to the multiplayer lobby online, else menu.
             self.leave_match(to_lobby=True)

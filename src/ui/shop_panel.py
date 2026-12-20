@@ -14,6 +14,8 @@ from pygamine import PanelManager, Transform
 from ui.widgets import ShapeButton
 from util.constants import (
     SHOP_DAMAGE_STEP,
+    BARRICADE_HP,
+    SHOP_CONSUMABLES,
     SHOP_FIRE_RATE_STEP,
     SHOP_ITEMS,
     SHOP_MAX_HP_STEP,
@@ -35,12 +37,14 @@ NAMES = {
     "damage": "Weapon damage",
     "fire_rate": "Fire rate",
     "max_hp": "Max HP",
+    "barricade": "Barricade",
 }
 EFFECTS = {
     "repair": f"+{SHOP_REPAIR_HP} base HP",
     "damage": f"+{round(SHOP_DAMAGE_STEP * 100)}% damage per shot",
     "fire_rate": f"+{round(SHOP_FIRE_RATE_STEP * 100)}% shots per second",
     "max_hp": f"+{SHOP_MAX_HP_STEP} max HP and heal to full",
+    "barricade": f"E places it where you aim ({BARRICADE_HP} HP)",
 }
 # What a refused purchase says (PURCHASE_RESULT's reason).
 REFUSALS = {
@@ -185,8 +189,9 @@ class ShopPanel:
             name = self._name_font.render(f"{i + 1}  {NAMES[item]}", True, White)
             name_top = top + self._row_h // 6
             window.blit(name, (self.rect.left + pad, name_top))
+            word = "carrying" if item in SHOP_CONSUMABLES else "bought"
             owned = self._text_font.render(
-                f"bought {bought(self.counts, item)}", True, Gray
+                f"{word} {bought(self.counts, item)}", True, Gray
             )
             window.blit(
                 owned,

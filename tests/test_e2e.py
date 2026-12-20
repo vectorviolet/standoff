@@ -373,8 +373,8 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: guest_scene.coins == 20 * kills - 40 - 50)
     assert both(
         lambda: (
-            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0)
-            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0)
+            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0)
+            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0)
         )
     )
     for scene in (host_scene, guest_scene):
@@ -534,6 +534,7 @@ def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_scre
     import random
     from types import SimpleNamespace
 
+    from gameplay.attack import TARGET_PLAYER
     from net.player_info import MobInfo
 
     host, guest, both = outpost_match
@@ -570,9 +571,9 @@ def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_scre
     server_hits = []
     real_update = server_zombie.attack.update
 
-    def counting_update(dt_ms, in_reach, on_player):
-        landed = real_update(dt_ms, in_reach, on_player)
-        if landed and on_player:
+    def counting_update(dt_ms, in_reach, target):
+        landed = real_update(dt_ms, in_reach, target)
+        if landed and target == TARGET_PLAYER:
             server_hits.append(dt_ms)
         return landed
 
@@ -597,3 +598,106 @@ def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_scre
 
     assert both(settled, timeout=5.0)
     assert len(hits[0]) >= 2
+
+
+def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
+    """The host carries one, stands left of the tile (6, 17) facing it and places it: the
+    server accepts and both screens show it, solid and with the server's HP."""
+    host, guest, both = outpost_match
+    server = host.server
+    room = server.room_list[1]
+    scenes = (host.gameplay, guest.gameplay)
+    host_scene = host.gameplay
+    host_id = host_scene.player.id
+    nav = server._navigators[1]
+    assert all(nav.grid.is_open(c, 17) for c in range(5, 9)) and nav.grid.is_open(7, 18)
+    assert not nav.grid.is_open(7, 16)  # a wall tile: the pocket's fourth side
+    room.economy.earn(host_id, 30)
+    assert room.economy.spend(host_id, "barricade")
+    server._send_upgrades(room, host_info)
+    assert both(lambda: host_scene.barricades_carried == 1)
+    spot = (5 * 64 + 32, 17 * 64 + 32)
+    host_scene.player.update_position(spot)
+    monkeypatch.setattr(host_scene.controls, "aim_angle", lambda *_: 0)  # aim right
+    assert both(
+        lambda: tuple(host_info.position) == spot and host_scene.player.angle == 0
+    )
+    host_scene.place_barricade()  # E: the preview
+    assert host_scene.previewing and host_scene.preview_refusal() == ""
+    host_scene.place_barricade()  # E again: place
+
+    assert both(lambda: all(len(s.barricade_sprites) == 1 for s in scenes))
+    assert host_scene.barricades_carried == 0
+    for scene in scenes:
+        sprite = next(iter(scene.barricade_sprites.values()))
+        assert sprite.cell == (6, 17) and sprite.hp == 20
+        assert sprite in scene.walls and not sprite.blocks_bullets
+    # The host's preview knows the server's barricade, so it shows (and refuses) the tile.
+    assert not host_scene.previewing
+    assert host_scene.navigator.grid.is_open(
+        6, 17
+    )  # the view never blocks the client's map
+    assert host_scene.preview_cell() == (6, 17)
+    assert host_scene.preview_refusal() == "barricade"
+
+
+def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(
+    outpost_match, monkeypatch
+):
+    """The host places a barricade: the server checks it and both screens get the same one,
+    solid for the guest too. A server zombie walled in by barricades winds up on one, both
+    screens show the lunge facing it and its HP going down, and the break takes it off both
+    screens."""
+    from gameplay.attack import TARGET_BARRICADE, WINDUP
+    from net.player_info import MobInfo
+
+    host, guest, both = outpost_match
+    assert host.server is not None
+    server = host.server
+    room = server.room_list[1]
+    scenes = (host.gameplay, guest.gameplay)
+    host_scene, guest_scene = host.gameplay, guest.gameplay
+    assert host_scene is not None and guest_scene is not None
+    monkeypatch.setattr(room, "update", lambda spawn, dt_ms, alive: None)  # no waves
+    for scene in scenes:
+        scene.mobs.clear()
+    server.mobs.clear()
+    assert _send_players_away(scenes, room, both)
+    host_id = host_scene.player.id
+    host_info = next(p for p in room if p.id == host_id)
+    room.barricades.hp = 20  # two hits of a normal zombie
+
+    _host_places_a_barricade(outpost_match, monkeypatch, host_info)
+
+    # A zombie on tile (7, 17) with a barricade or a wall on each side of it has no way out.
+    for cell in ((8, 17), (7, 18)):
+        room.barricades.add(cell)
+    server._send_barricades(room)
+    assert both(lambda: all(len(s.barricade_sprites) == 3 for s in scenes))
+    zombie = MobInfo(1, room, room.core_point, (7 * 64 + 32, 17 * 64 + 32))
+    server.spawn_mob(room, zombie)
+    assert both(lambda: all(s.mobs.get_mob_from_id(zombie.id) for s in scenes))
+
+    lunged_at_a_barricade = [False, False]
+
+    def watch():
+        for i, scene in enumerate(scenes):
+            mob = scene.mobs.get_mob_from_id(zombie.id)
+            if mob.attack.phase == WINDUP and mob.attack.target == TARGET_BARRICADE:
+                target = scene.barricade_sprites.get(mob.attack_target_id)
+                assert target is not None  # the barricade the server named is there
+                lunged_at_a_barricade[i] = True
+        return all(lunged_at_a_barricade)
+
+    assert both(watch)
+    assert both(lambda: all(len(s.barricade_sprites) == 2 for s in scenes))  # one broke
+
+    # Both screens show what the server holds, HP included.
+    def same():
+        held = {b[0]: (b[1], b[2], b[3]) for b in room.barricades.snapshot()}
+        return all(
+            {i: (*s.cell, s.hp) for i, s in scene.barricade_sprites.items()} == held
+            for scene in scenes
+        )
+
+    assert both(same)

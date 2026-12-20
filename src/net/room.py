@@ -4,6 +4,14 @@ import pygame
 import random
 import threading
 
+from collections.abc import Iterable
+
+from gameplay.barricades import (
+    REASON_NONE_CARRIED,
+    Barricades,
+    Cell,
+)
+from gameplay import economy
 from gameplay.economy import Economy
 from gameplay.pathfinding import Outpost
 from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
@@ -77,6 +85,9 @@ class Room(list[PlayerInfo]):
         # offline: a client only shows what the server tells it).
         self.waves = WaveClock()
         self.economy = Economy()
+        # The barricades standing in the match (#49): the server's, or the offline match's.
+        # Whoever simulates the room binds the map's Navigator (`Barricades.bind`).
+        self.barricades = Barricades()
         self.mob_id = 0
 
     # Roster management. The room owns base-slot assignment because it owns
@@ -145,6 +156,7 @@ class Room(list[PlayerInfo]):
         self.reset_core()
         self.waves = WaveClock()
         self.economy.reset()
+        self.barricades.clear()
 
     def buy(self, player_id: int, item: str) -> str:
         """The player buys `item` from the shop. Returns "" when it is bought, else why not:
@@ -167,6 +179,27 @@ class Room(list[PlayerInfo]):
             if not self.economy.spend(player_id, item):
                 return "coins"
             self.core_hp = min(CORE_MAX_HP, self.core_hp + SHOP_REPAIR_HP)
+        return ""
+
+    def place_barricade(
+        self,
+        player_id: int,
+        cell: Cell,
+        players: Iterable[pygame.Rect] = (),
+        zombies: Iterable[pygame.Rect] = (),
+    ) -> str:
+        """The player places one carried barricade on `cell`. Returns "" when it is placed, else
+        why not (`gameplay.barricades.REASONS`). The tile is checked first: a refusal leaves the
+        barricade in the player's hands. `players` and `zombies` are the living ones' boxes."""
+        with self.barricades.lock:
+            if economy.bought(self.economy.counts(player_id), "barricade") <= 0:
+                return REASON_NONE_CARRIED
+            reason = self.barricades.refusal(cell, players, zombies)
+            if reason:
+                return reason
+            if not self.economy.use(player_id, "barricade"):
+                return REASON_NONE_CARRIED
+            self.barricades.add(cell)
         return ""
 
     def _spawn_one(

@@ -9,6 +9,20 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Barricades in doorways (#49). A new shop item, 1 barricade for 30 coins (the price never rises; `BARRICADE_*`
+  and `SHOP_BASE_PRICE` in `src/util/constants.py`), carried until placed: the HUD shows how many you carry,
+  and **E** (a crate button beside the fire button on Android, grayed out at 0) puts one on the tile you face,
+  snapped to the grid (or the next one along the aim when your own box touches it), any time. It is refused on
+  the base, a wall, a player spawn tile, another player, a zombie, another barricade or off the map, and a room holds at most 10. A barricade has 300 HP and is drawn as an orange crate (unlike the map's own crates) with a small HP bar
+  once it is damaged; players and zombies can't pass it, bullets fly over it. The pathfinder goes around
+  barricades (its fields are rebuilt when one is placed or broken). A zombie attacks a barricade only when it
+  is in its way, that is when the barricades leave it no route to its target, from flush against it, with the
+  attack state of #52 (one hit of its type's damage per wind-up and cooldown). A broken barricade is removed and
+  all barricades are cleared when a match ends. Online the server owns them: the new `PLACE_BARRICADE` request
+  (the tile the preview showed), the `BARRICADES` list (sent on every change and to a late joiner) and the `PLACE_RESULT`
+  answer, all shape-checked and fuzzed; `MOB_ATTACKS` gets code 4 (a wind-up on a barricade, with its id
+  in the last field), and `UPGRADES` has a fifth count: the barricades a player carries. Placing takes two presses: E (or a tap on the Android button) shows a half see-through crate on the tile,
+  red when it would be refused, and E again places it; Esc or 3 seconds cancels the preview (Esc then does not leave the match).
 - A solid base and a zombie attack state (#52). The base is a block like a wall for players and zombies,
   online and offline, and the pathfinder routes around it: zombies aim for the open cells around the base and
   a chase past it goes around it. A zombie in reach of its target (a player, or the base) now stops, winds up

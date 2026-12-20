@@ -24,10 +24,24 @@ CODE_CHASE = 0
 CODE_WINDUP_BASE = 1
 CODE_WINDUP_PLAYER = 2
 CODE_COOLDOWN = 3
-MAX_CODE = CODE_COOLDOWN
-# A MOB_ATTACKS entry is (mob id, code, player id): the player a wind-up or a hit is on, or
-# NO_PLAYER (the base, or nobody). The client lands the hit on exactly that player.
+CODE_WINDUP_BARRICADE = 4  # (#49)
+MAX_CODE = CODE_WINDUP_BARRICADE
+# What a wind-up is on.
+TARGET_BASE = 0
+TARGET_PLAYER = 1
+TARGET_BARRICADE = 2
+# A MOB_ATTACKS entry is (mob id, code, target id): the player a wind-up or a hit is on, or
+# NO_PLAYER (the base, or nobody); for a wind-up on a barricade, that barricade's id. The client
+# lands the hit on exactly that player; a barricade's HP is the server's (BARRICADES).
 NO_PLAYER = -1
+
+
+_WINDUP_CODES = {
+    TARGET_BASE: CODE_WINDUP_BASE,
+    TARGET_PLAYER: CODE_WINDUP_PLAYER,
+    TARGET_BARRICADE: CODE_WINDUP_BARRICADE,
+}
+_WINDUP_TARGETS = {code: target for target, code in _WINDUP_CODES.items()}
 
 
 class Attack:
@@ -38,25 +52,29 @@ class Attack:
         self.cooldown_ms = cooldown_ms
         self.phase = CHASE
         self.elapsed = 0.0  # ms in the current phase
-        self.on_player = False  # the wind-up's target: a player (True) or the base
+        self.target = TARGET_BASE  # what the wind-up is on (TARGET_*)
 
     def reset(self) -> None:
         """Back to chasing, as if nothing had happened."""
         self.phase = CHASE
         self.elapsed = 0.0
-        self.on_player = False
+        self.target = TARGET_BASE
 
-    def update(self, dt_ms: float, in_reach: bool, on_player: bool) -> bool:
+    @property
+    def on_player(self) -> bool:
+        return self.target == TARGET_PLAYER
+
+    def update(self, dt_ms: float, in_reach: bool, target: int) -> bool:
         """Advance by `dt_ms`. `in_reach` is whether the zombie's current target is in reach
-        and `on_player` whether that target is a player (else the base). True when the hit
-        lands in this call."""
+        and `target` what it is (TARGET_BASE, TARGET_PLAYER or TARGET_BARRICADE). True when
+        the hit lands in this call."""
         if self.phase == COOLDOWN:
             self.elapsed += dt_ms
             if self.elapsed < self.cooldown_ms:
                 return False
             self.reset()
         if self.phase == WINDUP:
-            if not in_reach or on_player != self.on_player:
+            if not in_reach or target != self.target:
                 self.reset()  # the player dodged, or something else took the zombie's attention
             else:
                 self.elapsed += dt_ms
@@ -68,7 +86,7 @@ class Attack:
         if self.phase == CHASE and in_reach:
             self.phase = WINDUP
             self.elapsed = 0.0
-            self.on_player = on_player
+            self.target = target
         return False
 
     @property
@@ -82,7 +100,7 @@ class Attack:
     def code(self) -> int:
         """The state as sent in MOB_ATTACKS."""
         if self.phase == WINDUP:
-            return CODE_WINDUP_PLAYER if self.on_player else CODE_WINDUP_BASE
+            return _WINDUP_CODES[self.target]
         return CODE_COOLDOWN if self.phase == COOLDOWN else CODE_CHASE
 
     def set_code(self, code: int) -> None:
@@ -92,9 +110,9 @@ class Attack:
         self.reset()
         if code == CODE_COOLDOWN:
             self.phase = COOLDOWN
-        elif code in (CODE_WINDUP_BASE, CODE_WINDUP_PLAYER):
+        elif code in _WINDUP_TARGETS:
             self.phase = WINDUP
-            self.on_player = code == CODE_WINDUP_PLAYER
+            self.target = _WINDUP_TARGETS[code]
 
     def follow(self, dt_ms: float) -> None:
         """Let time pass for a state somebody else decides: the wind-up's progress grows
