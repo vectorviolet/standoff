@@ -45,11 +45,12 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 | Move | WASD / Arrow keys |
 | Aim | Mouse |
 | Shoot | Left click (hold to keep firing) |
-| Shop (in a break between waves) | B or the SHOP button; 1 to 4 buy an item; B or Esc closes it |
+| Shop (in a break between waves) | B or the SHOP button; 1 to 5 buy an item; B or Esc closes it |
+| Place a barricade | E puts one you carry on the tile you face (buy them in the shop; at most 10 in a room) |
 | Pause | The pause button, top left |
 | Leave the match (back to the menu) | Esc (closes the shop first) |
 | Fullscreen | F11 |
-| Android | On-screen joystick; the game aims at the nearest zombie, and a button fires |
+| Android | On-screen joystick; the game aims at the nearest zombie, a button fires and the crate button next to it places a barricade |
 
 ## Multiplayer
 

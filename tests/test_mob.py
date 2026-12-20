@@ -42,8 +42,13 @@ class FakeWorld:
         self.core_rect = None  # a map without a shared base
         self.server_attacks = False  # no server decides the zombies' attacks
         self.core_hits = []  # damage of each hit on the base
+        self.barricade_sprites = {}  # no barricades
         self.navigator = Navigator(NavGrid(100, 100, 64, []))
         self.sfx = []  # (key, position) of each sound a mob asked for
+
+    @staticmethod
+    def barricade_at(cell):
+        return None
 
     def hit_core(self, damage):
         self.core_hits.append(damage)

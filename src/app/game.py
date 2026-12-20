@@ -172,6 +172,8 @@ class Game(Application):
             Command.COINS: self._on_coins,
             Command.UPGRADES: self._on_upgrades,
             Command.PURCHASE_RESULT: self._on_purchase_result,
+            Command.BARRICADES: self._on_barricades,
+            Command.PLACE_RESULT: self._on_place_result,
             Command.DISCONNECT: self._on_disconnect_message,
         }
 
@@ -525,6 +527,14 @@ class Game(Application):
     def _on_purchase_result(self, value) -> None:
         if self.gameplay:
             self.gameplay.purchase_result(value[0], value[1])
+
+    def _on_barricades(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_barricades(value)
+
+    def _on_place_result(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.place_result(value)
 
     def _on_disconnect_message(self, value) -> None:
         if self.player_info and self.player_info.id == value:

@@ -1,0 +1,108 @@
+# Barricades in doorways
+<!-- index | refs: #49 | area: Gameplay, network -->
+
+**Date:** 2026-12-20 · **Area:** Gameplay, network · **Issues:** [#49](https://github.com/vectorviolet/standoff/issues/49)
+
+## Context
+
+The owner's spec: a shop item (1 barricade for 30 coins) you carry and place with **E** on the tile you face; it
+blocks players and zombies, bullets fly over it, it has 300 HP, zombies go around it and attack it only when it
+is in their way, and a broken one is removed. Online the server owns them. Owner decisions of 2026-12-20: a zombie
+hits a barricade with the attack state of #52 (one hit of its type's damage per wind-up and cooldown, not 10 per
+second), E places on the tile where you aim, Android gets a button next to the fire button showing the count
+(grayed out at 0), the crate is an existing tile and the HP bar shows only once it is damaged. The numbers
+(`BARRICADE_*`, the price in `SHOP_BASE_PRICE`) are first guesses in `src/util/constants.py`.
+
+## What it does
+
+![The shop with the new Barricade row](img/2026-12-20-barricades-shop.png)
+
+![One barricade placed on the tile the player faces, two still carried](img/2026-12-20-barricades-placed.png)
+
+- **Buying and carrying.** "Barricade" is the fifth shop item. It is a *consumable* (`SHOP_CONSUMABLES`): the price
+  stays 30 however many you bought, and its slot in a player's purchase counts is how many they carry now (a
+  purchase adds one, placing takes one). So no new message tells a client what is carried: it is the fifth count of
+  the existing `UPGRADES`.
+- **Placing** (`Room.place_barricade`, the same code online and offline): the tile is the neighbor of the player's
+  tile in the aim direction (one of eight, snapped to the grid). It is refused, with a short note under the HUD,
+  on the base, a wall, another barricade, off the map, under a player or a zombie, and when the room already has
+  10. The tile is checked first and the carried barricade is used up only when it is placed.
+- **Blocking.** A barricade is an `Obstacle` with `blocks_bullets=False`, like the base, so players and offline
+  zombies collide with it and bullets fly over. On the server the same box is a wall in the room's `NavGrid`.
+- **Pathfinding.** A barricade blocks its cell for the flow fields, so routes go around it. Fields are cached,
+  so placing or breaking one drops every cached field and they are rebuilt, one per goal, when a zombie next
+  asks (a base field is about 50 ms, once). Barricades are rare (10 at most), so this stays cheap.
+- **Online:** the server owns placing, the cap, HP, removal and the purse. New messages: `PLACE_BARRICADE` (the
+  aim angle; the server takes the tile from the player's position it knows), `BARRICADES` (the room's complete
+  list of `(id, column, row, hp)`, sent on every change and to a late joiner) and `PLACE_RESULT` (the reason, "" when
+  placed). `MOB_ATTACKS` gets code 4, a wind-up on a barricade, and its last field is then the barricade's id, so
+  both screens show the lunge facing it. All are shape-checked, fuzzed and in
+  [ADR 0003](../decisions/0003-network-events-on-the-main-loop.md).
+- **Match end:** `Room.reset_match` clears the barricades; the server then sends an empty `BARRICADES`.
+- **Android:** a crate button left of the fire button (the fire button's art, smaller, with the crate and the
+  count on it; grayed out at 0). On desktop the HUD shows "Barricades: N (E to place)" under the coins.
+
+## "In their way"
+
+The decision that needed thinking. Two options, shown side by side below:
+
+| | Option A: whatever the zombie touches | Option B (chosen): only when it is in the way |
+|---|---|---|
+| A barricade beside the route | A zombie brushing past it starts breaking it | Ignored: the zombie walks on |
+| Open door next to a barricaded one | It breaks the barricade anyway if it touches it | It takes the open door |
+| Sealed doorway | It breaks it | It breaks it |
+| Barricades as a tool | Pure HP sponge: a zombie wastes time on any of them | A wall that redirects zombies, and a gate that only holds until it breaks |
+
+The spec says zombies "path around them and attack one only when it is in their way", and B is what that says,
+so B it is. Concretely (`Navigator.route`): the flow fields treat a barricade as a wall, so a zombie goes around
+while any route exists. When none exists (the barricades wall its side in, or the base), a second field is
+used, the one *as if the barricades were not there*: the zombie follows it up to the barricade and
+`Route.barricade` names the cell it steps into next. That barricade is the one "in its way", and a zombie flush
+against it (`ATTACK_REACH_BASE`, like the base) winds up and hits it. The second field is only built when a
+zombie has no way around and a barricade exists. A player in reach, then the base, still come first; if the way
+opens (another barricade breaks, or the target moves), the route stops naming the barricade and the wind-up is
+canceled.
+
+![Left: a way around exists, the zombie walks around the barricade. Right: it is walled in, so it winds up on the barricade](img/2026-12-20-barricades-in-the-way.png)
+
+A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it is cut to 140 for the picture):
+
+![A damaged barricade with its HP bar](img/2026-12-20-barricades-damaged.png)
+
+## Choices made
+
+- **Fixed price.** The existing price model (`base * (1 + 0.2 * bought)`) counts purchases, which makes no sense
+  for something that is used up, so a consumable always costs its base price (30). The spec asked for a fixed 30.
+- **The carried count is a purchase count.** One slot in `UPGRADES`, not a new message. An older client rejects
+  a five-count `UPGRADES`; the whole feature is unreleased in 0.3.0, like `MOB_ATTACKS`.
+- **Carrying is not capped.** The spec caps barricades in a room (10), not what a player may carry.
+- **The tile.** The neighbor of the player's tile in the aim direction, eight directions, never the player's own
+  tile; the server computes it from its own copy of the position, so a client cannot place far away. A player
+  standing close to a tile edge counts as standing in the tile next door, which refuses the placement ("a player
+  is in the way"), as the spec asks for players.
+- **A whole list, not deltas.** `BARRICADES` sends all of them (at most 10 entries), also when one is only hit.
+  A lost or reordered message can never leave two screens with different sets.
+- **Zombies' damage on a barricade** is the type's damage (normal 10, runner 5, tank 25, boss 40), so a normal
+  zombie needs 30 hits, about 42 s, for one barricade; a tank needs 12.
+- **A barricade beside the base** blocks a ring cell, so a zombie aims for the other cells around the base; a
+  fully ringed base is reached through the barricades.
+- **The crate looks like the map's crates.** The spec asks for an existing crate tile (tile 128 of the Kenney
+  tiles, cut from `spritesheet_tiles.png` at run time, no new file), and the Outpost already has crate decorations
+  of the same frame; the HP bar and the count are what tell them apart.
+
+## Rejected alternatives
+
+- **Zombies attack any barricade they touch** (option A above).
+- **Deltas** (`BARRICADE_ADDED`, `BARRICADE_HP`, `BARRICADE_REMOVED`). More messages and more ways to disagree.
+- **The client sends the tile.** The server would have to trust it or re-derive it; sending the aim angle and
+  deriving the tile there needs no trust.
+- **A rebuilt pathfinder per change.** Dropping the caches and rebuilding lazily is enough for 10 rare barricades.
+
+## Result
+
+Players can build a doorway shut; zombies go around a barricade when they can and break through when they
+can't, one hit per wind-up, and every screen shows the same barricades. Tests (`tests/test_barricades.py`,
+`tests/test_e2e.py`): buying and carrying, every placement refusal and the room cap, blocking, the pathfinder
+going around and through, a zombie breaking a barricade (offline and on the server) and not attacking one that
+is not in its way, a late joiner, the end of a match, the message checks and fuzz, and a headless host and guest
+seeing the same barricades and the same lunge.

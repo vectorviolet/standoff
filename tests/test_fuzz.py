@@ -113,7 +113,9 @@ TO_CLIENT = {
     Command.GAME_OVER: 95_000,
     Command.WAVE: [4, 12_000],
     Command.COINS: 45,
-    Command.UPGRADES: [3, [0, 1, 2, 1]],
+    Command.UPGRADES: [3, [0, 1, 2, 1, 3]],
+    Command.BARRICADES: [[1, 9, 20, 300], [2, 10, 20, 140]],
+    Command.PLACE_RESULT: "zombie",
     Command.PURCHASE_RESULT: ["damage", "coins"],
     Command.DISCONNECT: 3,
 }
@@ -133,6 +135,7 @@ TO_SERVER = {
     Command.UPDATE_PLAYER: [1, [10, 20], 30.5, True],
     Command.HIT_MOB: [1, 20],
     Command.BUY: "damage",
+    Command.PLACE_BARRICADE: 30.5,
 }
 
 

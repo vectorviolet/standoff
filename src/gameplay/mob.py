@@ -27,9 +27,13 @@ from gameplay.attack import (
     CODE_COOLDOWN,
     CODE_WINDUP_PLAYER,
     NO_PLAYER,
+    TARGET_BARRICADE,
+    TARGET_BASE,
+    TARGET_PLAYER,
     WINDUP,
     Attack,
 )
+from gameplay.pathfinding import Route
 from gameplay.entity import Entity
 from gameplay.zombies import kind_of
 
@@ -100,6 +104,9 @@ class Mob(Entity):
         # state (an older one) only this zombie's hits on players are decided here.
         self.attack = Attack(stats.windup_ms, ATTACK_COOLDOWN_MS)
         self.lunge_distance = ATTACK_LUNGE * stats.size
+        # Who the wind-up is on, for a barricade: its id (offline this zombie picks it, online
+        # the server says: MOB_ATTACKS), so the lunge can face it. A player's id otherwise.
+        self.attack_target_id = NO_PLAYER
 
         # Online: the server owns mob movement and we follow target_position;
         # offline we run the local AI below. GameplayScene.spawn_mob sets is_network.
@@ -141,17 +148,19 @@ class Mob(Entity):
             if 0 < dist_sq < radius_sq:
                 self.acceleration += Vec(dx, dy).normalize()
 
-    def update_movement(self) -> None:
+    def _route(self) -> Route:
+        """The way to the target around walls and barricades, and the barricade in the way."""
+        return self.world.navigator.route(
+            self.rect.center,
+            self.target,
+            self.chasing_player,
+            self.hit_rect.width / 2,
+        )
+
+    def update_movement(self, route: Route | None = None) -> None:
         # Steer along the shared pathfinder's route around walls (not straight at
         # the target); the sprite still faces the target (rotate_to_target).
-        self.heading = Vec(
-            self.world.navigator.direction(
-                self.rect.center,
-                self.target,
-                self.chasing_player,
-                self.hit_rect.width / 2,
-            )
-        )
+        self.heading = Vec((route or self._route()).direction)
         self.acceleration = Vec(self.heading)
         self.avoid_mobs()
         self.acceleration *= self.speed
@@ -202,14 +211,35 @@ class Mob(Entity):
             2 * ATTACK_REACH_BASE, 2 * ATTACK_REACH_BASE
         ).colliderect(self.hit_rect)
 
-    def _in_reach(self, base_counts: bool) -> tuple[bool, bool]:
-        """(a target is in reach, it is a player). A player in reach comes first (players
-        can pull zombies off the base); the base counts only when `base_counts`. A wind-up on
+    def _barricade_in_reach(self, route: Route) -> int | None:
+        """The id of the barricade in this zombie's way (`Navigator.route`) when it is flush
+        against it (ATTACK_REACH_BASE, like the base), else None."""
+        if route.barricade is None:
+            return None
+        sprite = self.world.barricade_at(route.barricade)
+        if sprite is None:
+            return None
+        reach = self.hit_rect.inflate(2 * ATTACK_REACH_BASE, 2 * ATTACK_REACH_BASE)
+        return sprite.barricade_id if reach.colliderect(sprite.rect) else None
+
+    def _in_reach(
+        self, base_counts: bool, route: Route | None = None
+    ) -> tuple[bool, int]:
+        """(a target is in reach, what it is: TARGET_*). A player in reach comes first (players
+        can pull zombies off the base), then the base (it counts only when `base_counts`),
+        then a barricade in the zombie's way (only when its `route` is given). A wind-up on
         a player holds until the player is past ATTACK_HOLD_PLAYER (a player who fires is
         kicked back by every shot), a new one needs ATTACK_REACH_PLAYER."""
         if self._player_in_reach(self._player_reach()) is not None:
-            return True, True
-        return base_counts and not self.chasing_player and self._at_core(), False
+            return True, TARGET_PLAYER
+        if base_counts and not self.chasing_player and self._at_core():
+            return True, TARGET_BASE
+        if route is not None:
+            barricade_id = self._barricade_in_reach(route)
+            if barricade_id is not None:
+                self.attack_target_id = barricade_id
+                return True, TARGET_BARRICADE
+        return False, TARGET_BASE
 
     def _player_reach(self) -> int:
         """How far a player may be: the hold distance during a wind-up on a player, the
@@ -217,13 +247,15 @@ class Mob(Entity):
         winding = self.attack.phase == WINDUP and self.attack.on_player
         return ATTACK_HOLD_PLAYER if winding else ATTACK_REACH_PLAYER
 
-    def _attack(self, in_reach: bool, on_player: bool) -> None:
+    def _attack(self, in_reach: bool, target: int) -> None:
         """Run the attack state for this frame; land the hit when it is due."""
         dt_ms = self._frame_ms()
-        if not self.attack.update(dt_ms, in_reach, on_player):
+        if not self.attack.update(dt_ms, in_reach, target):
             return
-        if on_player:
+        if target == TARGET_PLAYER:
             self._hit_player()
+        elif target == TARGET_BARRICADE:
+            self.world.hit_barricade(self.attack_target_id, self.damage)
         else:
             self.world.hit_core(self.damage)
 
@@ -249,6 +281,7 @@ class Mob(Entity):
         base is the server's (BASE_HP)."""
         was_hit_windup = self.attack.code == CODE_WINDUP_PLAYER
         self.attack.set_code(code)
+        self.attack_target_id = player_id
         if was_hit_windup and code == CODE_COOLDOWN:
             player = next((p for p in self.world.players if p.id == player_id), None)
             if player is not None and player.alive:  # gone or dead meanwhile: no hit
@@ -257,7 +290,10 @@ class Mob(Entity):
     def _face_attack_target(self) -> None:
         """While winding up face what is being hit, so the lunge points at it (a zombie that
         stopped sliding along the base would otherwise face along its side)."""
-        if self.attack.on_player:
+        if self.attack.target == TARGET_BARRICADE:
+            sprite = self.world.barricade_sprites.get(self.attack_target_id)
+            point = sprite.rect.center if sprite is not None else None
+        elif self.attack.on_player:
             player = self._player_in_reach(ATTACK_HOLD_PLAYER)
             point = player.hit_rect.center if player is not None else None
         else:
@@ -291,13 +327,14 @@ class Mob(Entity):
         else:
             self.check_range()
             self.rotate_to_target()
-            in_reach, on_player = self._in_reach(base_counts=True)
+            route = self._route()
+            in_reach, target = self._in_reach(base_counts=True, route=route)
             if in_reach:
                 self.velocity = Vec()  # in reach: stand and attack
                 self.delta = Vec()
             else:
-                self.update_movement()
-            self._attack(in_reach, on_player)
+                self.update_movement(route)
+            self._attack(in_reach, target)
         self._lunge()
 
 

@@ -54,6 +54,15 @@ _CACHE_SIZE = 32  # player fields kept; base fields are never evicted
 MOB_HALF = MOB_HIT_RECT.width / 2
 
 
+class Route(NamedTuple):
+    """Which way a zombie steers (a unit vector) and the barricade, if any, that is in its way:
+    the (column, row) of the barricade the zombie meets next when no route is open around the
+    barricades (see `Navigator.route`)."""
+
+    direction: Point
+    barricade: tuple[int, int] | None = None
+
+
 def is_wall_object(obj) -> bool:
     """True for a Tiled object that is a wall (the map names them "wall")."""
     return "wall" in (obj.name or "")
@@ -87,6 +96,9 @@ class NavGrid:
         self.walls: tuple[Box, ...] = ()
         self.blocked = bytearray(cols * rows)
         self._cell_walls: dict[int, list[Box]] = {}
+        # Cells with a barricade (#49): blocked like a wall cell, but a zombie's route may
+        # still lead through one when the barricades leave no other (`flow_field`).
+        self.barricade_cells: set[int] = set()
         for wall in walls:
             self.add_wall(wall)
 
@@ -97,8 +109,43 @@ class NavGrid:
         self.walls += (wall,)
         for cy in range(*self._span(wall[1], wall[3], self.rows)):
             for cx in range(*self._span(wall[0], wall[2], self.cols)):
-                self.blocked[cy * self.cols + cx] = 1
-                self._cell_walls.setdefault(cy * self.cols + cx, []).append(wall)
+                index = cy * self.cols + cx
+                self.blocked[index] = 1
+                # Lists are replaced, never changed in place: the server's simulation
+                # thread reads them while another thread places or breaks a barricade.
+                self._cell_walls[index] = [*self._cell_walls.get(index, ()), wall]
+
+    def remove_wall(self, wall: Box) -> None:
+        """Unblock a wall added with `add_wall` (the cells another wall covers stay blocked)."""
+        assert wall in self.walls, f"no such wall: {wall!r}"
+        self.walls = tuple(w for w in self.walls if w != wall)
+        for cy in range(*self._span(wall[1], wall[3], self.rows)):
+            for cx in range(*self._span(wall[0], wall[2], self.cols)):
+                index = cy * self.cols + cx
+                left = [w for w in self._cell_walls.get(index, ()) if w != wall]
+                if left:
+                    self._cell_walls[index] = left
+                else:
+                    self._cell_walls.pop(index, None)
+                    self.blocked[index] = 0
+
+    def cell_box(self, cell: tuple[int, int]) -> Box:
+        """The pixel box of one cell."""
+        left, top = cell[0] * self.tile, cell[1] * self.tile
+        return (left, top, left + self.tile, top + self.tile)
+
+    def add_barricade(self, cell: tuple[int, int]) -> None:
+        """Block one (open, in-bounds) cell with a barricade."""
+        assert self.is_open(*cell), f"no open cell at {cell!r}"
+        self.add_wall(self.cell_box(cell))
+        self.barricade_cells.add(cell[1] * self.cols + cell[0])
+
+    def remove_barricade(self, cell: tuple[int, int]) -> None:
+        """Open a cell blocked by `add_barricade`."""
+        index = cell[1] * self.cols + cell[0]
+        assert index in self.barricade_cells, f"no barricade at {cell!r}"
+        self.barricade_cells.discard(index)
+        self.remove_wall(self.cell_box(cell))
 
     def _span(self, low: float, high: float, limit: int) -> tuple[int, int]:
         """Cell index range [first, stop) a wall edge pair covers, clamped to the map."""
@@ -114,6 +161,13 @@ class NavGrid:
 
     def is_open(self, cx: int, cy: int) -> bool:
         return self.in_bounds(cx, cy) and not self.blocked[cy * self.cols + cx]
+
+    def _passable(self, cx: int, cy: int) -> bool:
+        """Open, or blocked only by a barricade (`flow_field` with `through_barricades`)."""
+        if not self.in_bounds(cx, cy):
+            return False
+        index = cy * self.cols + cx
+        return not self.blocked[index] or index in self.barricade_cells
 
     def center_of(self, index: int) -> Point:
         cy, cx = divmod(index, self.cols)
@@ -209,15 +263,21 @@ class NavGrid:
         return found
 
     def flow_field(
-        self, goal: int | Iterable[int], max_cost: float | None = None
+        self,
+        goal: int | Iterable[int],
+        max_cost: float | None = None,
+        through_barricades: bool = False,
     ) -> dict[int, int]:
         """Map cell index -> next cell index on the cheapest path to `goal` (one cell, or
         several: the nearest one counts).
 
         Dijkstra outward from the goal, so each cell's entry points back toward it.
         A goal is always included, even if its own cell is partly walled. With
-        `max_cost`, cells farther than that (in cell steps) are left out.
+        `max_cost`, cells farther than that (in cell steps) are left out. With
+        `through_barricades` a cell with a barricade counts as open: the route a zombie would
+        take if the barricades were not there.
         """
+        is_open = self._passable if through_barricades else self.is_open
         cols = self.cols
         goals = [goal] if isinstance(goal, int) else list(goal)
         cost = {g: 0.0 for g in goals}
@@ -230,13 +290,9 @@ class NavGrid:
             cy, cx = divmod(current, cols)
             for dx, dy, step in _STEPS:
                 nx, ny = cx + dx, cy + dy
-                if not self.is_open(nx, ny):
+                if not is_open(nx, ny):
                     continue
-                if (
-                    dx
-                    and dy
-                    and not (self.is_open(cx + dx, cy) and self.is_open(cx, cy + dy))
-                ):
+                if dx and dy and not (is_open(cx + dx, cy) and is_open(cx, cy + dy)):
                     continue
                 new = dist + step
                 if max_cost is not None and new > max_cost:
@@ -263,19 +319,33 @@ class Navigator:
 
     A field is rebuilt only when a target is in a goal cell nobody asked about yet,
     i.e. when a chased player changes tile. Everything else is a dict lookup.
+
+    Barricades (#49) come and go while a match runs: `add_barricade` and `remove_barricade`
+    block and unblock a cell and drop every cached field (they are rebuilt, one per goal, the
+    next time a zombie asks). A route goes around barricades while there is one. When the
+    barricades leave none, it leads through them, and the barricade it meets next is the one
+    "in the zombie's way" (`route`).
     """
 
     def __init__(self, grid: NavGrid) -> None:
         self.grid = grid
-        # Base fields (whole map, ~50 ms each) never move, so they are kept for good.
-        # Player fields are rebuilt per tile entered, so only the recent ones are kept.
+        # Base fields (whole map, ~50 ms each) never move, so they are kept for good (until a
+        # barricade changes the map). Player fields are rebuilt per tile entered, so only the
+        # recent ones are kept.
         self._base_fields: dict[int, dict[int, int]] = {}
         self._player_fields: OrderedDict[int, dict[int, int]] = OrderedDict()
+        # The same fields as if the barricades were not there, built only for a zombie that
+        # has no route around them (and only while there is a barricade).
+        self._through_fields: OrderedDict[tuple[int, bool], dict[int, int]] = (
+            OrderedDict()
+        )
         # The shared base is solid (set_core): the cells it covers, the open cells around
-        # it (where a zombie at the base stands) and the one field that leads to them.
+        # it (where a zombie at the base stands; `_core_ring` is those before any barricade) and
+        # the fields that lead to them: around the barricades, and through them.
         self._core_cells: frozenset[int] = frozenset()
         self._core_ring: frozenset[int] = frozenset()
         self._core_field: dict[int, int] | None = None
+        self._core_through_field: dict[int, int] | None = None
 
     def set_core(self, center: Point) -> None:
         """Make the shared base around `center` a solid block (like a wall) for walking and
@@ -296,12 +366,34 @@ class Navigator:
                     ring.add((cy + dy) * grid.cols + cx + dx)
         self._core_cells = frozenset(covered)
         self._core_ring = frozenset(ring)
-        self._core_field = None
-        self._base_fields.clear()
+        self._forget_fields()
 
-    def _toward_core(self, position: Point, target: Point) -> Point:
-        """Unit vector toward the solid base: along the route to the cells around it, then
-        straight at it (walking into it stops the zombie flush against its side)."""
+    def is_core_cell(self, cell: tuple[int, int]) -> bool:
+        """True if `cell` is one the shared base covers."""
+        return cell[1] * self.grid.cols + cell[0] in self._core_cells
+
+    def _forget_fields(self) -> None:
+        """Drop every cached field: the map changed under them."""
+        self._base_fields.clear()
+        self._player_fields.clear()
+        self._through_fields.clear()
+        self._core_field = None
+        self._core_through_field = None
+
+    def add_barricade(self, cell: tuple[int, int]) -> None:
+        """Block `cell` with a barricade (walking and routes); the cached fields are rebuilt
+        when next asked for."""
+        self.grid.add_barricade(cell)
+        self._forget_fields()
+
+    def remove_barricade(self, cell: tuple[int, int]) -> None:
+        """Open the cell of a barricade that was broken or cleared."""
+        self.grid.remove_barricade(cell)
+        self._forget_fields()
+
+    def _toward_core(self, position: Point, target: Point) -> Route:
+        """The route to the solid base: along the way to the cells around it, then straight
+        at it (walking into it stops the zombie flush against its side)."""
         grid = self.grid
         cell = grid.cell_of(position)
         index = cell[1] * grid.cols + cell[0]
@@ -313,16 +405,41 @@ class Navigator:
             or index in self._core_cells
             or not grid.in_bounds(*cell)
         ):
-            return direct
+            return Route(direct)
         if self._core_field is None:
-            self._core_field = grid.flow_field(self._core_ring)
+            # A cell of the ring with a barricade on it is no place to stand.
+            goals = self._core_ring - grid.barricade_cells
+            self._core_field = grid.flow_field(goals)
         nxt = self._core_field.get(index)
+        through = False
+        if nxt is None and grid.barricade_cells:
+            if self._core_through_field is None:
+                self._core_through_field = grid.flow_field(
+                    self._core_ring, through_barricades=True
+                )
+            nxt, through = self._core_through_field.get(index), True
         if nxt is None:
-            return direct
-        wx, wy = grid.center_of(nxt)
-        wx, wy = wx - position[0], wy - position[1]
+            return Route(direct)
+        return self._step_to(position, grid.center_of(nxt), nxt, through, direct)
+
+    def _step_to(
+        self,
+        position: Point,
+        waypoint: Point,
+        cell_index: int,
+        through: bool,
+        fallback: Point,
+    ) -> Route:
+        """The unit vector to `waypoint`. `cell_index` is the cell it is in; on a route
+        `through` the barricades, a barricade there is the one in the way."""
+        wx, wy = waypoint[0] - position[0], waypoint[1] - position[1]
         wdist = math.hypot(wx, wy)
-        return (wx / wdist, wy / wdist) if wdist > 1e-6 else direct
+        direction = (wx / wdist, wy / wdist) if wdist > 1e-6 else fallback
+        blocking = through and cell_index in self.grid.barricade_cells
+        cols = self.grid.cols
+        return Route(
+            direction, (cell_index % cols, cell_index // cols) if blocking else None
+        )
 
     def _field(self, goal: int, chasing: bool) -> dict[int, int]:
         if not chasing:
@@ -340,10 +457,31 @@ class Navigator:
             self._player_fields.move_to_end(goal)
         return field
 
+    def _through_field(self, goal: int, chasing: bool) -> dict[int, int]:
+        key = (goal, chasing)
+        field = self._through_fields.get(key)
+        if field is None:
+            field = self.grid.flow_field(
+                goal, LOCAL_FIELD_COST if chasing else None, through_barricades=True
+            )
+            self._through_fields[key] = field
+            if len(self._through_fields) > _CACHE_SIZE:
+                self._through_fields.popitem(last=False)
+        else:
+            self._through_fields.move_to_end(key)
+        return field
+
     def direction(
         self, position: Point, target: Point, chasing: bool, half: float = MOB_HALF
     ) -> Point:
-        """Unit vector from `position` toward `target`, routed around walls.
+        """The unit vector of `route`: from `position` toward `target`, routed around walls."""
+        return self.route(position, target, chasing, half).direction
+
+    def route(
+        self, position: Point, target: Point, chasing: bool, half: float = MOB_HALF
+    ) -> Route:
+        """Unit vector from `position` toward `target`, routed around walls and barricades,
+        and the barricade in the way.
 
         `chasing` is True for a moving target (a player) and False for a base. A base made
         solid with `set_core` is approached through the cells around it.
@@ -353,12 +491,19 @@ class Navigator:
         `half` is the zombie's half width: a bigger one (a boss) only goes straight when
         its whole box has a clear line. The flow fields take a box up to one cell wide
         through any open cell, so a bigger zombie needs no routes of its own.
+
+        A barricade is *in the way* when no route around the barricades reaches the target
+        (the zombie's side is walled in by them) and the route as if they were not there
+        steps into a barricade next. Then the zombie follows that route up to the barricade
+        and `Route.barricade` is the barricade's cell: the zombie may break it (#49). While a
+        route around exists, the zombie takes it and no barricade is in the way, however
+        close one is.
         """
         grid = self.grid
         dx, dy = target[0] - position[0], target[1] - position[1]
         dist = math.hypot(dx, dy)
         if dist <= 1:
-            return 0.0, 0.0
+            return Route((0.0, 0.0))
         direct = (dx / dist, dy / dist)
 
         cell = grid.cell_of(position)
@@ -370,24 +515,24 @@ class Navigator:
         ):
             return self._toward_core(position, target)
         if cell == goal_cell or not grid.in_bounds(*goal_cell):
-            return direct
+            return Route(direct)
         if dist <= LINE_OF_SIGHT_TILES * grid.tile and grid.line_clear(
             position, target, half
         ):
-            return direct
+            return Route(direct)
         if not grid.in_bounds(*cell):
-            return direct
+            return Route(direct)
 
         goal = goal_cell[1] * grid.cols + goal_cell[0]
-        nxt = self._field(goal, chasing).get(cell[1] * grid.cols + cell[0])
+        index = cell[1] * grid.cols + cell[0]
+        nxt = self._field(goal, chasing).get(index)
+        through = False
+        if nxt is None and grid.barricade_cells:
+            nxt, through = self._through_field(goal, chasing).get(index), True
         if nxt is None:
-            return direct
+            return Route(direct)
         waypoint = target if nxt == goal else grid.center_of(nxt)
-        wx, wy = waypoint[0] - position[0], waypoint[1] - position[1]
-        wdist = math.hypot(wx, wy)
-        if wdist <= 1e-6:
-            return direct
-        return wx / wdist, wy / wdist
+        return self._step_to(position, waypoint, nxt, through, direct)
 
 
 def load_map_navigator(tmx_path: str | Path) -> Navigator:

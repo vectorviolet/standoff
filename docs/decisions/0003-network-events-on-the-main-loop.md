@@ -80,6 +80,12 @@ zombies from a thread of its own.
   because a 0.2.1 client drops a mob update that does not have exactly three values. A server that sends none
   (an older one) leaves `GameplayScene.server_attacks` false and the client decides its hits on players from
   its own view; the first `MOB_ATTACKS` switches that off.
+- The barricades (#49) are the server's: `PLACE_BARRICADE` carries only the aim angle, and the server picks the
+  tile (`gameplay.barricades.facing_cell`) from the player's last position, checks it, uses up one carried
+  barricade and answers the placer with `PLACE_RESULT`. The room hears the whole list in `BARRICADES` after every
+  change (placed, hit by a zombie, broken, the match ended) and a late joiner is sent it on `JOIN_GAME`; sending
+  the whole list (at most 10 entries) instead of deltas means a lost or reordered message can never leave a
+  screen with a different set. What a player carries is the fifth purchase count in `UPGRADES`.
 - A `START_GAME` carries no room, so the client can't check it against the room. `Game` remembers instead
   that it asked to leave (`request_leave_room()`, from the Leave Room button and `leave_match()`) until the
   server's `LEAVE_ROOM` answer arrives, and drops a `START_GAME` that comes in between: the server sent it
@@ -140,6 +146,7 @@ question (not a shape one) that only the safety net covers.
 | | | alive | targeting, death state | optional bool (0.2.1 omits it) |
 | `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000. Only the shooter's own client sends it, so the sender is who a kill pays; a mob of another room is ignored, and the damage is cut to what the sender's purchases allow (`gameplay.economy.bullet_damage`) |
 | `BUY` | to server | item | `Room.buy`: the item's price and effect | text of 1 to 32 characters; a name that is not a shop item is answered with a refusal, not dropped |
+| `PLACE_BARRICADE` | to server | aim angle | `facing_cell`, then `Room.place_barricade` | number within +-100000 (not a bool); the tile is the sender's own, from the position the server knows, never the client's; answered with `PLACE_RESULT` |
 | `LIST_ROOMS`, `LEAVE_ROOM`, `GET_READY`, `GET_UNREADY`, `JOIN_GAME`, `START_GAME`, `DISCONNECT` | to server | none | | the value is ignored |
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
 | `LIST_ROOMS` | to client | rooms | label text, `full` comparison, auto-join by id | at most 1000 dicts with integer id, players, size and a bool `started` |
@@ -147,13 +154,15 @@ question (not a shape one) that only the safety net covers.
 | | | room | map load (`AssetPath`), roster, base lookup | `Room`: integer id, plain map name, at most 32 integer-numbered base points inside the world, list of players, optional bool `started` (0.2.1 omits it). A base number the client's own map lacks is a game-data question: net |
 | `SPAWN` | to client | mob | mob sprite, lookup by id | `MobInfo`: integer id, point position and target base, size 1 to 64, hp within 0 to 1,000,000, optional `max_hp` above 0 and within 1,000,000 (0.2.1 omits it: the base HP), optional `kind`, one of the names in `ZOMBIE_KINDS` (`normal`, `runner`, `tank`, `boss`; an older server omits it: a normal zombie; any other value drops the message); a known id refreshes the mob. Size, damage and the tint come from the kind, not the wire |
 | `UPDATE_MOBS` | to client | (id, position, hp) | mob lookup, target position, hp | at most 10000 entries, integer id, point, hp within 0 to 1,000,000 |
-| `MOB_ATTACKS` | to client | (id, code, player id) | the lunge, the moment of a hit on a player and who it lands on | at most 10000 entries, integer id, code an integer 0 to 3 (1 wind-up on the base, 2 wind-up on a player, 3 cooldown after a hit), player id an integer from -1 (-1: the base) up to the id limit; sent after every `UPDATE_MOBS`, an older server sends none |
+| `MOB_ATTACKS` | to client | (id, code, target id) | the lunge, the moment of a hit on a player and who it lands on | at most 10000 entries, integer id, code an integer 0 to 4 (1 wind-up on the base, 2 wind-up on a player, 3 cooldown after a hit, 4 wind-up on a barricade), target id an integer from -1 (-1: the base) up to the id limit (a player's id, or a barricade's for code 4); sent after every `UPDATE_MOBS`, an older server sends none |
 | `KILL_MOB` | to client | mob id | lookup | integer |
 | `BASE_HP` | to client | hp | the base's HP bar (maps with a shared base) | integer 0 to 1,000,000; sent when it changes and to a player who joins a running match |
 | `GAME_OVER` | to client | survived ms | the end screen's time | integer 0 to 2^31-1; sent once when the base reaches 0 |
 | `WAVE` | to client | wave, break ms | the HUD's wave line and break countdown, the shop (open in a break only) | two integers: the wave 0 to 1,000,000 (the one being fought, or just cleared in a break) and the break's milliseconds left 0 to 3,600,000 (0 while a wave is fought); sent when a wave starts or ends and to a player who joins a running match |
 | `COINS` | to client | coins | the HUD's coin count, which BUY buttons are enabled | integer 0 to 1,000,000,000; sent to the player a kill or a purchase concerns (the whole room with a shared purse) and to a late joiner |
-| `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many); sent to the whole room on a purchase, and to a late joiner for every member |
+| `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices, how many barricades they carry | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many; the barricade's is how many are carried); sent to the whole room on a purchase, and to a late joiner for every member |
+| `BARRICADES` | to client | list of (id, column, row, hp) | the barricade sprites, solid tiles in `walls` and the wall grid | at most 100 entries; integer id, column and row 0 to 100,000, integer HP 1 to 1,000,000; the room's complete list, so a client drops any it does not name; sent on every change and to a late joiner |
+| `PLACE_RESULT` | to client | reason | the short note under the HUD | text of at most 32 characters; "" when placed, else `none`, `map`, `base`, `wall`, `barricade`, `limit`, `player`, `zombie`, `dead` or `match` (an unknown one reads "Can't place it there") |
 | `PURCHASE_RESULT` | to client | item, reason | the shop's message line | two texts of at most 32 characters; the reason is "" for a purchase made, else why not (`coins`, `break`, `full`, `unavailable`, `unknown`; an unknown reason reads "Refused") |
 | `DISCONNECT` | to client | player id | compared with ours, player removal | integer |
 | `START_GAME` | to client | none | builds the scene | dropped without a room, while a match runs and between our leave and its answer |

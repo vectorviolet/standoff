@@ -174,6 +174,10 @@ class FakeControls:
     def is_firing(self):
         return self.firing
 
+    @staticmethod
+    def take_place_request():
+        return False
+
     def draw(self, window):
         self.drawn += 1
 
@@ -277,6 +281,7 @@ def make_scene(**overrides):
     scene.break_ms = 0.0
     scene.coins = 0
     scene.upgrades = {}
+    scene._init_barricades()
     scene.shop_open = False
     scene._shop = FakeShop()
     scene._wave_font = scene._wave_note_font = scene._coin_font = pygame.font.Font(

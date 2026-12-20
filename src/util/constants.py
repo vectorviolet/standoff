@@ -156,6 +156,15 @@ ATTACK_LUNGE = (
     10  # px a normal zombie's sprite slides forward by the end of the wind-up
 )
 
+# Barricades (#49): bought in the shop (SHOP_BASE_PRICE), carried, and placed with E on the tile
+# you face. They block players and zombies (a bullet flies over them). A zombie attacks one only
+# when it is in its way (see Navigator.route), from flush against it (ATTACK_REACH_BASE), with the
+# attack state of #52: the zombie type's own damage per hit.
+BARRICADE_HP = 300
+BARRICADE_MAX = 10  # at most this many in a room at once
+# A barricade whose HP is full shows no bar; a damaged one shows this bar over its tile (px).
+BARRICADE_BAR_SIZE = (44, 7)
+
 # Waves, coins and the shop between waves (#47). Every number of the wave loop is here: the
 # balance is the owner's to tune.
 # Wave N sends WAVE_BASE_ZOMBIES + WAVE_ZOMBIES_PER_WAVE * N zombies per player in the room,
@@ -177,11 +186,20 @@ COINS_PER_KILL = 5
 # switch: the earning, spending and sending all go through Economy.purse_key).
 SHARED_PURSE = False
 # The shop. SHOP_ITEMS is the order of every list of purchase counts (and of the shop's rows).
-SHOP_ITEMS = ("repair", "damage", "fire_rate", "max_hp")
+SHOP_ITEMS = ("repair", "damage", "fire_rate", "max_hp", "barricade")
 # What the first purchase of each item costs; the n-th costs the base price times
 # (1 + SHOP_PRICE_GROWTH * purchases so far), rounded, counted per player and item.
-SHOP_BASE_PRICE = {"repair": 40, "damage": 50, "fire_rate": 50, "max_hp": 40}
+SHOP_BASE_PRICE = {
+    "repair": 40,
+    "damage": 50,
+    "fire_rate": 50,
+    "max_hp": 40,
+    "barricade": 30,
+}
 SHOP_PRICE_GROWTH = 0.2
+# Items you carry and use up (#49), not upgrades: the price never rises, and the item's slot in
+# a player's purchase counts is how many they carry now (a purchase adds one, using one takes one).
+SHOP_CONSUMABLES = ("barricade",)
 # What one purchase gives. Damage and fire rate add to the multiplier (1 + step * purchases).
 SHOP_REPAIR_HP = 200
 SHOP_DAMAGE_STEP = 0.20

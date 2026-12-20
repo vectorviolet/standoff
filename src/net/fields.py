@@ -38,6 +38,8 @@ MAX_PURCHASES = 100_000
 MAX_BREAK_MS = 3_600_000
 # A shop item's name, a refusal's reason.
 MAX_TAG = 32
+# Barricades in one BARRICADES message (the room's cap is far below).
+MAX_BARRICADES = 100
 # Bases in one room (the shipped maps have a handful).
 MAX_BASES = 32
 

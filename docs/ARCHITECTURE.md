@@ -73,6 +73,26 @@ and sends each non-chasing zombie's state in `MOB_ATTACKS` after `UPDATE_MOBS`. 
 player ends. Against a server
 that sends none, the client decides the hits on players itself.
 
+## Barricades
+
+`gameplay/barricades.py` holds the rules of a room's barricades (`Room.barricades`, no sockets, no display): one
+crate per tile with 300 HP, at most `BARRICADE_MAX` per room, `refusal` says why a tile is no good (off the map,
+the base, a wall, a barricade, a player or a zombie standing in it, the room's limit). `Room.place_barricade` is
+the one way to place one: it checks the tile first and uses up the player's carried barricade (a consumable
+slot in `Economy`'s purchase counts, see `SHOP_CONSUMABLES`) only when it is placed. The class keeps the
+room's `Navigator` in step (`Navigator.add_barricade` / `remove_barricade` block and unblock the cell and drop the
+cached flow fields, which rebuild when a zombie next asks), and takes a lock because the server places on a
+connection thread while its simulation thread hits them. The server owns them online
+(`GameServer._cmd_place_barricade` picks the tile from the sender's known position and aim angle with
+`facing_cell`; `PLACE_BARRICADE`, `BARRICADES`, `PLACE_RESULT`); the offline `GameplayScene` runs the same room
+code. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
+over, drawn as a crate of the tiles' spritesheet) per barricade, added to `walls` and the wall grid.
+
+A zombie meets a barricade through `Navigator.route`: the route goes around barricades while a way exists. When
+none does, the route leads through them and `Route.barricade` names the one the zombie meets next; that is the
+barricade "in its way", and a zombie flush against it (`ATTACK_REACH_BASE`) attacks it with the usual attack
+state (target `TARGET_BARRICADE`, wire code `CODE_WINDUP_BARRICADE`). A player in reach, then the base, come first.
+
 ## Waves, coins and the shop
 
 `Room` owns a `WaveClock` (`gameplay/waves.py`: the wave sizes and scaling, the spawn spread, the end of a

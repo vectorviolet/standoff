@@ -10,6 +10,8 @@ from pygame.math import Vector2 as Vec
 from app.game import Game
 from app.gameplay_scene import GameplayScene
 from gameplay.attack import (
+    TARGET_BASE,
+    TARGET_PLAYER,
     CHASE,
     CODE_CHASE,
     CODE_COOLDOWN,
@@ -44,7 +46,7 @@ def test_a_zombie_in_reach_winds_up_hits_once_and_waits_its_cooldown():
     hits = []
     phases = []
     for _ in range(40):  # 50 ms each: 2 seconds
-        hits.append(attack.update(50, True, True))
+        hits.append(attack.update(50, True, TARGET_PLAYER))
         phases.append(attack.phase)
 
     assert hits.index(True) == 8  # started on the first call, 8 steps of 50 ms later
@@ -55,52 +57,54 @@ def test_a_zombie_in_reach_winds_up_hits_once_and_waits_its_cooldown():
 
 def test_the_hit_lands_only_when_the_windup_is_over():
     attack = Attack(600, 1000)
-    attack.update(0, True, False)  # starts
-    assert attack.update(599, True, False) is False
+    attack.update(0, True, TARGET_BASE)  # starts
+    assert attack.update(599, True, TARGET_BASE) is False
     assert attack.progress == pytest.approx(599 / 600)
-    assert attack.update(1, True, False) is True
+    assert attack.update(1, True, TARGET_BASE) is True
     assert attack.phase == COOLDOWN and attack.progress == 0
 
 
 def test_no_target_in_reach_means_no_attack():
     attack = Attack(400, 1000)
 
-    assert not any(attack.update(50, False, True) for _ in range(100))
+    assert not any(attack.update(50, False, TARGET_PLAYER) for _ in range(100))
     assert attack.phase == CHASE
 
 
 def test_leaving_reach_cancels_the_windup_and_a_new_one_starts_from_zero():
     attack = Attack(400, 1000)
-    attack.update(0, True, True)
-    attack.update(300, True, True)
+    attack.update(0, True, TARGET_PLAYER)
+    attack.update(300, True, TARGET_PLAYER)
     assert attack.progress == 0.75
 
-    assert attack.update(50, False, True) is False
+    assert attack.update(50, False, TARGET_PLAYER) is False
     assert attack.phase == CHASE and attack.progress == 0
 
-    attack.update(50, True, True)  # back in reach: starts over
+    attack.update(50, True, TARGET_PLAYER)  # back in reach: starts over
     assert attack.phase == WINDUP and attack.progress == 0
-    assert attack.update(399, True, True) is False
-    assert attack.update(1, True, True) is True
+    assert attack.update(399, True, TARGET_PLAYER) is False
+    assert attack.update(1, True, TARGET_PLAYER) is True
 
 
 def test_a_player_coming_into_range_takes_a_zombie_off_the_base():
     attack = Attack(400, 1000)
-    attack.update(0, True, False)  # winding up on the base
-    attack.update(300, True, False)
+    attack.update(0, True, TARGET_BASE)  # winding up on the base
+    attack.update(300, True, TARGET_BASE)
 
-    attack.update(50, True, True)  # now a player is the target: the base attack is void
+    attack.update(
+        50, True, TARGET_PLAYER
+    )  # now a player is the target: the base attack is void
     assert attack.on_player and attack.progress == 0
-    assert attack.update(400, True, True) is True
+    assert attack.update(400, True, TARGET_PLAYER) is True
 
 
 def test_a_cooldown_that_ends_lets_the_next_windup_start_in_the_same_step():
     attack = Attack(400, 1000)
-    attack.update(0, True, True)
-    attack.update(400, True, True)
+    attack.update(0, True, TARGET_PLAYER)
+    attack.update(400, True, TARGET_PLAYER)
     assert attack.phase == COOLDOWN
 
-    attack.update(1000, True, True)
+    attack.update(1000, True, TARGET_PLAYER)
 
     assert attack.phase == WINDUP and attack.elapsed == 0
 
@@ -116,7 +120,8 @@ def test_a_cooldown_that_ends_lets_the_next_windup_start_in_the_same_step():
 )
 def test_the_state_travels_as_a_code_and_comes_back(phase, on_player, code):
     attack = Attack(400, 1000)
-    attack.phase, attack.on_player = phase, on_player
+    attack.phase = phase
+    attack.target = TARGET_PLAYER if on_player else TARGET_BASE
     assert attack.code == code
 
     other = Attack(400, 1000)
