@@ -45,6 +45,7 @@ from util.constants import (
     ATTACK_REACH_BASE,
     ATTACK_REACH_PLAYER,
     MOB_HIT_RECT,
+    SHOP_ONE_TIME,
     PLAYER_HIT_RECT,
     MOB_SPEEDS,
     RANGE_RADIUS,
@@ -164,6 +165,7 @@ class GameServer:
             Command.UPDATE_PLAYER: self._cmd_update_player,
             Command.HIT_MOB: self._cmd_hit_mob,
             Command.BUY: self._cmd_buy,
+            Command.SET_WEAPON: self._cmd_set_weapon,
             Command.PLACE_BARRICADE: self._cmd_place_barricade,
             Command.DISCONNECT: self._cmd_disconnect,
         }
@@ -370,6 +372,7 @@ class GameServer:
             self._send(player, Command.COINS, room.economy.balance(player.id))
             for mate in room:
                 self._send_upgrades(room, mate, player)
+                self._send_weapon(room, mate, player)
             self._send_barricades(room, player)
             for mob in self._room_mobs(room):
                 self._send(player, Command.SPAWN, mob)
@@ -418,7 +421,12 @@ class GameServer:
             mob = self.mobs.get(mob_id)
             if mob is None or mob.room is not room:
                 return  # already dead (another bullet got it, or a stale report)
-            mob.hp -= min(claimed, bullet_damage(room.economy.counts(player.id)))
+            allowed = bullet_damage(
+                room.economy.counts(player.id),
+                room.economy.weapon(player.id),
+                player.character_name,
+            )
+            mob.hp -= min(claimed, allowed)
             if mob.hp <= 0:
                 del self.mobs[mob_id]
                 killed = True
@@ -442,8 +450,21 @@ class GameServer:
             return
         self._send_coins(room, player)
         self._send_upgrades(room, player)
+        if value in SHOP_ONE_TIME:
+            self._send_weapon(room, player)  # a bought weapon is in hand at once
         if room.has_core:
             self._send(room, Command.BASE_HP, room.core_hp)
+
+    def _cmd_set_weapon(self, player: PlayerInfo, value, _connection) -> None:
+        # The server owns what is in hand: a weapon the player does not own (an unknown name,
+        # or a stale key press) changes nothing, and the sender is told what they hold.
+        room = player.room
+        if room is None or not room.started:
+            return  # no match, no weapons
+        if room.economy.equip(player.id, value):
+            self._send_weapon(room, player)
+        else:
+            self._send_weapon(room, player, player)
 
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
         # The server owns the barricades: the client sends the tile its preview showed (its own
@@ -508,6 +529,16 @@ class GameServer:
             room if to is None else to,
             Command.UPGRADES,
             [player.id, list(room.economy.counts(player.id))],
+        )
+
+    def _send_weapon(
+        self, room: Room, player: PlayerInfo, to: PlayerInfo | None = None
+    ) -> None:
+        """Tell the room (or just `to`) which weapon `player` holds."""
+        self._send(
+            room if to is None else to,
+            Command.WEAPON,
+            [player.id, room.economy.weapon(player.id)],
         )
 
     def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:

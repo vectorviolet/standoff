@@ -19,13 +19,18 @@ from util.constants import (
     SHOP_FIRE_RATE_STEP,
     SHOP_ITEMS,
     SHOP_MAX_HP_STEP,
+    SHOP_ONE_TIME,
     SHOP_REPAIR_HP,
+    WEAPONS,
     Gray,
     Green,
     Red,
     White,
     Yellow,
 )
+
+# The panel ends this many pixels above the bottom edge.
+SHOP_BOTTOM_MARGIN = 12
 
 CLOSE = (
     "close"  # what handle_event returns for the CLOSE button (an item name otherwise)
@@ -38,6 +43,8 @@ NAMES = {
     "fire_rate": "Fire rate",
     "max_hp": "Max HP",
     "barricade": "Barricade",
+    "machine_gun": WEAPONS["machine_gun"].label,
+    "shotgun": WEAPONS["shotgun"].label,
 }
 EFFECTS = {
     "repair": f"+{SHOP_REPAIR_HP} base HP",
@@ -45,6 +52,10 @@ EFFECTS = {
     "fire_rate": f"+{round(SHOP_FIRE_RATE_STEP * 100)}% shots per second",
     "max_hp": f"+{SHOP_MAX_HP_STEP} max HP and heal to full",
     "barricade": f"E places it where you aim ({BARRICADE_HP} HP)",
+    "machine_gun": f"{WEAPONS['machine_gun'].rate:g}x fire rate, "
+    f"{round(WEAPONS['machine_gun'].damage * 100)}% damage",
+    "shotgun": f"{WEAPONS['shotgun'].pellets} pellets at "
+    f"{round(WEAPONS['shotgun'].damage * 100)}%, short range",
 }
 # What a refused purchase says (PURCHASE_RESULT's reason).
 REFUSALS = {
@@ -52,26 +63,33 @@ REFUSALS = {
     "break": "The shop is open between waves",
     "full": "The base is already whole",
     "unavailable": "Not on this map",
+    "owned": "You already own it",
     "unknown": "No such item",
 }
 
 
 class ShopPanel:
     def __init__(
-        self, size: tuple[int, int], items: tuple[str, ...], touch: bool
+        self,
+        size: tuple[int, int],
+        items: tuple[str, ...],
+        touch: bool,
+        top: int,
     ) -> None:
+        """`top` is the first row the panel may use: the HUD's text lines end above it."""
         assert items and set(items) <= set(SHOP_ITEMS)
         self.items = items
         w, h = size
         screen = Transform((0, 0), size)
         rows = len(items) + 2  # the title row, the items, the footer
-        row_h = min(max(64, h // 10), (h - 40) // rows)
-        self.rect = pygame.Rect(0, 0, min(720, w - 40), rows * row_h)
-        self.rect.center = (w // 2, round(h * 0.58))
+        # From `top` (under the HUD) down to the bottom edge, at any size.
+        row_h = min(h // 10, (h - top - SHOP_BOTTOM_MARGIN) // rows)
+        self.rect = pygame.Rect(0, top, min(720, w - 40), rows * row_h)
+        self.rect.centerx = w // 2
         self._row_h = row_h
-        self._title_font = pygame.font.Font(None, max(36, row_h * 2 // 3))
-        self._name_font = pygame.font.Font(None, max(26, row_h * 2 // 5))
-        self._text_font = pygame.font.Font(None, max(20, row_h // 3))
+        self._title_font = pygame.font.Font(None, max(26, row_h * 2 // 3))
+        self._name_font = pygame.font.Font(None, max(20, row_h * 2 // 5))
+        self._text_font = pygame.font.Font(None, max(15, row_h // 3))
         self._wash = pygame.Surface(self.rect.size, pygame.SRCALPHA)
         pygame.draw.rect(
             self._wash, (0, 0, 0, 225), self._wash.get_rect(), border_radius=14
@@ -87,7 +105,7 @@ class ShopPanel:
 
         self._panel = PanelManager(starting_tab="shop")
         self._buy_buttons: dict[str, ShapeButton] = {}
-        btn_w, btn_h = max(150, row_h * 2), max(44, row_h * 3 // 4)
+        btn_w, btn_h = max(150, row_h * 2), min(max(44, row_h * 3 // 4), row_h - 4)
         right = self.rect.right - 20
         for i, item in enumerate(items):
             top = self.rect.top + (i + 1) * row_h + (row_h - btn_h) // 2
@@ -102,7 +120,7 @@ class ShopPanel:
             )
             self._buy_buttons[item] = button
             self._panel.add_object("shop", f"buy_{item}", button)
-        close_h = max(44, row_h * 3 // 4)
+        close_h = btn_h
         self._close_button = ShapeButton(
             screen,
             (right - btn_w, self.rect.bottom - row_h + (row_h - close_h) // 2),
@@ -138,8 +156,11 @@ class ShopPanel:
         self.coins, self.counts = coins, counts
         for item, button in self._buy_buttons.items():
             price = item_price(item, bought(counts, item))
-            button.set_label(f"BUY  {price}")
-            button.set_enabled(coins >= price and not (item == "repair" and core_full))
+            owned = item in SHOP_ONE_TIME and bought(counts, item) > 0
+            button.set_label("Owned" if owned else f"BUY  {price}")
+            button.set_enabled(
+                not owned and coins >= price and not (item == "repair" and core_full)
+            )
 
     def handle_event(self, event, mouse, open_shop: bool) -> str | None:
         """Feed an event. Returns CLOSE, an item's name (a BUY click), or None. With the shop
@@ -189,19 +210,20 @@ class ShopPanel:
             name = self._name_font.render(f"{i + 1}  {NAMES[item]}", True, White)
             name_top = top + self._row_h // 6
             window.blit(name, (self.rect.left + pad, name_top))
-            word = "carrying" if item in SHOP_CONSUMABLES else "bought"
-            owned = self._text_font.render(
-                f"{word} {bought(self.counts, item)}", True, Gray
-            )
-            window.blit(
-                owned,
-                owned.get_rect(
-                    midleft=(
-                        self.rect.left + pad + name.get_width() + 16,
-                        name.get_rect(topleft=(0, name_top)).centery,
-                    )
-                ),
-            )
+            if item not in SHOP_ONE_TIME:  # a weapon's button says "Owned" itself
+                word = "carrying" if item in SHOP_CONSUMABLES else "bought"
+                owned = self._text_font.render(
+                    f"{word} {bought(self.counts, item)}", True, Gray
+                )
+                window.blit(
+                    owned,
+                    owned.get_rect(
+                        midleft=(
+                            self.rect.left + pad + name.get_width() + 16,
+                            name.get_rect(topleft=(0, name_top)).centery,
+                        )
+                    ),
+                )
             text = self._text_font.render(EFFECTS[item], True, Gray)
             window.blit(text, (self.rect.left + pad, name_top + name.get_height() + 2))
         if self.message:

@@ -28,6 +28,9 @@ class Command:
     JOIN_GAME = "!JOIN_GAME"
     HIT_MOB = "!HIT_MOB"  # a client's bullet hit a mob; server owns the HP/kill
     BUY = "!BUY"  # buy a shop item (the name); the server checks and answers PURCHASE_RESULT
+    # Take a weapon in hand (its name, #26). The server equips it only when the player owns it, and
+    # answers with WEAPON either way (to the room when it changed, else to the sender).
+    SET_WEAPON = "!SET_WEAPON"
     # Place a carried barricade on the tile the player faces (the aim angle in degrees); the
     # server picks the tile from the player's position, checks it and answers PLACE_RESULT.
     PLACE_BARRICADE = "!PLACE_BARRICADE"
@@ -54,6 +57,10 @@ class Command:
     COINS = "!COINS"
     UPGRADES = "!UPGRADES"
     PURCHASE_RESULT = "!PURCHASE_RESULT"
+    # The weapon in a player's hand as (player id, weapon name), to the whole room: after a
+    # purchase of a weapon, a SET_WEAPON, and to a late joiner for each player. It decides the
+    # damage the server accepts from the player's hits and the pose everyone draws.
+    WEAPON = "!WEAPON"
     # The barricades (#49), all owned by the server: the room's complete list as (id, column,
     # row, hp), sent whenever it changes (placed, hit, broken, match reset) and to a late
     # joiner; and the answer to a PLACE_BARRICADE ("" when placed, else the reason).

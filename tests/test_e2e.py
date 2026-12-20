@@ -13,6 +13,7 @@ import time
 
 import pytest
 
+from gameplay import economy
 from net.game_server import GameServer
 from net.wire import make_protocol
 from pygamine import BaseClient
@@ -373,14 +374,24 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: guest_scene.coins == 20 * kills - 40 - 50)
     assert both(
         lambda: (
-            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0)
-            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0)
+            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
+            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
         )
     )
+    bought_damage = (1, 1, 0, 0, 0, 0, 0)  # the repair and the damage upgrade
     for scene in (host_scene, guest_scene):
-        assert scene.players.get_player_with_id(guest_id).bullet_damage == 12
-    host_player = host_scene.player
-    assert host_player.bullet_damage == 10 and host_scene.coins == 0
+        guest_player = scene.players.get_player_with_id(guest_id)
+        assert guest_player.bullet_damage == economy.bullet_damage(
+            bought_damage, "pistol", guest_player.character
+        )
+        assert guest_player.bullet_damage > economy.bullet_damage(
+            economy.NO_PURCHASES, "pistol", guest_player.character
+        )
+    host_player = host_scene.player  # nothing bought
+    assert host_player.bullet_damage == economy.bullet_damage(
+        economy.NO_PURCHASES, "pistol", host_player.character
+    )
+    assert host_scene.coins == 0
 
     # A refusal is answered to the one who asked.
     guest_scene.buy("rocket")
@@ -391,6 +402,47 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: host_scene.wave == 2 and guest_scene.wave == 2)
     assert not host_scene.in_break and not guest_scene.in_break
     assert room.core_hp == 300 + SHOP_REPAIR_HP < CORE_MAX_HP
+
+
+def test_a_bought_gun_is_in_the_buyers_hand_on_both_screens(outpost_match):
+    """The guest buys a machine gun in a break: both screens show it in the guest's hand (its pose
+    and damage), the host's own hand is untouched, the guest can switch back (the server decides),
+    and a gun they do not own stays out of reach."""
+    from net.commands import Command
+    from util.constants import WAVE_BREAK_MS
+
+    host, guest, both = outpost_match
+    assert host.server is not None
+    room = host.server.room_list[1]
+    host_scene, guest_scene = host.gameplay, guest.gameplay
+    assert host_scene is not None and guest_scene is not None
+    guest_id = guest_scene.player.id
+    room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS  # the shop is open
+    room.economy.earn(guest_id, 500)
+
+    guest_scene.buy("machine_gun")
+
+    def guest_holds(weapon):
+        return both(
+            lambda: all(
+                sc.players.get_player_with_id(guest_id).weapon == weapon
+                for sc in (host_scene, guest_scene)
+            )
+        )
+
+    assert guest_holds("machine_gun")
+    assert host_scene.player.weapon == "pistol"
+    guest_scene.select_weapon("pistol")
+    assert guest_holds("pistol")
+    guest_scene.select_weapon("shotgun")  # not owned: the scene does not even ask
+    assert room.economy.weapon(guest_id) == "pistol"
+    guest_scene.game.client.send(
+        Command.SET_WEAPON, "shotgun"
+    )  # a client that asks anyway
+    guest_scene.select_weapon("machine_gun")
+    assert guest_holds(
+        "machine_gun"
+    )  # the refused shotgun changed nothing; this switch is taken
 
 
 def test_both_players_see_the_same_zombie_types_and_the_boss_pays_its_killer(

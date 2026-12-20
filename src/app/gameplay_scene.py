@@ -32,6 +32,10 @@ from util.constants import (
     White,
     Gray,
     SHOP_ITEMS,
+    DEFAULT_WEAPON,
+    WEAPON_ORDER,
+    WEAPON_WHEEL_DEBOUNCE_MS,
+    WEAPONS,
 )
 import pygame
 from pygame.math import Vector2 as Vec
@@ -106,6 +110,9 @@ PLACE_REFUSALS = {
     REASON_MATCH: "No match to place it in",
     REASON_DEAD: "You can't place while down",
 }
+
+
+_NUMBER_KEYS = tuple(getattr(pygame, f"K_{n}") for n in range(1, 10))
 
 
 class GameplayScene(Scene):
@@ -202,6 +209,8 @@ class GameplayScene(Scene):
         self.break_ms = 0.0  # > 0 between waves; counted down here online
         self.coins = 0
         self.upgrades: dict[int, economy.Counts] = {}  # player id -> purchase counts
+        self.weapons: dict[int, str] = {}  # player id -> the weapon in hand (#26)
+        self._wheel_ms = -WEAPON_WHEEL_DEBOUNCE_MS  # when the wheel last switched guns
         self.shop_open = False
         self._build_shop_ui()
 
@@ -369,18 +378,28 @@ class GameplayScene(Scene):
         items = tuple(
             i for i in SHOP_ITEMS if i != "repair" or self.core_rect is not None
         )
-        self._shop = ShopPanel(self.game.size, items, touch=is_touch())
         font_h = max(28, h // 14)
         self._wave_font = pygame.font.Font(None, font_h)
         self._wave_note_font = pygame.font.Font(None, max(22, font_h * 2 // 3))
         top = self._core_bar.bottom + 10 if self.core_rect is not None else 12
         self._wave_top = top
+        self._coin_font = pygame.font.Font(None, max(26, h // 20))
+        self._coin_pos = (self._pause_rect.left, self._pause_rect.bottom + 12)
+        # The shop starts under the HUD's text: the coins and gun line, and the barricades line.
+        self.hud_bottom = (
+            self._coin_pos[1]
+            + self._coin_font.get_height()
+            + 8
+            + self._wave_note_font.get_height()
+            + 10
+        )
+        self._shop = ShopPanel(
+            self.game.size, items, touch=is_touch(), top=self.hud_bottom
+        )
         # The SHOP button sits under the wave line and its countdown while there is a break.
         self._shop.place_open_button(
             top + font_h + self._wave_note_font.get_height() + 14
         )
-        self._coin_font = pygame.font.Font(None, max(26, h // 20))
-        self._coin_pos = (self._pause_rect.left, self._pause_rect.bottom + 12)
 
     @staticmethod
     def format_survived(milliseconds: int) -> str:
@@ -491,6 +510,8 @@ class GameplayScene(Scene):
             self.controls.handle_event(event)
             if self.controls.take_place_request():  # the touch button
                 self.place_barricade()
+            if self.controls.take_weapon_request():  # the touch button
+                self.cycle_weapon(1)
         elif self._showing_death_panel:
             self._handle_death_panel(event)
         else:
@@ -506,17 +527,22 @@ class GameplayScene(Scene):
         )
 
     def _handle_shop_key(self, key) -> bool:
-        """B toggles the shop; 1 to 5 buy while it is open. True if the key was the shop's."""
+        """B toggles the shop; the number keys buy the row with that number while it is open
+        and pick a weapon otherwise (1: pistol, 2: machine gun, 3: shotgun). True if the key
+        was one of these."""
         if key == pygame.K_b:
             self.toggle_shop()
             return True
-        keys = (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4, pygame.K_5)
-        if self.shop_open and key in keys:
-            index = keys.index(key)
+        keys = _NUMBER_KEYS[: max(len(self._shop.items), len(WEAPON_ORDER))]
+        if key not in keys:
+            return False
+        index = keys.index(key)
+        if self.shop_open:
             if index < len(self._shop.items):
                 self.buy(self._shop.items[index])
-            return True
-        return False
+        elif index < len(WEAPON_ORDER):
+            self.select_weapon(WEAPON_ORDER[index])
+        return True
 
     def _handle_shop_event(self, event) -> bool:
         """The shop's keys and clicks while the player is alive; True if it took the event
@@ -526,6 +552,9 @@ class GameplayScene(Scene):
                 self.place_barricade()
                 return True
             return self._handle_shop_key(event.key)
+        if event.type == pygame.MOUSEWHEEL:
+            self._wheel_weapon(event.y)
+            return True
         if not self.in_break:
             return False
         action = self._shop.handle_event(
@@ -602,6 +631,7 @@ class GameplayScene(Scene):
 
         if self.player.alive:
             self.controls.barricades_carried = self.barricades_carried
+            self.controls.weapon_slot = WEAPON_ORDER.index(self.player.weapon) + 1
             self.camera.follow(self.player.rect)
             self.player.is_shooting = self.controls.is_firing()
             self.shoot()
@@ -760,6 +790,17 @@ class GameplayScene(Scene):
         pygame.draw.circle(window, (150, 110, 0), (x + radius, y + radius), radius, 2)
         window.blit(shadow, (x + 2 * radius + 10, y + 2))
         window.blit(coins, (x + 2 * radius + 8, y))
+        gun = self._wave_note_font.render(
+            WEAPONS[self.player.weapon].label, True, White
+        )
+        gun_shadow = self._wave_note_font.render(
+            WEAPONS[self.player.weapon].label, True, (20, 20, 20)
+        )
+        gun_at = gun.get_rect(
+            midleft=(x + 2 * radius + 8 + coins.get_width() + 24, y + radius)
+        )
+        window.blit(gun_shadow, gun_at.move(2, 2))
+        window.blit(gun, gun_at)
         if not is_touch():  # on a phone the barricade button shows the count
             text = (
                 f"Barricades: {self.barricades_carried}  (E: preview, E again: place)"
@@ -965,6 +1006,44 @@ class GameplayScene(Scene):
             elif self.game.mode == Mode.OFFLINE:
                 self.player.shoot()
 
+    def select_weapon(self, weapon: str) -> None:
+        """Take `weapon` in hand if the local player owns it: the server decides online (its
+        WEAPON message changes the gun), the offline room itself otherwise."""
+        counts = self.upgrades.get(self.player.id, economy.NO_PURCHASES)
+        if weapon not in economy.owned_weapons(counts) or weapon == self.player.weapon:
+            return
+        if self.game.mode == Mode.ONLINE:
+            self.game.client.send(Command.SET_WEAPON, weapon)
+        elif self._room.economy.equip(self._info.id, weapon):
+            self.set_weapon(self._info.id, weapon)
+
+    def cycle_weapon(self, step: int) -> None:
+        """The next (`step` 1) or previous (-1) weapon the local player owns, wrapping round."""
+        counts = self.upgrades.get(self.player.id, economy.NO_PURCHASES)
+        owned = economy.owned_weapons(counts)
+        index = owned.index(self.player.weapon) if self.player.weapon in owned else 0
+        self.select_weapon(owned[(index + step) % len(owned)])
+
+    def _wheel_weapon(self, y: int) -> None:
+        """A wheel turn: one gun by the sign of `y`; a sideways scroll (y 0) does nothing and
+        turns closer than WEAPON_WHEEL_DEBOUNCE_MS to the last one are dropped."""
+        now = pygame.time.get_ticks()
+        if y == 0 or now - self._wheel_ms < WEAPON_WHEEL_DEBOUNCE_MS:
+            return
+        self._wheel_ms = now
+        self.cycle_weapon(1 if y > 0 else -1)
+
+    def set_weapon(self, player_id: int, weapon: str) -> None:
+        """The weapon in a player's hand (the server's word online): their gun and pose follow."""
+        self.weapons[player_id] = weapon
+        player = (
+            self.player
+            if player_id == self.player.id
+            else self.players.get_player_with_id(player_id)
+        )
+        if player:  # a remote player we have not seen yet gets it when first seen
+            player.set_weapon(weapon)
+
     def play_sfx(self, key: str, position) -> None:
         """Plays combat sound `key` made at `position`, quieter the farther it is
         from the player whose view the camera shows: the local player, or the
@@ -1092,6 +1171,7 @@ class GameplayScene(Scene):
         if not reason:
             self.set_coins(self._room.economy.balance(self._info.id))
             self.set_upgrades(self._info.id, self._room.economy.counts(self._info.id))
+            self.set_weapon(self._info.id, self._room.economy.weapon(self._info.id))
             self.core_hp = self._room.core_hp
             self._refresh_shop()
         self.purchase_result(item, reason)
@@ -1285,6 +1365,7 @@ class GameplayScene(Scene):
         player = self.players.add_player(info, Yellow)
         if player_id in self.upgrades:
             player.set_upgrades(self.upgrades[player_id])
+        player.set_weapon(self.weapons.get(player_id, DEFAULT_WEAPON))
         self._alive_by_id.setdefault(player_id, True)
         # Show the late joiner in the top-right roster too (built from the room
         # snapshot, which may predate their join).

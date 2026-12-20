@@ -99,11 +99,20 @@ state (target `TARGET_BARRICADE`, wire code `CODE_WINDUP_BARRICADE`). A player i
 wave and the 20 second break) and an `Economy` (`gameplay/economy.py`: coins, item prices, purchase counts).
 Whoever simulates the room feeds them time: `GameServer.handle_room` online (it sends `WAVE` when a wave
 starts or ends, `COINS` to whoever a kill or purchase concerns, `UPGRADES` to the room on a purchase, and
-answers every `BUY` with `PURCHASE_RESULT`), the offline `GameplayScene` otherwise. A kill is reported by the
+answers every `BUY` with `PURCHASE_RESULT`; it also owns the weapon in hand, `WEAPON` and `SET_WEAPON`), the offline `GameplayScene` otherwise. A kill is reported by the
 shooter's own client (`HIT_MOB`), so the server knows who to pay. `ui/shop_panel.py` draws the shop and the
 SHOP button; the scene decides what a click means. Every number is in `util/constants.py`
 (`WAVE_*`, `SHOP_*`, `COINS_PER_KILL`, and `SHARED_PURSE` for one purse per room instead of one per player).
 The best wave is `Game.best_wave`, saved by `Game.record_wave` in `progress.json`.
+
+## Weapons and perks
+
+`WEAPONS` in `util/constants.py` is the table of guns (the pistol, and the machine gun and the shotgun, which the shop
+sells once: `SHOP_ONE_TIME`); `CHARACTER_PERKS` gives each character one perk. `gameplay/economy.py` turns a player's
+purchase counts, weapon and character into numbers (`bullet_damage`, `shoot_interval_ms`, `speed_scale`, `max_hp`) and
+`Economy` also holds the weapon in hand. `Player.shoot` fires a weapon's pellets and `Bullet.range_left` expires a
+pellet. The scene picks a gun with the number keys, the wheel or the touch button (`select_weapon`, `cycle_weapon`):
+offline through the room's `Economy.equip`, online by asking the server with `SET_WEAPON` and following its `WEAPON`.
 
 ## Zombie types
 

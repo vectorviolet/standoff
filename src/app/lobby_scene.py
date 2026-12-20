@@ -17,6 +17,7 @@ from util.constants import (
     DEFAULT_MAP,
     MAX_ROOM_SIZE,
     CHARACTER_LIST,
+    CHARACTER_PERKS,
     CHARACTER_SIZE,
     CLIENT_IP,
     CLIENT_PORT,
@@ -82,6 +83,7 @@ class LobbyScene(Scene):
     panel_manager: PanelManager
     character_preview: StateObject
     character_name_text: TextObject
+    character_perk_text: TextObject
     room_slots: list
     room_action_button: ShapeButton
     room_rows: list  # clickable room-browser rows (connect_menu)
@@ -277,6 +279,15 @@ class LobbyScene(Scene):
         )
         pm.add_object("player_menu", "character_name", self.character_name_text)
 
+        # The character's perk, under the picture.
+        self.character_perk_text = TextObject(
+            player_bg,
+            ("CENTER", round(245 * k)),
+            CHARACTER_PERKS[CHARACTER_LIST[0]].text,
+            self._menu_font,
+        )
+        pm.add_object("player_menu", "character_perk", self.character_perk_text)
+
         # Room player-slot pool + the start/ready/unready action button (room_menu).
         room_bg = pm["room_menu"]["panel_bg"].rect
         self.room_slots = []
@@ -352,6 +363,7 @@ class LobbyScene(Scene):
         character = CHARACTER_LIST[self.selected_character]
         self.character_preview.set_base_state(character)
         self.character_name_text.set_text(self._display_name(character))
+        self.character_perk_text.set_text(CHARACTER_PERKS[character].text)
 
     def _clicked(self, button, event) -> bool:
         return button.is_clicked(event, self.game.mouse.position)

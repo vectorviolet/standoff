@@ -66,6 +66,9 @@ class Controls:
     # How many barricades the player carries, kept up to date by the scene (the touch button
     # shows it).
     barricades_carried = 0
+    # The slot (1 to 3) of the weapon in hand, kept up to date by the scene (the touch button
+    # shows it).
+    weapon_slot = 1
 
     def handle_event(self, event) -> None:
         """Feed a raw pygame event (button edges on desktop, finger lifts on
@@ -75,6 +78,11 @@ class Controls:
     def take_place_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
         """True once after the barricade button was pressed (a touch backend; on desktop the
         scene reads the E key itself)."""
+        return False
+
+    def take_weapon_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
+        """True once after the weapon button was pressed (a touch backend; on desktop the scene
+        reads the number keys and the mouse wheel itself)."""
         return False
 
     def draw(self, window) -> None:
@@ -178,6 +186,19 @@ class TouchControls(Controls):
         self._count_font = pygame.font.Font(None, max(20, crate_r))
         self._place_pending = False
         self._crate_finger = None
+        # The weapon button sits above the fire button: the same art, with the slot's number.
+        weapon_r = int(fire_r * 0.7)
+        self._weapon_r = weapon_r
+        self._weapon_center = Vec(
+            self._fire_center.x, self._fire_center.y - fire_r - margin - weapon_r
+        )
+        self._weapon_img = self._fit(
+            assets.get_image("touch_fire_button"), weapon_r, 190
+        )
+        self._weapon_img.fill((0, 40, 60, 0), special_flags=pygame.BLEND_RGB_ADD)
+        self._weapon_font = pygame.font.Font(None, max(24, int(weapon_r * 1.3)))
+        self._weapon_pending = False
+        self._weapon_finger = None
 
         self._move = Vec()
         self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
@@ -249,7 +270,10 @@ class TouchControls(Controls):
         return Vec(event.x * self._w, event.y * self._h)
 
     def _press(self, finger, pos: Vec) -> None:
-        if pos.distance_to(self._crate_center) <= self._crate_r:
+        if pos.distance_to(self._weapon_center) <= self._weapon_r:
+            self._weapon_finger = finger
+            self._weapon_pending = True
+        elif pos.distance_to(self._crate_center) <= self._crate_r:
             self._crate_finger = finger
             self._place_pending = True
         elif pos.distance_to(self._fire_center) <= self._fire_r:
@@ -273,9 +297,15 @@ class TouchControls(Controls):
             self._firing = False
         if finger == self._crate_finger:
             self._crate_finger = None
+        if finger == self._weapon_finger:
+            self._weapon_finger = None
 
     def take_place_request(self) -> bool:
         pending, self._place_pending = self._place_pending, False
+        return pending
+
+    def take_weapon_request(self) -> bool:
+        pending, self._weapon_pending = self._weapon_pending, False
         return pending
 
     def _update_move(self, pos: Vec) -> None:
@@ -295,6 +325,14 @@ class TouchControls(Controls):
         fire = self._fire_img_pressed if self._firing else self._fire_img
         window.blit(fire, fire.get_rect(center=self._fire_center))
         self._draw_barricade_button(window)
+        self._draw_weapon_button(window)
+
+    def _draw_weapon_button(self, window) -> None:
+        window.blit(
+            self._weapon_img, self._weapon_img.get_rect(center=self._weapon_center)
+        )
+        number = self._weapon_font.render(str(self.weapon_slot), True, (255, 255, 255))
+        window.blit(number, number.get_rect(center=self._weapon_center))
 
     def _draw_barricade_button(self, window) -> None:
         carried = self.barricades_carried

@@ -18,11 +18,12 @@ Standoff is a top-down zombie shooter you can play alone or with up to three fri
 
 ## Gameplay
 
-Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. The match is set in the Outpost, a small town with a base in the middle that everyone protects. The base is solid, like a wall. Zombies come in from the edges of the map and head for the base, steering around the houses and the base itself, and turn on any player who gets close. A zombie in reach stops, winds up with a short lunge and then bites once, so you can dodge by stepping away; the base has 1000 HP and every zombie at it bites it about once a second. Zombies come in waves, each bigger, tougher and faster than the last, with a 20 second break between them. Fast green runners join from wave 3, big dark tanks from wave 5, and every tenth wave brings a boss with its own health bar. A normal kill pays you 5 coins, a runner 5, a tank 20 and a boss 100; in a break press `B` (or the SHOP button) to spend them on repairing the base, a stronger gun, a faster gun or more health. Shoot to hold them off (the gun kicks back as it fires) and keep the base standing: when it falls, the match is over and the screen shows the wave you reached and how long you survived; the main menu keeps your best wave. If you go down you can respawn after a few seconds, or spectate a teammate.
+Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE** for a solo match, **HOST** to run a room on your own computer, or **CONNECT** to join a friend's. In a room, the host starts the match; everyone else can also join one that is already running. The match is set in the Outpost, a small town with a base in the middle that everyone protects. The base is solid, like a wall. Zombies come in from the edges of the map and head for the base, steering around the houses and the base itself, and turn on any player who gets close. A zombie in reach stops, winds up with a short lunge and then bites once, so you can dodge by stepping away; the base has 1000 HP and every zombie at it bites it about once a second. Zombies come in waves, each bigger, tougher and faster than the last, with a 20 second break between them. Fast green runners join from wave 3, big dark tanks from wave 5, and every tenth wave brings a boss with its own health bar. A normal kill pays you 5 coins, a runner 5, a tank 20 and a boss 100; in a break press `B` (or the SHOP button) to spend them on repairing the base, a stronger gun, a faster gun, more health, a machine gun or a shotgun (bought once; the number keys, the mouse wheel or an Android button switch guns). Every character also has a perk, shown under the picture when you pick one. Shoot to hold them off (the gun kicks back as it fires) and keep the base standing: when it falls, the match is over and the screen shows the wave you reached and how long you survived; the main menu keeps your best wave. If you go down you can respawn after a few seconds, or spectate a teammate.
 
 ## Features
 
-- 8 playable characters, WASD and mouse aim, hold the button to keep firing.
+- 8 playable characters, each with a perk (more damage, speed, health or fire rate), WASD and mouse aim, hold the button to keep firing.
+- Three guns: the pistol, and a machine gun and a shotgun you buy in the shop.
 - Online rooms for up to 4 players, with a room browser and join in progress, or solo play offline.
 - A small town to defend: houses to hide in, a shared base with an HP bar, and the wave you reached when it falls.
 - Endless waves of zombies, a break between them and a shop (coins from kills) for repairs and upgrades.
@@ -45,12 +46,13 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 | Move | WASD / Arrow keys |
 | Aim | Mouse |
 | Shoot | Left click (hold to keep firing) |
-| Shop (in a break between waves) | B or the SHOP button; 1 to 5 buy an item; B or Esc closes it |
+| Shop (in a break between waves) | B or the SHOP button; 1 to 7 buy an item; B or Esc closes it |
+| Switch weapon | 1 pistol, 2 machine gun, 3 shotgun (when you own it), or the mouse wheel |
 | Place a barricade | E shows where one you carry would go (the tile you face), E again places it there, Esc or 3 seconds cancels (buy them in the shop; at most 10 in a room) |
 | Pause | The pause button, top left |
 | Leave the match (back to the menu) | Esc (closes the shop first) |
 | Fullscreen | F11 |
-| Android | On-screen joystick; the game aims at the nearest zombie, a button fires and the crate button next to it places a barricade |
+| Android | On-screen joystick; the game aims at the nearest zombie, a button fires, the crate button next to it places a barricade and the one above it switches weapons |
 
 ## Multiplayer
 

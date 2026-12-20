@@ -966,6 +966,10 @@ def test_android_two_taps_preview_then_place(match):
             tapped, self.tapped = self.tapped, False
             return tapped
 
+        @staticmethod
+        def take_weapon_request():
+            return False
+
     taps = scene.controls = Taps()
     event = pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0))
 
@@ -1110,7 +1114,7 @@ def test_the_server_places_a_barricade_and_tells_the_room_and_the_placer():
             (1, 10, 20, BARRICADE_HP)
         ]
     count = host.last_with(Command.UPGRADES)["value"]
-    assert count == [player.id, [0, 0, 0, 0, 0]]  # none carried now
+    assert count == [player.id, [0, 0, 0, 0, 0, 0, 0]]  # none carried now
     assert not gs._navigators[1].grid.is_open(*DOOR)
 
 

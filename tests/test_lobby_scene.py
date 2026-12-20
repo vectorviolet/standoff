@@ -268,6 +268,7 @@ def make_scene(**overrides):
     scene._text_input_on = False
     scene.character_preview = SimpleNamespace(set_base_state=Spy())
     scene.character_name_text = FakeText()
+    scene.character_perk_text = FakeText()
     scene.room_slots = [FakeText() for _ in range(MAX_ROOM_SIZE)]
     scene.room_action_button = FakeButton()
     scene.room_rows = [FakeButton() for _ in range(BROWSER_ROWS)]
