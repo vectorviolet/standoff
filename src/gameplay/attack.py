@@ -8,7 +8,8 @@ what somebody else decided (a client that is told the server's state).
 A zombie in reach of its target stops and winds up. When the wind-up is over the hit lands
 once and the cooldown starts; when that is over the zombie chases (or winds up again). A
 wind-up is canceled when its target leaves reach or changes (a player coming into range pulls
-a zombie off the base).
+a zombie off the base). What "in reach" means is the caller's: for a wind-up on a player it is
+wider than for starting one (the caller passes the hold distance, see `Mob._player_reach`).
 """
 
 from __future__ import annotations
@@ -24,6 +25,9 @@ CODE_WINDUP_BASE = 1
 CODE_WINDUP_PLAYER = 2
 CODE_COOLDOWN = 3
 MAX_CODE = CODE_COOLDOWN
+# A MOB_ATTACKS entry is (mob id, code, player id): the player a wind-up or a hit is on, or
+# NO_PLAYER (the base, or nobody). The client lands the hit on exactly that player.
+NO_PLAYER = -1
 
 
 class Attack:

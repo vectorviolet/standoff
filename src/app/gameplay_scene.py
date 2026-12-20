@@ -48,7 +48,7 @@ from gameplay import economy
 from gameplay.map import Map
 from gameplay.bullet import Bullet
 from gameplay.muzzle_flash import MuzzleFlash
-from gameplay.attack import CODE_CHASE
+from gameplay.attack import CODE_CHASE, NO_PLAYER
 from gameplay.tiles import Obstacle
 from gameplay.camera import Camera
 from gameplay.player import Player, Players
@@ -1017,15 +1017,16 @@ class GameplayScene(Scene):
                 mob.set_hp(hp)  # server only sends living mobs, so hp > 0 (no kill)
 
     def update_mob_attacks(self, attacks) -> None:
-        """The server's attack state of its zombies: (mob id, code) for each one that is
-        winding up or cooling down; any other zombie is chasing."""
+        """The server's attack state of its zombies: (mob id, code, player id) for each one
+        that is winding up or cooling down; any other zombie is chasing. The player id is
+        who its hit lands on (NO_PLAYER for the base)."""
         if not self.server_attacks:
             self.server_attacks = True
             for mob in self.mobs:
                 mob.attack.reset()  # what this client guessed until now is void
-        codes = dict(attacks)
+        states = {mob_id: (code, player_id) for mob_id, code, player_id in attacks}
         for mob in self.mobs:
-            mob.set_attack_code(codes.get(mob.id, CODE_CHASE))
+            mob.set_attack_code(*states.get(mob.id, (CODE_CHASE, NO_PLAYER)))
 
     def kill_mob(self, mob_id) -> None:
         mob = self.mobs.get_mob_from_id(mob_id)

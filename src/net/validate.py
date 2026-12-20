@@ -31,7 +31,7 @@ from net.fields import (
     is_number,
     is_point,
 )
-from gameplay.attack import MAX_CODE
+from gameplay.attack import MAX_CODE, NO_PLAYER
 from net.player_info import MobInfo, PlayerInfo
 from util.constants import SHOP_ITEMS
 
@@ -193,10 +193,11 @@ def _check_mobs_from_server(command: str, value: Any) -> None:
         else:
             _need(
                 isinstance(mob, (list, tuple))
-                and len(mob) == 2
+                and len(mob) == 3
                 and is_int(mob[0])
-                and is_int(mob[1], 0, MAX_CODE),
-                "a mob attack needs (id, state code)",
+                and is_int(mob[1], 0, MAX_CODE)
+                and is_int(mob[2], NO_PLAYER),
+                "a mob attack needs (id, state code, player id)",
             )
 
 

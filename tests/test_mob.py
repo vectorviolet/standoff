@@ -1,3 +1,4 @@
+import pytest
 import pygame
 from pygame.math import Vector2 as Vec
 
@@ -9,8 +10,15 @@ from gameplay.attack import (
     CODE_COOLDOWN,
     CODE_WINDUP_BASE,
     CODE_WINDUP_PLAYER,
+    NO_PLAYER,
 )
-from util.constants import AVOID_RADIUS, MOB_KNOCKBACK, REMOTE_SNAP_DISTANCE
+from util.constants import (
+    ATTACK_HOLD_PLAYER,
+    ATTACK_REACH_PLAYER,
+    AVOID_RADIUS,
+    MOB_KNOCKBACK,
+    REMOTE_SNAP_DISTANCE,
+)
 
 
 class FakeGrid:
@@ -45,7 +53,8 @@ class FakeWorld:
 
 
 class FakePlayer:
-    def __init__(self, center, alive=True):
+    def __init__(self, center, alive=True, player_id=1):
+        self.id = player_id
         self.rect = pygame.Rect(0, 0, 20, 20)
         self.rect.center = center
         self.hit_rect = self.rect.copy()
@@ -226,6 +235,63 @@ def test_a_player_who_leaves_reach_during_the_windup_cancels_the_attack(assets):
     assert player.hp_losses == [] and mob.position.x > 0
 
 
+def put_player(player, mob, gap):
+    """`player` stands `gap` px to the right of the zombie's box (box to box)."""
+    player.hit_rect.centery = mob.hit_rect.centery
+    player.hit_rect.left = mob.hit_rect.right + gap
+    player.rect.center = player.hit_rect.center
+
+
+def test_a_windup_on_a_player_does_not_start_beyond_the_reach(assets):
+    world = FakeWorld(assets)
+    mob = make_mob(assets, world, position=(0, 0))
+    player = FakePlayer((0, 0))
+    world.players = [player]
+    put_player(player, mob, ATTACK_REACH_PLAYER + 1)
+
+    step(world, mob, 3, frames=0.1)  # too short to walk far
+
+    assert mob.attack.phase == "chase"
+    put_player(player, mob, ATTACK_REACH_PLAYER - 1)
+    step(world, mob)
+    assert mob.attack.phase == "windup"
+
+
+def test_a_windup_holds_while_the_player_is_between_the_reach_and_the_hold_distance(
+    assets,
+):
+    """A shooter is kicked back a few px by every shot: 20 to 30 px does not cancel the
+    wind-up, the zombie stands still and the hit lands."""
+    world = FakeWorld(assets)
+    mob = make_mob(assets, world, position=(0, 0))
+    player = FakePlayer((0, 0))
+    world.players = [player]
+    put_player(player, mob, ATTACK_REACH_PLAYER - 1)
+    step(world, mob, 4)
+    assert mob.attack.phase == "windup"
+
+    put_player(player, mob, ATTACK_HOLD_PLAYER - 1)  # kicked back, still held
+    step(world, mob, 5)  # the rest of the wind-up
+    assert player.hp_losses == [mob.damage]
+    assert mob.velocity == Vec() and mob.position == Vec(0, 0)  # it never walked
+
+
+def test_a_player_past_the_hold_distance_cancels_the_windup(assets):
+    world = FakeWorld(assets)
+    mob = make_mob(assets, world, position=(0, 0))
+    player = FakePlayer((0, 0))
+    world.players = [player]
+    put_player(player, mob, ATTACK_REACH_PLAYER - 1)
+    step(world, mob, 4)
+    assert mob.attack.phase == "windup"
+
+    put_player(player, mob, ATTACK_HOLD_PLAYER + 1)  # a real step away
+    step(world, mob)
+
+    assert mob.attack.phase == "chase" and mob.attack.progress == 0
+    assert player.hp_losses == []
+
+
 def test_the_cooldown_is_one_second_between_hits(assets):
     world = FakeWorld(assets)
     mob = make_mob(assets, world, position=(0, 0))
@@ -302,16 +368,81 @@ def test_a_server_that_decides_shows_the_lunge_and_lands_the_hit_on_the_cooldown
 
     step(world, mob, 3)
     assert mob.attack.phase == "chase"  # the zombie decides nothing itself
-    mob.set_attack_code(CODE_WINDUP_PLAYER)
+    mob.set_attack_code(CODE_WINDUP_PLAYER, player.id)
     step(world, mob, 4)
     assert mob.rect.centerx > 500 and player.hp_losses == []
-    mob.set_attack_code(CODE_COOLDOWN)  # the server's hit
+    mob.set_attack_code(CODE_COOLDOWN, player.id)  # the server's hit
     assert player.hp_losses == [mob.damage]
     step(world, mob)
     assert mob.rect.center == (500, 500)
-    mob.set_attack_code(CODE_WINDUP_PLAYER)  # a wind-up the server cancels: no hit
-    mob.set_attack_code(CODE_CHASE)
+    mob.set_attack_code(CODE_WINDUP_PLAYER, player.id)  # a wind-up the server cancels
+    mob.set_attack_code(CODE_CHASE)  # no hit
     assert player.hp_losses == [mob.damage]
+
+
+def test_a_hit_the_server_names_lands_even_when_our_view_has_the_player_far_away(
+    assets,
+):
+    """Our smoothed positions lag the server's: the hit is the named player's, with no
+    reach check of our own, and it knocks the player away from the zombie."""
+    world = FakeWorld(assets)
+    world.server_attacks = True
+    mob = make_mob(assets, world, position=(500, 500))
+    named, other = FakePlayer((700, 500), player_id=3), FakePlayer((505, 500))
+    world.players = [other, named]
+
+    mob.set_attack_code(CODE_WINDUP_PLAYER, named.id)
+    mob.set_attack_code(CODE_COOLDOWN, named.id)
+
+    assert named.hp_losses == [mob.damage] and other.hp_losses == []
+    direction, distance = named.knockbacks[0]
+    assert direction.x > 0.99 and distance == MOB_KNOCKBACK  # from the zombie to it
+
+
+def test_each_hit_lands_once_and_a_late_joiner_does_not_apply_one(assets):
+    world = FakeWorld(assets)
+    world.server_attacks = True
+    mob = make_mob(assets, world, position=(500, 500))
+    player = FakePlayer((505, 500))
+    world.players = [player]
+
+    mob.set_attack_code(CODE_COOLDOWN, player.id)  # first seen in its cooldown
+    assert player.hp_losses == []
+    mob.set_attack_code(CODE_WINDUP_PLAYER, player.id)
+    for _ in range(3):  # the wind-up goes on for several ticks
+        mob.set_attack_code(CODE_WINDUP_PLAYER, player.id)
+    mob.set_attack_code(CODE_COOLDOWN, player.id)
+    for _ in range(20):  # the cooldown too
+        mob.set_attack_code(CODE_COOLDOWN, player.id)
+
+    assert player.hp_losses == [mob.damage]
+
+
+@pytest.mark.parametrize("player_id", [99, NO_PLAYER])
+def test_a_hit_on_an_unknown_player_is_ignored(assets, player_id):
+    world = FakeWorld(assets)
+    world.server_attacks = True
+    mob = make_mob(assets, world, position=(500, 500))
+    player = FakePlayer((505, 500))
+    world.players = [player]
+
+    mob.set_attack_code(CODE_WINDUP_PLAYER, player_id)
+    mob.set_attack_code(CODE_COOLDOWN, player_id)
+
+    assert player.hp_losses == []
+
+
+def test_a_hit_on_a_dead_player_is_ignored(assets):
+    world = FakeWorld(assets)
+    world.server_attacks = True
+    mob = make_mob(assets, world, position=(500, 500))
+    player = FakePlayer((505, 500), alive=False)
+    world.players = [player]
+
+    mob.set_attack_code(CODE_WINDUP_PLAYER, player.id)
+    mob.set_attack_code(CODE_COOLDOWN, player.id)
+
+    assert player.hp_losses == []
 
 
 def test_a_hit_on_the_base_by_the_server_hurts_no_player(assets):
@@ -321,8 +452,8 @@ def test_a_hit_on_the_base_by_the_server_hurts_no_player(assets):
     player = FakePlayer((505, 500))
     world.players = [player]
 
-    mob.set_attack_code(CODE_WINDUP_BASE)
-    mob.set_attack_code(CODE_COOLDOWN)
+    mob.set_attack_code(CODE_WINDUP_BASE, NO_PLAYER)
+    mob.set_attack_code(CODE_COOLDOWN, NO_PLAYER)
 
     assert player.hp_losses == []
 

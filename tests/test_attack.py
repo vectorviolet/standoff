@@ -16,6 +16,7 @@ from gameplay.attack import (
     CODE_WINDUP_BASE,
     CODE_WINDUP_PLAYER,
     COOLDOWN,
+    NO_PLAYER,
     WINDUP,
     Attack,
 )
@@ -24,7 +25,7 @@ from net.commands import Command
 from net.player_info import MobInfo
 from util.constants import (
     ATTACK_COOLDOWN_MS,
-    ATTACK_REACH,
+    ATTACK_REACH_BASE,
     CORE_DAMAGE,
     CORE_MAX_HP,
     CORE_SIZE,
@@ -212,7 +213,7 @@ def test_a_walker_from_every_side_ends_up_at_the_base_without_entering_it():
                 and y - 15 < core[3]
             )
         gap = max(abs(x - 10 * TILE), abs(y - 10 * TILE)) - CORE_SIZE / 2 - 15
-        assert 0 <= gap < ATTACK_REACH, f"{start}: {gap}"
+        assert 0 <= gap < ATTACK_REACH_BASE, f"{start}: {gap}"
 
 
 def test_a_chase_past_the_base_goes_around_it():
@@ -360,7 +361,7 @@ def test_a_server_zombie_walks_to_the_base_and_stops_against_it():
             break
 
     assert mob.attack.phase == WINDUP
-    assert abs(mob.position[0] - (CENTER[0] - 64 - 15)) < ATTACK_REACH
+    assert abs(mob.position[0] - (CENTER[0] - 64 - 15)) < ATTACK_REACH_BASE
 
 
 def test_a_server_zombie_chasing_a_player_behind_the_base_goes_around_it():
@@ -405,6 +406,58 @@ def test_the_server_cancels_a_windup_on_a_player_who_steps_away():
     )  # it moves again
 
 
+def _next_to_a_player(gs, gap_x):
+    """A match with one zombie at (950, 1000) and the host's player `gap_x` px from
+    x=1000 (the boxes are 30 and 35 px wide: their gap is 18 px at gap_x 0)."""
+    host, _guest, room = _match(gs)
+    _players_far_away(gs)
+    player = gs._players_by_connection[host]
+    player.position = (1000.0 + gap_x, 1000.0)
+    mob = MobInfo(1, room, CENTER, (950.0, 1000.0))
+    gs.spawn_mob(room, mob)
+    return room, player, mob
+
+
+def test_a_server_windup_on_a_player_needs_the_reach_to_start():
+    gs = make_server(outpost=OUTPOST)
+    room, player, mob = _next_to_a_player(gs, 5)  # 23 px: past the 20 px reach
+
+    gs._simulate_mobs(room, 0.05)
+    assert mob.attack.phase == CHASE
+    player.position = (1000.0, 1000.0)  # 18 px
+    gs._simulate_mobs(room, 0.05)
+    assert mob.attack.phase == WINDUP and mob.attack.on_player
+
+
+def test_a_server_windup_holds_between_the_reach_and_the_hold_distance():
+    gs = make_server(outpost=OUTPOST)
+    room, player, mob = _next_to_a_player(gs, 0)
+    for _ in range(3):
+        gs._simulate_mobs(room, 0.05)
+    assert mob.attack.phase == WINDUP
+    position = mob.position
+
+    player.position = (1010.0, 1000.0)  # kicked back to 28 px: still held
+    for _ in range(6):
+        gs._simulate_mobs(room, 0.05)
+
+    assert mob.attack.phase == COOLDOWN and mob.attack_player == player.id
+    assert mob.position == position  # the zombie stood still
+
+
+def test_a_server_windup_is_canceled_past_the_hold_distance():
+    gs = make_server(outpost=OUTPOST)
+    room, player, mob = _next_to_a_player(gs, 0)
+    for _ in range(3):
+        gs._simulate_mobs(room, 0.05)
+    assert mob.attack.phase == WINDUP
+
+    player.position = (1014.0, 1000.0)  # 32 px: a real step away
+    gs._simulate_mobs(room, 0.05)
+
+    assert mob.attack.phase == CHASE
+
+
 def test_the_server_tells_the_room_each_zombies_state_every_tick():
     gs = make_server(outpost=OUTPOST)
     host, guest, room = _match(gs)
@@ -423,17 +476,17 @@ def test_the_server_tells_the_room_each_zombies_state_every_tick():
     gs._simulate_mobs(room, 0.05)
     gs._broadcast_mobs(room)
     for conn in (host, guest):
-        sent = dict(conn.last_with(Command.MOB_ATTACKS)["value"])
+        sent = {i: (c, p) for i, c, p in conn.last_with(Command.MOB_ATTACKS)["value"]}
         assert sent == {
-            base_zombie.id: CODE_WINDUP_BASE,
-            on_player.id: CODE_WINDUP_PLAYER,
+            base_zombie.id: (CODE_WINDUP_BASE, NO_PLAYER),
+            on_player.id: (CODE_WINDUP_PLAYER, player.id),  # who the hit lands on
         }  # the zombie far away is not listed: it is chasing
     for _ in range(8):
         gs._simulate_mobs(room, 0.05)
     gs._broadcast_mobs(room)
-    assert dict(host.last_with(Command.MOB_ATTACKS)["value"]) == {
-        base_zombie.id: CODE_COOLDOWN,
-        on_player.id: CODE_COOLDOWN,
+    assert {i: (c, p) for i, c, p in host.last_with(Command.MOB_ATTACKS)["value"]} == {
+        base_zombie.id: (CODE_COOLDOWN, NO_PLAYER),
+        on_player.id: (CODE_COOLDOWN, player.id),
     }
     assert room.core_hp == CORE_MAX_HP - CORE_DAMAGE  # only the base was taken off here
     assert host.commands().index(Command.UPDATE_MOBS) < host.commands().index(
@@ -464,14 +517,19 @@ def test_a_client_shows_the_servers_state_and_stops_guessing_its_own(match):
         mob.update()
     assert mob.attack.phase == CHASE and scene.player.hp == hp  # waits for the server
 
-    game.get_data({"command": Command.MOB_ATTACKS, "value": [[7, 2]]})
+    game.get_data({"command": Command.MOB_ATTACKS, "value": [[7, 2, PLAYER_ID]]})
     for _ in range(8):
         mob.update()
     assert mob.attack.phase == WINDUP and mob.rect.center != (600, 600)
-    game.get_data({"command": Command.MOB_ATTACKS, "value": [[7, 3]]})  # the hit
+    game.get_data(
+        {"command": Command.MOB_ATTACKS, "value": [[7, 3, PLAYER_ID]]}
+    )  # the hit
     assert scene.player.hp == hp - mob.damage
     mob.update()
     assert mob.rect.center == (600, 600)  # the lunge is over
+
+
+PLAYER_ID = 1  # the local player's id in a match
 
 
 def match_game(scene):
@@ -481,6 +539,76 @@ def match_game(scene):
 def test_a_bad_attack_message_is_dropped(match):
     game, scene = match_game(match)
 
-    game.get_data({"command": Command.MOB_ATTACKS, "value": [[1, 9]]})
+    game.get_data({"command": Command.MOB_ATTACKS, "value": [[1, 9, -1]]})
 
     assert not scene.server_attacks
+
+
+# ── a player who fires is still bitten (play-test of #55) ────────────────────
+
+
+class _FiringControls:
+    """Stands still and fires at a target; every other input does nothing."""
+
+    def __init__(self, target):
+        self.target = target
+
+    def is_firing(self):  # noqa: PLR6301 -- Controls interface
+        return True
+
+    def aim_angle(self, player, camera):
+        return (Vec(self.target.rect.center) - Vec(player.rect.center)).angle_to(
+            Vec(1, 0)
+        )
+
+    def movement(self):  # noqa: PLR6301 -- Controls interface
+        return Vec()
+
+    def __getattr__(self, name):  # every other control: no-op
+        return lambda *args, **kwargs: None
+
+
+@pytest.mark.parametrize("kind", ["normal", "tank"])
+def test_a_zombie_still_bites_a_player_who_stands_still_and_fires_at_it(
+    match, monkeypatch, kind
+):
+    """Every shot kicks the shooter back a few px. That must not take the player out of the
+    zombie's reach and cancel each wind-up (the play-test of #55: the zombie never hit)."""
+    import random
+
+    import pygame
+
+    random.seed(1)  # the gun's spread
+    frame_ms = 1000 / 60
+    now = [10_000.0]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: int(now[0]))
+    scene = match
+    scene.game.clock = SimpleNamespace(get_time=lambda: frame_ms, get_fps=lambda: 60)
+    core = scene.core_rect
+    assert core is not None
+    player = scene.player
+    player.update_position((core.centerx, core.bottom + 250))
+    scene.mobs.clear()
+    info = MobInfo(1, None, core.center, (player.position.x - 150, player.position.y))
+    info.kind = kind
+    zombie = scene.mobs.add_mob(info)
+    zombie.max_hp = zombie.hp = 10**6  # survives the whole fight
+    scene.controls = player.controls = _FiringControls(zombie)
+    hits = []
+    monkeypatch.setattr(player, "lose_hp", hits.append)
+    shots = []
+    real_hit_mob = scene.hit_mob
+
+    def hit_mob(mob, damage, shooter):
+        shots.append(damage)
+        mob.velocity = Vec()  # a bullet's push must not decide the test
+        real_hit_mob(mob, damage, shooter)
+
+    monkeypatch.setattr(scene, "hit_mob", hit_mob)
+
+    for _ in range(60 * 6):
+        now[0] += frame_ms
+        scene.update()
+        scene.mobs[:] = [zombie]  # no wave
+    assert len(shots) > 5  # the bullets did land on it
+    assert len(hits) >= 3, f"{kind}: bitten {len(hits)} times in 6 s"

@@ -63,12 +63,14 @@ flush against its side.
 ## The attack state
 
 A zombie attacks through `gameplay/attack.py`: chase, wind-up (`windup_ms` of its type), hit once, cooldown
-(`ATTACK_COOLDOWN_MS`). In reach of its target (a player in range, else the base; `ATTACK_REACH` px between the
-boxes) it stands still and winds up; a player leaving reach cancels the wind-up. The sprite lunges forward by
+(`ATTACK_COOLDOWN_MS`). In reach of its target (a player in range, else the base; `ATTACK_REACH_PLAYER` or
+`ATTACK_REACH_BASE` px between the boxes) it stands still and winds up; a player leaving reach cancels the
+wind-up, but only past `ATTACK_HOLD_PLAYER` (1.5x the player reach: a shooter is kicked back by every shot). The sprite lunges forward by
 the wind-up's progress (`Mob._lunge`: only the picture moves). Whoever simulates the zombie decides: the
 offline `Mob`, or `GameServer._simulate_mobs` for every zombie online, which takes the hit on the base off
 and sends each non-chasing zombie's state in `MOB_ATTACKS` after `UPDATE_MOBS`. A client follows that state
-(`Mob.set_attack_code`) and applies the hit on its players when a wind-up on a player ends. Against a server
+(`Mob.set_attack_code`) and applies the hit to the player the server names in the message when a wind-up on a
+player ends. Against a server
 that sends none, the client decides the hits on players itself.
 
 ## Waves, coins and the shop

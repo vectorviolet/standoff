@@ -15,7 +15,7 @@ from net.fields import (
     is_point,
     is_zombie_kind,
 )
-from gameplay.attack import Attack
+from gameplay.attack import NO_PLAYER, Attack
 from gameplay.zombies import kind_of
 from util.constants import (
     ATTACK_COOLDOWN_MS,
@@ -186,6 +186,9 @@ class MobInfo:
         self.speed_scale = 1.0
         # Server only: this zombie's attack state (see the `attack` property).
         self._attack: Attack | None = None
+        # Server only: the player this zombie chases (NO_PLAYER: it heads for a base); sent
+        # with its attack state so the clients hit that player.
+        self.attack_player = NO_PLAYER
 
     @property
     def attack(self) -> Attack:

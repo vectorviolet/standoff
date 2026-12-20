@@ -140,11 +140,18 @@ CORE_SIZE = 2 * TILE_WIDTH  # the base is 2x2 tiles, solid like a wall (#52)
 # How a zombie attacks (#52): in reach of its target it stops, winds up (the type's
 # `windup_ms` in ZOMBIE_KINDS, with a small forward lunge so it reads), hits once, then waits
 # the cooldown before the next attack. A player who leaves reach during the wind-up
-# cancels it. Same for a player and for the base.
+# cancels it. The base is hit from flush against it; a player is hit from a bit further, and
+# a wind-up on a player is canceled only well beyond that (a player who fires is kicked back
+# a few px by every shot and must not dodge the bite by standing still).
 ATTACK_COOLDOWN_MS = 1000  # from a hit to the start of the next wind-up
-ATTACK_REACH = (
-    6  # px between the zombie's box and its target's box (a player's or the base's)
+ATTACK_REACH_BASE = 6  # px between the zombie's box and the base's box
+ATTACK_REACH_PLAYER = (
+    20  # px between the zombie's box and a player's box: a wind-up starts
 )
+# A wind-up on a player holds, and its hit lands, up to this factor times the player reach;
+# past that it is canceled. So the gun's kickback alone never cancels it.
+ATTACK_HOLD_FACTOR = 1.5
+ATTACK_HOLD_PLAYER = round(ATTACK_REACH_PLAYER * ATTACK_HOLD_FACTOR)  # 30 px
 ATTACK_LUNGE = (
     10  # px a normal zombie's sprite slides forward by the end of the wind-up
 )

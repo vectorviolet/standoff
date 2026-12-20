@@ -497,3 +497,103 @@ def test_both_players_see_the_same_lunge_and_the_base_hp_when_a_zombie_hits_the_
     assert both(watch)
     assert min(lunged) > 3  # both screens saw it lunge forward
     assert scenes[0].core_hp == scenes[1].core_hp == room.core_hp
+
+
+class _FireAt:
+    """Controls of a player who stands still and fires at `target()` (a mob) while `firing`."""
+
+    firing = True
+
+    def __init__(self, target):
+        self.target = target
+
+    def __getattr__(self, name):  # every other control: no-op
+        return lambda *args, **kwargs: None
+
+    def is_firing(self):
+        return self.firing
+
+    def aim_angle(self, player, camera):  # noqa: PLR6301 -- Controls interface
+        from pygame.math import Vector2 as Vec
+
+        mob = self.target()
+        return (Vec(mob.rect.center) - Vec(player.rect.center)).angle_to(Vec(1, 0))
+
+    def movement(self):  # noqa: PLR6301 -- Controls interface
+        from pygame.math import Vector2 as Vec
+
+        return Vec()
+
+
+def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_screens(
+    outpost_match, monkeypatch
+):
+    """Every shot kicks the shooter back a few px. The server's zombie must still hit, and
+    the host's and the guest's client each take exactly one hit off the player per server
+    hit (the play-test of #55: the zombie never bit a shooter)."""
+    import random
+    from types import SimpleNamespace
+
+    from net.player_info import MobInfo
+
+    host, guest, both = outpost_match
+    assert host.server is not None
+    server = host.server
+    room = server.room_list[1]
+    host_scene, guest_scene = host.gameplay, guest.gameplay
+    assert host_scene is not None and guest_scene is not None
+    scenes = (host_scene, guest_scene)
+    monkeypatch.setattr(room, "update", lambda spawn, dt_ms, alive: None)  # no waves
+    for scene in scenes:
+        scene.mobs.clear()
+    server.mobs.clear()
+    random.seed(1)  # the gun's spread
+    assert _send_players_away(scenes, room, both)
+
+    shooter = host_scene.player
+    spot = (1000, 1000)
+    shooter.update_position(spot)
+    zombie = MobInfo(1, room, room.core_point, (spot[0] - 50, spot[1]))
+    server.spawn_mob(room, zombie)
+    server_zombie = server.mobs[zombie.id]
+    assert both(lambda: all(s.mobs.get_mob_from_id(zombie.id) for s in scenes))
+    watchers = [
+        scene.players.get_player_with_id(shooter.id) for scene in scenes
+    ]  # the shooter as each screen sees it
+    assert watchers[0] is shooter and watchers[1] is not None
+
+    controls = _FireAt(lambda: host_scene.mobs.get_mob_from_id(zombie.id))
+    host_scene.controls = shooter.controls = controls
+    hits = [[], []]  # per screen: the damage of each hit on the shooter
+    for i, watcher in enumerate(watchers):
+        monkeypatch.setattr(watcher, "lose_hp", hits[i].append)
+    server_hits = []
+    real_update = server_zombie.attack.update
+
+    def counting_update(dt_ms, in_reach, on_player):
+        landed = real_update(dt_ms, in_reach, on_player)
+        if landed and on_player:
+            server_hits.append(dt_ms)
+        return landed
+
+    monkeypatch.setattr(server_zombie.attack, "update", counting_update)
+
+    def fight():
+        server_zombie.hp = server_zombie.max_hp = 5000  # survives the bullets
+        for scene in scenes:
+            scene.game.clock = SimpleNamespace(get_time=lambda: 5)
+            scene.update()
+        return len(server_hits) >= 2
+
+    assert both(fight, timeout=15.0)
+    shooter.update_position((100, 100))  # no more hits: walk away and let it settle
+    controls.firing = False
+
+    def settled():
+        for scene in scenes:
+            scene.game.clock = SimpleNamespace(get_time=lambda: 5)
+            scene.update()
+        return len(hits[0]) == len(hits[1]) == len(server_hits)
+
+    assert both(settled, timeout=5.0)
+    assert len(hits[0]) >= 2

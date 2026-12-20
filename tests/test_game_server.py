@@ -467,7 +467,7 @@ def test_simulated_mob_walks_around_a_wall_to_the_player_without_overlapping_it(
         gs._simulate_mobs(room, 0.05)
         assert not _hits_wall(mob.position)
         px, py = mob.position
-        if (px - 740) ** 2 + (py - 500) ** 2 < 40**2:  # stopped in reach of the player
+        if (px - 740) ** 2 + (py - 500) ** 2 < 60**2:  # stopped in reach of the player
             reached = True
             break
 

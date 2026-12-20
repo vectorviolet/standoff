@@ -155,7 +155,7 @@ OK_FROM_SERVER = [
     (Command.SPAWN, MOB),
     (Command.UPDATE_MOBS, [[1, [3, 4], 50]]),
     (Command.UPDATE_MOBS, []),
-    (Command.MOB_ATTACKS, [[1, 1], (2, 2), [3, 3]]),
+    (Command.MOB_ATTACKS, [[1, 1, -1], (2, 2, 7), [3, 3, 0]]),
     (Command.MOB_ATTACKS, []),
     (Command.UPDATE_PLAYER, [2, [0, 0], 10.0, True]),
     (Command.UPDATE_PLAYER, [2, [0, 0], 10]),  # a 0.2.1 host
@@ -193,12 +193,20 @@ BAD_FROM_SERVER = [
     (Command.UPDATE_MOBS, None),
     (Command.MOB_ATTACKS, None),
     (Command.MOB_ATTACKS, [[1]]),
-    (Command.MOB_ATTACKS, [[1, 4]]),  # no such state
-    (Command.MOB_ATTACKS, [[1, -1]]),
-    (Command.MOB_ATTACKS, [[1, True]]),
-    (Command.MOB_ATTACKS, [[1, 2, 3]]),
-    (Command.MOB_ATTACKS, [["1", 2]]),
-    (Command.MOB_ATTACKS, [[1, 10**400]]),
+    (
+        Command.MOB_ATTACKS,
+        [[1, 2]],
+    ),  # the two-value form is gone: a player id is needed
+    (Command.MOB_ATTACKS, [[1, 4, -1]]),  # no such state
+    (Command.MOB_ATTACKS, [[1, -1, -1]]),
+    (Command.MOB_ATTACKS, [[1, True, -1]]),
+    (Command.MOB_ATTACKS, [[1, 2, 3, 4]]),
+    (Command.MOB_ATTACKS, [["1", 2, -1]]),
+    (Command.MOB_ATTACKS, [[1, 2, -2]]),  # -1 is the only negative player id
+    (Command.MOB_ATTACKS, [[1, 2, True]]),
+    (Command.MOB_ATTACKS, [[1, 2, "3"]]),
+    (Command.MOB_ATTACKS, [[1, 2, 10**400]]),
+    (Command.MOB_ATTACKS, [[1, 10**400, -1]]),
     (Command.MOB_ATTACKS, [5]),
     (Command.UPDATE_PLAYER, [2, [0, 0]]),
     (Command.UPDATE_PLAYER, [2, [0, 0], "x", True]),

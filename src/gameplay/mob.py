@@ -16,12 +16,20 @@ from util.constants import (
     MOB_KNOCKBACK,
     ATTACK_COOLDOWN_MS,
     ATTACK_LUNGE,
-    ATTACK_REACH,
+    ATTACK_HOLD_PLAYER,
+    ATTACK_REACH_BASE,
+    ATTACK_REACH_PLAYER,
     FPS,
     REMOTE_SMOOTHING,
     REMOTE_SNAP_DISTANCE,
 )
-from gameplay.attack import CODE_COOLDOWN, CODE_WINDUP_PLAYER, WINDUP, Attack
+from gameplay.attack import (
+    CODE_COOLDOWN,
+    CODE_WINDUP_PLAYER,
+    NO_PLAYER,
+    WINDUP,
+    Attack,
+)
 from gameplay.entity import Entity
 from gameplay.zombies import kind_of
 
@@ -172,9 +180,9 @@ class Mob(Entity):
         """This frame's length in milliseconds (`delta_time` counts 60 FPS frames)."""
         return self.world.delta_time / FPS * 1000
 
-    def _player_in_reach(self) -> Any:
-        """The nearest living player whose box is within ATTACK_REACH of this zombie's."""
-        reach = self.hit_rect.inflate(2 * ATTACK_REACH, 2 * ATTACK_REACH)
+    def _player_in_reach(self, reach_px: int = ATTACK_REACH_PLAYER) -> Any:
+        """The nearest living player whose box is within `reach_px` of this zombie's."""
+        reach = self.hit_rect.inflate(2 * reach_px, 2 * reach_px)
         cx, cy = self.hit_rect.center
         near = [
             p for p in self.world.players if p.alive and reach.colliderect(p.hit_rect)
@@ -191,15 +199,23 @@ class Mob(Entity):
         """True if this zombie is at the shared base (maps without one: never)."""
         core = self.world.core_rect
         return core is not None and core.inflate(
-            2 * ATTACK_REACH, 2 * ATTACK_REACH
+            2 * ATTACK_REACH_BASE, 2 * ATTACK_REACH_BASE
         ).colliderect(self.hit_rect)
 
     def _in_reach(self, base_counts: bool) -> tuple[bool, bool]:
         """(a target is in reach, it is a player). A player in reach comes first (players
-        can pull zombies off the base); the base counts only when `base_counts`."""
-        if self._player_in_reach() is not None:
+        can pull zombies off the base); the base counts only when `base_counts`. A wind-up on
+        a player holds until the player is past ATTACK_HOLD_PLAYER (a player who fires is
+        kicked back by every shot), a new one needs ATTACK_REACH_PLAYER."""
+        if self._player_in_reach(self._player_reach()) is not None:
             return True, True
         return base_counts and not self.chasing_player and self._at_core(), False
+
+    def _player_reach(self) -> int:
+        """How far a player may be: the hold distance during a wind-up on a player, the
+        normal reach otherwise."""
+        winding = self.attack.phase == WINDUP and self.attack.on_player
+        return ATTACK_HOLD_PLAYER if winding else ATTACK_REACH_PLAYER
 
     def _attack(self, in_reach: bool, on_player: bool) -> None:
         """Run the attack state for this frame; land the hit when it is due."""
@@ -213,26 +229,36 @@ class Mob(Entity):
 
     def _hit_player(self) -> None:
         # HP is client-local (not synced), so each client applies mob hits to its
-        # own view of the players, same as bullets.
-        player = self._player_in_reach()
+        # own view of the players, same as bullets. The wind-up held up to the hold distance,
+        # so the hit looks that far too.
+        player = self._player_in_reach(ATTACK_HOLD_PLAYER)
         if player is not None:
-            player.lose_hp(self.damage)
-            player.apply_knockback(Vec(1, 0).rotate(-self.angle), MOB_KNOCKBACK)
+            self._hurt(player)
 
-    def set_attack_code(self, code: int) -> None:
-        """Online: show the state the server decided (MOB_ATTACKS). The hit on a player lands
-        on the step from a wind-up on a player to the cooldown; one on the base is the
-        server's (BASE_HP)."""
+    def _hurt(self, player: Any) -> None:
+        """The zombie's hit on `player`: damage and a knockback away from the zombie."""
+        away = Vec(player.hit_rect.center) - Vec(self.hit_rect.center)
+        direction = away.normalize() if away else Vec(1, 0).rotate(-self.angle)
+        player.lose_hp(self.damage)
+        player.apply_knockback(direction, MOB_KNOCKBACK)
+
+    def set_attack_code(self, code: int, player_id: int = NO_PLAYER) -> None:
+        """Online: show the state the server decided (MOB_ATTACKS). The hit lands on the
+        player the server names (`player_id`), on the step from a wind-up on a player to the
+        cooldown, with no reach check of our own (our smoothed positions can lag); one on the
+        base is the server's (BASE_HP)."""
         was_hit_windup = self.attack.code == CODE_WINDUP_PLAYER
         self.attack.set_code(code)
         if was_hit_windup and code == CODE_COOLDOWN:
-            self._hit_player()
+            player = next((p for p in self.world.players if p.id == player_id), None)
+            if player is not None and player.alive:  # gone or dead meanwhile: no hit
+                self._hurt(player)
 
     def _face_attack_target(self) -> None:
         """While winding up face what is being hit, so the lunge points at it (a zombie that
         stopped sliding along the base would otherwise face along its side)."""
         if self.attack.on_player:
-            player = self._player_in_reach()
+            player = self._player_in_reach(ATTACK_HOLD_PLAYER)
             point = player.hit_rect.center if player is not None else None
         else:
             core = self.world.core_rect
