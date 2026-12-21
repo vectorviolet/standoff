@@ -6,6 +6,17 @@ from pygame.math import Vector2 as Vec
 from util.constants import BULLET_SPEED, BULLET_LAYER, Blue
 from gameplay.game_sprite import GameSprite
 
+_BULLET_IMAGE: pygame.Surface | None = None
+
+
+def _bullet_image() -> pygame.Surface:
+    """The one blue dot every bullet shares (made once, so bullets don't churn surfaces)."""
+    global _BULLET_IMAGE
+    if _BULLET_IMAGE is None:
+        _BULLET_IMAGE = pygame.Surface((10, 10), pygame.SRCALPHA)
+        pygame.draw.circle(_BULLET_IMAGE, Blue, (5, 5), 5)
+    return _BULLET_IMAGE
+
 
 class Bullet(GameSprite):
     def __init__(self, source, position, angle, range_px: float | None = None) -> None:
@@ -18,9 +29,7 @@ class Bullet(GameSprite):
 
         super().__init__(position, size=(10, 10), layer=BULLET_LAYER)
 
-        surface = pygame.Surface((10, 10), pygame.SRCALPHA)
-        pygame.draw.circle(surface, Blue, (5, 5), 5)
-        self.set_image(surface)
+        self.set_image(_bullet_image())
         self.set_position(position)
 
         self.velocity = Vec(1, 0).rotate(-self.angle) * self.movement_speed

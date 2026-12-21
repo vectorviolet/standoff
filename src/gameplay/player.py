@@ -24,8 +24,8 @@ from gameplay.muzzle_flash import MuzzleFlash
 from random import uniform
 
 # The downed (gray) look of each pose, made once per color image. GameSprite.rotate caches rotations
-# by id(original_image), so a gray surface must never be freed and its address reused by another
-# surface: the color image (kept alive here, and by the scaled-image cache) pins the gray one.
+# by the surface; this dict is keyed by id(), so it keeps the color image alive too: its address
+# can't be reused by another surface while the entry exists.
 _GRAY_IMAGES: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
 
 BASE_MAX_SPEED = 5  # px per frame; a character's speed perk scales it
