@@ -11,6 +11,57 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Weapons in the shop and a perk per character (#26). Everyone starts with the pistol; the shop sells a machine gun
+  (150 coins: 2.5x the fire rate, 60% damage a bullet, a little spread) and a shotgun (200 coins: 5 pellets in a
+  cone, 50% damage each, they vanish after 6 tiles, 1.5x slower), each once (the row then says "Owned"), and a
+  bought gun is in your hand at once. Keys `1` to `3` pick the pistol, machine gun and shotgun (in the shop they buy
+  the row with that number, as before), the mouse wheel cycles through the guns you own, and on Android a button
+  above the fire button does; a label next to the coins names the gun in hand. The gun and the shop's upgrades
+  last the whole match, through death and respawn. The damage and fire-rate upgrades apply to every gun, and the
+  machine pose of each character holds both new guns. Each character has one perk shown under the picture on the
+  character page: Hitman and Soldier +15% damage, Man Blue and Survivor +15% speed, Robot and Old Man +30 max HP,
+  Man Brown and Woman Green +15% fire rate (`WEAPONS`, `CHARACTER_PERKS` and the prices in `src/util/constants.py`;
+  the numbers are first guesses). Online the server owns the weapon in hand: the new `SET_WEAPON` request and
+  `WEAPON` message (shape-checked, fuzzed, in ADR 0003), a gun purchase is refused as `owned` the second time,
+  `UPGRADES` has two more counts (the guns), and a hit is cut to what the shooter's weapon, upgrades and perk allow.
+- Barricades in doorways (#49). A new shop item, 1 barricade for 30 coins (the price never rises; `BARRICADE_*`
+  and `SHOP_BASE_PRICE` in `src/util/constants.py`), carried until placed: the HUD shows how many you carry,
+  and **E** (a crate button beside the fire button on Android, grayed out at 0) puts one on the tile you face,
+  snapped to the grid (or the next one along the aim when your own box touches it), any time. It is refused on
+  the base, a wall, a player spawn tile, another player, a zombie, another barricade or off the map, and a room holds at most 10. A barricade has 300 HP and is drawn as an orange crate (unlike the map's own crates) with a small HP bar
+  once it is damaged; players and zombies can't pass it, bullets fly over it. The pathfinder goes around
+  barricades (its fields are rebuilt when one is placed or broken). A zombie attacks a barricade only when it
+  is in its way, that is when the barricades leave it no route to its target, from flush against it, with the
+  attack state of #52 (one hit of its type's damage per wind-up and cooldown). A broken barricade is removed and
+  all barricades are cleared when a match ends. Online the server owns them: the new `PLACE_BARRICADE` request
+  (the tile the preview showed), the `BARRICADES` list (sent on every change and to a late joiner) and the `PLACE_RESULT`
+  answer, all shape-checked and fuzzed; `MOB_ATTACKS` gets code 4 (a wind-up on a barricade, with its id
+  in the last field), and `UPGRADES` has a fifth count: the barricades a player carries. Placing takes two presses: E (or a tap on the Android button) shows a half see-through crate on the tile,
+  red when it would be refused, and E again places it; Esc or 3 seconds cancels the preview (Esc then does not leave the match).
+- A solid base and a zombie attack state (#52). The base is a block like a wall for players and zombies,
+  online and offline, and the pathfinder routes around it: zombies aim for the open cells around the base and
+  a chase past it goes around it. A zombie in reach of its target (a player, or the base) now stops, winds up
+  (0.4 s, 0.6 s for tanks and the boss: `windup_ms` in `ZOMBIE_KINDS`) with a small forward lunge, hits once
+  and waits the 1 s cooldown; no damage on mere contact, and a player who steps out of reach during the
+  wind-up cancels the attack. A player is hit from 20 px and a wind-up on a player is canceled only past 30 px,
+  so a shooter who is kicked back by every shot is still bitten; the base keeps 6 px. The new numbers are
+  `ATTACK_*` in `src/util/constants.py` (`ATTACK_REACH_BASE` replaces `CORE_REACH`, `ATTACK_COOLDOWN_MS` replaces `CORE_ATTACK_COOLDOWN`). Online the server runs the
+  state for every zombie and sends it in the new `MOB_ATTACKS` message after each `UPDATE_MOBS`, so both
+  screens show the same lunge and a hit lands on the player the server names when its wind-up ends; an older server
+  that sends none keeps the clients deciding the hits on players themselves.
+- Zombie types (`ZOMBIE_KINDS` in `src/util/constants.py`): green runners from wave 3 (about 20% of a
+  wave: 60% HP, 160% speed, hit for 5, pay 5 coins), dark tanks from wave 5 (about 10%: 400% HP, 60% speed,
+  hit for 25, 1.4x size, pay 20 coins), and a boss on top of every 10th wave (20x HP, 70% speed, hit for 40,
+  red, 1.8x size, pays its killer 100 coins) with an HP bar under the base's. They use the same sprite, tinted
+  and resized, and every type also gets the waves' HP and speed scaling. Online the server picks the types and
+  the new optional `kind` field travels in `SPAWN` (an older server sends none: a normal zombie).
+- The Outpost map (`assets/maps/outpost.tmx`, 40x40 tiles, written by `scripts/make_outpost_map.py`):
+  a small town with eight enterable houses and a 2x2 base in the middle that all players protect.
+  The base has 1000 HP and a zombie at it takes 10 off once a second; zombies come in at the edge
+  entrances, walk to the base and turn on a player who comes close. An HP bar at the top center shows the base, and when it reaches 0 the match ends for everyone
+  with a BASE DESTROYED screen, the time survived and a MAIN MENU button. Online, the server owns the
+  base's HP (new `BASE_HP` and `GAME_OVER` messages); offline works the same way. The numbers are
+  `CORE_*` in `src/util/constants.py`. A map without a `core` object keeps one base per player.
 - Combat sounds: a shot (yours and other players'), player hurt, player death, mob hurt and mob death.
   They play through the SFX pool, so the SFX volume slider covers them; a sound is dropped when every
   channel is busy. Other players' and mobs' sounds fade out with distance from you and are silent
@@ -40,8 +91,31 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A GitHub social preview image (`docs/design/social-preview.png`), cropped from the cover by
   `scripts/make_social_preview.py`.
 
+- Waves, coins and a shop between waves. The zombies come in waves instead of a steady trickle: wave
+  N sends 4 + 3 * N zombies for each player, spread over the wave, each wave +8% HP and +3% speed
+  (the speed bonus stops at +50%). When the last zombie dies, a 20 second break starts with a
+  "WAVE N CLEARED" countdown and no zombies; then the next wave comes. The run is endless and ends
+  when the base falls: the end screen shows the wave reached and the time survived. A kill pays the
+  shooter 5 coins (the HUD shows your coins; upgrades and coins stay when you die). In a break, `B` or
+  the SHOP button (a touch button on Android; `Esc` or the break's end closes it) opens a shop that
+  does not pause the game: repair the base +200 HP (not above its max), weapon damage +20%, fire rate
+  +15%, and max HP +25 with a heal to full. Each purchase makes that item dearer for the buyer. The
+  best wave you reached is saved on your PC (`progress.json`, next to `settings.json`; online games
+  count too) and shown in the main menu. Online, the server owns the waves, the coins and the
+  purchases (new `WAVE`, `COINS`, `UPGRADES`, `BUY` and `PURCHASE_RESULT` messages, shape-checked,
+  fuzzed and listed in ADR 0003); a refused purchase is answered. Every number is in
+  `src/util/constants.py`, and `SHARED_PURSE` switches to one purse for the whole room.
+
 ### Changed
 
+- Only the shooter's own client reports a bullet's hit to the server, so a zombie takes one bullet's
+  damage per hit (every client used to report every bullet: two players meant double damage), and the
+  server cuts a reported hit to what the shooter's upgrades allow. A second `START_GAME` while a match
+  runs is ignored.
+- Zombies no longer spawn at the steady rate of one per living player every 2 seconds (`SPAWN_RATE` is
+  gone): the waves decide. On a map with a base per player a wave waits while every player is down.
+- HOST, CREATE ROOM and PLAY OFFLINE all play on the Outpost (`DEFAULT_MAP`). `level2` stays in the
+  repo but is not offered. The README pictures show the Outpost.
 - F1 shows only the info panel (the engine's, plus the mode, mouse position, last log line and, in a
   match, object counts) and F2 shows only the borders, like the other games: the menus' buttons and
   panels (also on the pause and death screens), and in a match the players, zombies, bullets, walls and
@@ -66,6 +140,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The boss no longer turns into a bullet sprite when it faces 135 degrees (#60). The rotated-image cache was keyed by a
+  surface's `id()`, so a new surface that got a dead bullet's address was shown that bullet's rotation. It now keys by
+  the surface itself (weakly), and all bullets share one image.
 - Online play no longer changes the game from the network's thread. Messages from the server (and a lost
   connection) wait in a queue and are handled once per frame on the main loop, in the order they arrived, so
   leaving a match, a host quitting or a late start message can't crash or half-change the game. A start

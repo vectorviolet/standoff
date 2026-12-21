@@ -7,7 +7,6 @@ this scene writes those when the player commits a choice and reads them back.
 
 from __future__ import annotations
 
-import os
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
@@ -15,8 +14,10 @@ import pygame
 
 from util.constants import (
     BACKGROUND_COLORS,
+    DEFAULT_MAP,
     MAX_ROOM_SIZE,
     CHARACTER_LIST,
+    CHARACTER_PERKS,
     CHARACTER_SIZE,
     CLIENT_IP,
     CLIENT_PORT,
@@ -58,7 +59,7 @@ from pygamine import SFX_CHANNEL
 from pygamine import TextObject
 
 from app.scene import Scene
-from gameplay.controls import is_android
+from gameplay.controls import is_android, is_touch
 from gameplay.map import Map
 from net.commands import Command
 from net.fields import clean_name
@@ -82,6 +83,7 @@ class LobbyScene(Scene):
     panel_manager: PanelManager
     character_preview: StateObject
     character_name_text: TextObject
+    character_perk_text: TextObject
     room_slots: list
     room_action_button: ShapeButton
     room_rows: list  # clickable room-browser rows (connect_menu)
@@ -126,7 +128,7 @@ class LobbyScene(Scene):
     # Panel / menu setup
 
     def _recompute_ui_scale(self) -> None:
-        touch = is_android() or os.environ.get("STANDOFF_TOUCH")
+        touch = is_touch()
         self._ui_scale = (self.game.size[1] / UI_REFERENCE_SIZE[1]) * (
             1.35 if touch else 1.0
         )
@@ -191,6 +193,11 @@ class LobbyScene(Scene):
         loader.load("config/panels.yaml")
         if is_android():
             self._apply_android_settings_layout()
+        self.show_best_wave(self.game.best_wave)
+
+    def show_best_wave(self, wave: int) -> None:
+        """The main menu's line with the best wave this player has reached."""
+        self.panel_manager["main_menu"]["best_wave"].set_text(f"BEST WAVE: {wave}")
 
     @staticmethod
     def _hide(widget) -> None:
@@ -272,6 +279,15 @@ class LobbyScene(Scene):
         )
         pm.add_object("player_menu", "character_name", self.character_name_text)
 
+        # The character's perk, under the picture.
+        self.character_perk_text = TextObject(
+            player_bg,
+            ("CENTER", round(245 * k)),
+            CHARACTER_PERKS[CHARACTER_LIST[0]].text,
+            self._menu_font,
+        )
+        pm.add_object("player_menu", "character_perk", self.character_perk_text)
+
         # Room player-slot pool + the start/ready/unready action button (room_menu).
         room_bg = pm["room_menu"]["panel_bg"].rect
         self.room_slots = []
@@ -347,6 +363,7 @@ class LobbyScene(Scene):
         character = CHARACTER_LIST[self.selected_character]
         self.character_preview.set_base_state(character)
         self.character_name_text.set_text(self._display_name(character))
+        self.character_perk_text.set_text(CHARACTER_PERKS[character].text)
 
     def _clicked(self, button, event) -> bool:
         return button.is_clicked(event, self.game.mouse.position)
@@ -621,7 +638,7 @@ class LobbyScene(Scene):
     def _handle_create_room_menu(self, event) -> None:
         panel = self.panel_manager["create_room_menu"]
         if self._clicked(panel["create"], event):
-            self.create_room("level2")
+            self.create_room(DEFAULT_MAP)
         elif self._clicked(panel["back"], event):
             self.open_panel(
                 "server_lobby_menu" if self.game.mode == Mode.ONLINE else "mode_menu"
@@ -731,7 +748,8 @@ class LobbyScene(Scene):
         # its world's .walls as a side effect, but no gameplay scene exists yet,
         # so give it a throwaway sink to collect (and discard) them.
         sink = SimpleNamespace(walls=[])
-        base_points = Map(sink, AssetPath(map_name, "maps", "tmx")).base_points
+        map_ = Map(sink, AssetPath(map_name, "maps", "tmx"))
+        base_points = map_.base_points
 
         if self.game.mode == Mode.ONLINE:
             self.game.client.send(Command.CREATE_ROOM, (map_name, base_points))
@@ -741,7 +759,7 @@ class LobbyScene(Scene):
             assert self.game.profile is not None, "set_player runs first"
             name, character = self.game.profile
             self.game.player_info = PlayerInfo(name=name, character_name=character)
-            Room(1, map_name, base_points, False).add_player(
+            Room(1, map_name, base_points, False, outpost=map_.outpost).add_player(
                 self.game.player_info, True
             )
             self.game.start()

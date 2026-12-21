@@ -25,6 +25,12 @@ OK_FROM_CLIENT = [
     (Command.UPDATE_PLAYER, [7, (1, 2), 30.5, True]),
     (Command.UPDATE_PLAYER, [7, [1, 2], 30]),  # 0.2.1: no alive value
     (Command.HIT_MOB, (4, 20)),
+    (Command.BUY, "damage"),
+    (Command.PLACE_BARRICADE, [3, 4]),
+    (Command.PLACE_BARRICADE, (-1, 0)),  # the tile off the edge a player can face
+    (Command.SET_WEAPON, "shotgun"),
+    (Command.SET_WEAPON, "bazooka"),  # an unknown weapon is answered, not dropped
+    (Command.BUY, "rocket"),  # an unknown item is answered with a refusal, not dropped
     (Command.LIST_ROOMS, None),
     (Command.START_GAME, None),
 ]
@@ -75,6 +81,27 @@ BAD_FROM_CLIENT = [
     (Command.HIT_MOB, (4, -5)),
     (Command.HIT_MOB, (4, math.inf)),
     (Command.HIT_MOB, ("4", 5)),
+    (Command.PLACE_BARRICADE, None),
+    (Command.PLACE_BARRICADE, "90"),
+    (Command.PLACE_BARRICADE, 90),  # the old aim angle
+    (Command.PLACE_BARRICADE, True),
+    (Command.PLACE_BARRICADE, math.nan),
+    (Command.PLACE_BARRICADE, [90]),
+    (Command.PLACE_BARRICADE, [1, 2, 3]),
+    (Command.PLACE_BARRICADE, [1.5, 2]),
+    (Command.PLACE_BARRICADE, [True, 2]),
+    (Command.PLACE_BARRICADE, [-2, 0]),
+    (Command.PLACE_BARRICADE, [0, 1001]),
+    (Command.SET_WEAPON, None),
+    (Command.SET_WEAPON, ""),
+    (Command.SET_WEAPON, 2),
+    (Command.SET_WEAPON, ["pistol"]),
+    (Command.SET_WEAPON, "x" * 33),
+    (Command.BUY, None),
+    (Command.BUY, ""),
+    (Command.BUY, 3),
+    (Command.BUY, ["damage"]),
+    (Command.BUY, "x" * 33),
 ]
 
 
@@ -148,10 +175,27 @@ OK_FROM_SERVER = [
     (Command.SPAWN, MOB),
     (Command.UPDATE_MOBS, [[1, [3, 4], 50]]),
     (Command.UPDATE_MOBS, []),
+    (Command.MOB_ATTACKS, [[1, 1, -1], (2, 2, 7), [3, 3, 0], [4, 4, 12]]),
+    (Command.MOB_ATTACKS, []),
     (Command.UPDATE_PLAYER, [2, [0, 0], 10.0, True]),
     (Command.UPDATE_PLAYER, [2, [0, 0], 10]),  # a 0.2.1 host
     (Command.SHOOT, 2),
     (Command.KILL_MOB, 9),
+    (Command.WAVE, [1, 0]),
+    (Command.WAVE, (12, 20_000)),
+    (Command.COINS, 0),
+    (Command.COINS, 12_345),
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0, 0, 0]]),
+    (Command.UPGRADES, (2, (3, 1, 4, 1, 5, 0, 1))),
+    (Command.WEAPON, [2, "pistol"]),
+    (Command.WEAPON, (2, "shotgun")),
+    (Command.PURCHASE_RESULT, ["damage", ""]),
+    (Command.PURCHASE_RESULT, ("repair", "full")),
+    (Command.BARRICADES, []),
+    (Command.BARRICADES, [[1, 9, 20, 300], (2, 10, 20, 1)]),
+    (Command.PLACE_RESULT, ""),
+    (Command.PLACE_RESULT, "zombie"),
+    (Command.PLACE_RESULT, "spawn"),
     (Command.DISCONNECT, 2),
     (Command.LEAVE_ROOM, PlayerInfo(2)),
     (Command.START_GAME, None),
@@ -174,6 +218,23 @@ BAD_FROM_SERVER = [
     (Command.UPDATE_MOBS, [[1, [3, 4]]]),
     (Command.UPDATE_MOBS, [[1, [math.nan, 4], 50]]),
     (Command.UPDATE_MOBS, None),
+    (Command.MOB_ATTACKS, None),
+    (Command.MOB_ATTACKS, [[1]]),
+    (
+        Command.MOB_ATTACKS,
+        [[1, 2]],
+    ),  # the two-value form is gone: a player id is needed
+    (Command.MOB_ATTACKS, [[1, 5, -1]]),  # no such state
+    (Command.MOB_ATTACKS, [[1, -1, -1]]),
+    (Command.MOB_ATTACKS, [[1, True, -1]]),
+    (Command.MOB_ATTACKS, [[1, 2, 3, 4]]),
+    (Command.MOB_ATTACKS, [["1", 2, -1]]),
+    (Command.MOB_ATTACKS, [[1, 2, -2]]),  # -1 is the only negative player id
+    (Command.MOB_ATTACKS, [[1, 2, True]]),
+    (Command.MOB_ATTACKS, [[1, 2, "3"]]),
+    (Command.MOB_ATTACKS, [[1, 2, 10**400]]),
+    (Command.MOB_ATTACKS, [[1, 10**400, -1]]),
+    (Command.MOB_ATTACKS, [5]),
     (Command.UPDATE_PLAYER, [2, [0, 0]]),
     (Command.UPDATE_PLAYER, [2, [0, 0], "x", True]),
     (Command.UPDATE_PLAYER, [2, [10**400, 0], 0, True]),
@@ -184,6 +245,59 @@ BAD_FROM_SERVER = [
     (Command.SHOOT, 10**400),
     (Command.SHOOT, None),
     (Command.KILL_MOB, [1]),
+    (Command.WAVE, 3),
+    (Command.WAVE, [1]),
+    (Command.WAVE, [1, 0, 0]),
+    (Command.WAVE, [-1, 0]),
+    (Command.WAVE, [1, -5]),
+    (Command.WAVE, [10**400, 0]),
+    (Command.WAVE, [1, 10**7]),
+    (Command.WAVE, ["1", 0]),
+    (Command.WAVE, [1.5, 0]),
+    (Command.WAVE, [True, 0]),
+    (Command.COINS, -1),
+    (Command.COINS, 10**12),
+    (Command.COINS, "5"),
+    (Command.COINS, 2.5),
+    (Command.COINS, math.nan),
+    (Command.COINS, None),
+    (Command.UPGRADES, 2),
+    (Command.UPGRADES, [2]),
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0]]),  # one count per shop item
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0, 0, 0, 0]]),
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0, 0, -1]]),
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0, 0, 10**7]]),
+    (Command.UPGRADES, [2, [0, 0, 0, 0, 0, 0, math.nan]]),
+    (Command.UPGRADES, [2, "0000"]),
+    (Command.UPGRADES, ["2", [0, 0, 0, 0, 0, 0, 0]]),
+    (Command.UPGRADES, [-2, [0, 0, 0, 0, 0, 0, 0]]),
+    (Command.BARRICADES, None),
+    (Command.BARRICADES, [[1, 9, 20]]),
+    (Command.BARRICADES, [[1, 9, 20, 300, 5]]),
+    (Command.BARRICADES, [[1, -1, 20, 300]]),
+    (Command.BARRICADES, [[1, 9, 10**7, 300]]),
+    (Command.BARRICADES, [[1, 9, 20, 0]]),  # a barricade with no HP is gone, not listed
+    (Command.BARRICADES, [[1, 9, 20, math.nan]]),
+    (Command.BARRICADES, [["1", 9, 20, 300]]),
+    (Command.BARRICADES, [[1, True, 20, 300]]),
+    (Command.BARRICADES, [None]),
+    (Command.BARRICADES, [[1, 9, 20, 300]] * 101),
+    (Command.PLACE_RESULT, None),
+    (Command.PLACE_RESULT, 3),
+    (Command.PLACE_RESULT, "x" * 33),
+    (Command.WEAPON, "pistol"),
+    (Command.WEAPON, [2]),
+    (Command.WEAPON, [2, "pistol", 1]),
+    (Command.WEAPON, ["2", "pistol"]),
+    (Command.WEAPON, [-2, "pistol"]),
+    (Command.WEAPON, [2, "rocket"]),  # a weapon the game does not have
+    (Command.WEAPON, [2, None]),
+    (Command.WEAPON, [2, ["pistol"]]),
+    (Command.PURCHASE_RESULT, "damage"),
+    (Command.PURCHASE_RESULT, ["damage"]),
+    (Command.PURCHASE_RESULT, ["damage", 3]),
+    (Command.PURCHASE_RESULT, [None, ""]),
+    (Command.PURCHASE_RESULT, ["x" * 33, ""]),
     (Command.DISCONNECT, "2"),
 ]
 
@@ -271,6 +385,12 @@ def test_a_malformed_player_object_fails_to_decode_with_a_value_error(data):
         {"id": 5, "position": [1, 2], "hp": "lots"},
         {"id": 5, "position": [1, 2], "hp": 1e300},
         {"id": 5, "position": [1, 2], "target_base": [1e300, 0]},
+        {"id": 5, "position": [1, 2], "kind": "dragon"},
+        {"id": 5, "position": [1, 2], "kind": None},
+        {"id": 5, "position": [1, 2], "kind": ["boss"]},
+        {"id": 5, "position": [1, 2], "kind": 3},
+        {"id": 5, "position": [1, 2], "kind": "Boss"},
+        {"id": 5, "position": [1, 2], "kind": "x" * 5000},
     ],
 )
 def test_a_malformed_mob_object_fails_to_decode_with_a_value_error(data):
@@ -294,3 +414,13 @@ def test_a_malformed_mob_object_fails_to_decode_with_a_value_error(data):
 def test_a_malformed_room_object_fails_to_decode_with_a_value_error(data):
     with pytest.raises(ValueError):
         Room.from_dict(data)
+
+
+def test_a_buy_with_a_bad_value_changes_nothing_on_the_server():
+    gs = make_server()
+    host = _host_in_room(gs)
+    before = len(host.sent)
+
+    gs._on_message(host, {"command": "!BUY", "value": 5})  # must not raise
+
+    assert len(host.sent) == before  # dropped: not even a refusal

@@ -18,15 +18,26 @@ from typing import Any
 
 from net.commands import Command
 from net.fields import (
+    MAX_BARRICADES,
     MAX_BASES,
+    MAX_BREAK_MS,
+    MAX_COINS,
+    MAX_COORD,
     MAX_HP,
     MAX_ID,
+    MAX_PURCHASES,
+    MAX_TAG,
+    MAX_WAVE,
     is_angle,
+    is_cell,
     is_int,
     is_number,
     is_point,
+    is_weapon,
 )
+from gameplay.attack import MAX_CODE, NO_PLAYER
 from net.player_info import MobInfo, PlayerInfo
+from util.constants import SHOP_ITEMS
 
 # Raw text a client may send in SET_PLAYER (the server cleans and cuts it after).
 MAX_RAW_TEXT = 256
@@ -66,6 +77,13 @@ def base_number(key: Any) -> int | None:
     if isinstance(key, str) and key.isascii() and key.isdecimal() and len(key) <= 3:
         return int(key) if int(key) <= MAX_BASES else None
     return None
+
+
+# Client messages that carry one short name: what is wrong when it is not.
+_NAMES_FROM_CLIENT = {
+    Command.BUY: "BUY needs the item's name as short text",
+    Command.SET_WEAPON: "SET_WEAPON needs the weapon's name as short text",
+}
 
 
 def check_from_client(command: str, value: Any, sender_id: int) -> None:
@@ -111,14 +129,36 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             and value[1] > 0,
             "HIT_MOB needs (mob id, positive damage)",
         )
+    elif command == Command.PLACE_BARRICADE:
+        _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
+    elif command in _NAMES_FROM_CLIENT:
+        # An unknown item or weapon is not a bad message: the server answers it with a refusal
+        # (BUY) or with what is in hand (SET_WEAPON).
+        _need(
+            isinstance(value, str) and 0 < len(value) <= MAX_TAG,
+            _NAMES_FROM_CLIENT[command],
+        )
+
+
+# Messages from the server that carry one integer: (what is wrong, the largest value).
+_SERVER_INTS = {
+    Command.SET_PLAYER_COUNT: ("player count is not a count", MAX_ID),
+    Command.BASE_HP: ("base HP is not a number in range", MAX_HP),
+    Command.GAME_OVER: ("survived time is not a number in range", MAX_ID),
+    Command.COINS: ("coins are not a number in range", MAX_COINS),
+    Command.SHOOT: ("SHOOT does not carry an id", MAX_ID),
+    Command.KILL_MOB: ("KILL_MOB does not carry an id", MAX_ID),
+    Command.DISCONNECT: ("DISCONNECT does not carry an id", MAX_ID),
+}
 
 
 def check_from_server(command: str, value: Any) -> None:
     """Raise ValueError if `value` is not what the server sends with `command`.
     Objects (PlayerInfo, MobInfo, Room) were checked field by field when they
     were decoded (`net.player_info`, `net.room`)."""
-    if command == Command.SET_PLAYER_COUNT:
-        _need(is_int(value), "player count is not a count")
+    if command in _SERVER_INTS:
+        what, high = _SERVER_INTS[command]
+        _need(is_int(value, 0, high), what)
     elif command == Command.LIST_ROOMS:
         _need(
             isinstance(value, list) and len(value) <= MAX_ROOMS,
@@ -140,12 +180,22 @@ def check_from_server(command: str, value: Any) -> None:
         )
     elif command == Command.SPAWN:
         _need(isinstance(value, MobInfo), "SPAWN is not a mob")
-    elif command == Command.UPDATE_MOBS:
-        _need(
-            isinstance(value, list) and len(value) <= MAX_MOBS,
-            "UPDATE_MOBS is not a list",
-        )
-        for mob in value:
+    elif command in (Command.UPDATE_MOBS, Command.MOB_ATTACKS):
+        _check_mobs_from_server(command, value)
+    elif command == Command.UPDATE_PLAYER:
+        _player_update(value)
+    else:
+        _check_wave_loop_from_server(command, value)
+
+
+def _check_mobs_from_server(command: str, value: Any) -> None:
+    """The per-tick zombie messages: positions with HP, and the attack states."""
+    _need(
+        isinstance(value, list) and len(value) <= MAX_MOBS,
+        f"{command} is not a list",
+    )
+    for mob in value:
+        if command == Command.UPDATE_MOBS:
             _need(
                 isinstance(mob, (list, tuple))
                 and len(mob) == 3
@@ -154,7 +204,69 @@ def check_from_server(command: str, value: Any) -> None:
                 and is_number(mob[2], MAX_HP),
                 "a mob update needs (id, position, hp)",
             )
-    elif command == Command.UPDATE_PLAYER:
-        _player_update(value)
-    elif command in (Command.SHOOT, Command.KILL_MOB, Command.DISCONNECT):
-        _need(is_int(value, 0, MAX_ID), f"{command} does not carry an id")
+        else:
+            _need(
+                isinstance(mob, (list, tuple))
+                and len(mob) == 3
+                and is_int(mob[0])
+                and is_int(mob[1], 0, MAX_CODE)
+                and is_int(mob[2], NO_PLAYER),
+                "a mob attack needs (id, state code, player id)",
+            )
+
+
+def _check_wave_loop_from_server(command: str, value: Any) -> None:
+    """The messages of the wave loop (waves, coins, purchases)."""
+    if command == Command.WAVE:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0], 0, MAX_WAVE)
+            and is_int(value[1], 0, MAX_BREAK_MS),
+            "WAVE needs (wave number, break milliseconds left)",
+        )
+    elif command == Command.UPGRADES:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0])
+            and isinstance(value[1], (list, tuple))
+            and len(value[1]) == len(SHOP_ITEMS)
+            and all(is_int(n, 0, MAX_PURCHASES) for n in value[1]),
+            "UPGRADES needs (player id, one purchase count per shop item)",
+        )
+    elif command == Command.WEAPON:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and is_int(value[0])
+            and is_weapon(value[1]),
+            "WEAPON needs (player id, a weapon's name)",
+        )
+    elif command == Command.BARRICADES:
+        _need(
+            isinstance(value, (list, tuple)) and len(value) <= MAX_BARRICADES,
+            "BARRICADES is not a short list",
+        )
+        for barricade in value:
+            _need(
+                isinstance(barricade, (list, tuple))
+                and len(barricade) == 4
+                and is_int(barricade[0])
+                and is_int(barricade[1], 0, MAX_COORD)
+                and is_int(barricade[2], 0, MAX_COORD)
+                and is_int(barricade[3], 1, MAX_HP),
+                "a barricade needs (id, column, row, hp)",
+            )
+    elif command == Command.PLACE_RESULT:
+        _need(
+            isinstance(value, str) and len(value) <= MAX_TAG,
+            "PLACE_RESULT needs the reason as short text",
+        )
+    elif command == Command.PURCHASE_RESULT:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and all(isinstance(s, str) and len(s) <= MAX_TAG for s in value),
+            "PURCHASE_RESULT needs (item, reason) as short text",
+        )

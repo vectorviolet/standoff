@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 from util.constants import (
-    PLAYER_MAX_HP,
+    DEFAULT_WEAPON,
     PLAYER_FRICTION,
     REMOTE_SMOOTHING,
     REMOTE_SNAP_DISTANCE,
-    SHOOT_RATE,
-    GUN_SPREAD,
     BARREL_OFFSET,
+    PELLET_JITTER,
+    WEAPONS,
     KICKBACK,
     KNOCKBACK_DECAY,
     TILE_WIDTH,
@@ -16,11 +16,19 @@ from util.constants import (
 )
 import pygame
 from pygame.math import Vector2 as Vec
+from gameplay import economy
 from gameplay.controls import Controls
 from gameplay.bullet import Bullet
 from gameplay.entity import Entity
 from gameplay.muzzle_flash import MuzzleFlash
 from random import uniform
+
+# The downed (gray) look of each pose, made once per color image. GameSprite.rotate caches rotations
+# by the surface; this dict is keyed by id(), so it keeps the color image alive too: its address
+# can't be reused by another surface while the entry exists.
+_GRAY_IMAGES: dict[int, tuple[pygame.Surface, pygame.Surface]] = {}
+
+BASE_MAX_SPEED = 5  # px per frame; a character's speed perk scales it
 
 
 class Player(Entity):
@@ -36,17 +44,23 @@ class Player(Entity):
             name_color,
             position,
             size,
-            world.assets.image_path(f"char_{character}_gun"),
-            PLAYER_MAX_HP,
-            PLAYER_MAX_HP,
+            world.assets.image_path(f"char_{character}_{WEAPONS[DEFAULT_WEAPON].pose}"),
+            economy.max_hp(economy.NO_PURCHASES, character),
+            economy.max_hp(economy.NO_PURCHASES, character),
         )
+        self.character, self.world = character, world
 
         # Shooting
         self.is_shooting = False
-        self.shoot_rate = SHOOT_RATE
+        # What the shop gave this player (the server's word online), the weapon in hand, and
+        # what they did to the gun: set_upgrades and set_weapon keep these in step.
+        self.upgrades: economy.Counts = economy.NO_PURCHASES
+        self.weapon = DEFAULT_WEAPON
+        self.shoot_rate: float = 0.0  # milliseconds between shots
+        self.bullet_damage = 0
+        self._refresh_gun()
         self.last_shoot_time = -1000
 
-        self.character, self.world = character, world
         self.map, self.camera = world.map, world.camera
 
         # Hit rect for collisions
@@ -65,7 +79,7 @@ class Player(Entity):
         self.max_acceleration = 5
 
         self.velocity = Vec()
-        self.max_speed = 5
+        self.max_speed = BASE_MAX_SPEED * economy.speed_scale(character)
 
         self.force_rotation = Vec()
         self.delta = Vec()
@@ -84,9 +98,10 @@ class Player(Entity):
         ) * self.density
 
         # Live vs downed appearance. Keep the color surface so we can swap back on
-        # respawn; the gray one is built lazily the first time this player dies.
+        # respawn; the gray one is built lazily the first time a player of this pose dies.
         self._color_image = self.original_image
-        self._gray_image: pygame.Surface | None = None
+        self._size = size
+        self._pose_images = {WEAPONS[DEFAULT_WEAPON].pose: self._color_image}
 
     @staticmethod
     def _grayscale(surface: pygame.Surface) -> pygame.Surface:
@@ -104,12 +119,57 @@ class Player(Entity):
         if alive == self.alive:
             return
         self.alive = alive
-        if alive:
+        self._show_pose()
+
+    def set_upgrades(self, counts: economy.Counts) -> None:
+        """Apply the shop's purchases: a faster, harder-hitting gun and more health. Each
+        extra max-HP purchase also heals a living player to full."""
+        more_health = economy.bought(counts, "max_hp") > economy.bought(
+            self.upgrades, "max_hp"
+        )
+        self.upgrades = counts
+        self._refresh_gun()
+        self.set_max_hp(economy.max_hp(counts, self.character))
+        if more_health and self.alive:
+            self.set_hp(self.max_hp)
+
+    def _refresh_gun(self) -> None:
+        """The damage and the time between shots of the weapon in hand, with the upgrades
+        and the character's perk."""
+        self.bullet_damage = economy.bullet_damage(
+            self.upgrades, self.weapon, self.character
+        )
+        self.shoot_rate = economy.shoot_interval_ms(
+            self.upgrades, self.weapon, self.character
+        )
+
+    def set_weapon(self, weapon: str) -> None:
+        """Take `weapon` in hand: its pose, damage and fire rate. (Whether the player owns it
+        is the shop's business: the room offline, the server online.)"""
+        assert weapon in WEAPONS, f"no weapon {weapon!r}"
+        self.weapon = weapon
+        self._refresh_gun()
+        pose = WEAPONS[weapon].pose
+        if pose not in self._pose_images:
+            self._pose_images[pose] = self.scaled_image(
+                self.world.assets.image_path(f"char_{self.character}_{pose}"),
+                self._size,
+            )
+        self._color_image = self._pose_images[pose]
+        self._show_pose()
+
+    def _show_pose(self) -> None:
+        """Show the living (color) or the downed (gray) look of the pose in hand."""
+        if self.alive:
             image = self._color_image
         else:
-            if self._gray_image is None:
-                self._gray_image = self._grayscale(self._color_image)
-            image = self._gray_image
+            pinned = _GRAY_IMAGES.get(id(self._color_image))
+            if pinned is None:
+                pinned = _GRAY_IMAGES[id(self._color_image)] = (
+                    self._color_image,
+                    self._grayscale(self._color_image),
+                )
+            image = pinned[1]
         self.set_image(image)
 
     def aim(self) -> None:
@@ -175,16 +235,34 @@ class Player(Entity):
         # Initial impulse sized so the decaying per-frame series sums to ~distance px.
         self.knockback = direction.normalize() * distance * (1 - KNOCKBACK_DECAY)
 
+    def _shot_angles(self) -> list[float]:
+        """The direction of every bullet of one shot of the weapon in hand: one stray bullet
+        within the weapon's spread, or the pellets fanned evenly across its cone."""
+        weapon = WEAPONS[self.weapon]
+        if weapon.pellets == 1:
+            return [self.angle + uniform(-weapon.spread, weapon.spread)]
+        step = 2 * weapon.spread / (weapon.pellets - 1)
+        return [
+            self.angle
+            - weapon.spread
+            + i * step
+            + uniform(-PELLET_JITTER, PELLET_JITTER)
+            for i in range(weapon.pellets)
+        ]
+
     def shoot(self) -> None:
         now = pygame.time.get_ticks()
 
         if now - self.last_shoot_time > self.shoot_rate:
-            spread = uniform(-GUN_SPREAD, GUN_SPREAD)
-            angle = self.angle + spread
-            position = Vec(self.rect.center) + BARREL_OFFSET.rotate(-angle)
-
-            Bullet(self, position, angle)
-            MuzzleFlash(self.world, position, self.angle)
+            weapon = WEAPONS[self.weapon]
+            for angle in self._shot_angles():
+                position = Vec(self.rect.center) + BARREL_OFFSET.rotate(-angle)
+                Bullet(self, position, angle, weapon.range_px)
+            MuzzleFlash(
+                self.world,
+                Vec(self.rect.center) + BARREL_OFFSET.rotate(-self.angle),
+                self.angle,
+            )
 
             self.velocity = Vec(-KICKBACK, 0).rotate(-self.angle)
 

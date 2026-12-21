@@ -41,6 +41,7 @@ panels:
       settings:    { extends: pill, parent: panel_bg, position: [CENTER, 220], text: "SETTINGS" }
       credits:     { extends: pill, parent: panel_bg, position: [CENTER, 290], text: "CREDITS" }
       exit:        { extends: pill, parent: panel_bg, position: [CENTER, 360], text: "EXIT" }
+      best_wave:   { type: text, parent: panel_bg, position: [CENTER, 450], font_size: 30, text: "BEST WAVE: 0" }
 
   player_menu:
     extends: [menu_chrome]

@@ -100,6 +100,7 @@ class _FakeGame:
         self.navigator = Navigator(
             NavGrid(MAP_SIZE[0] // 64, MAP_SIZE[1] // 64, 64, [])
         )
+        self.core_rect = None  # one base per player, no shared one
         self.mobs = Mobs(self)
         self.delta_time = 1.0  # ~1 frame at 60 FPS
 

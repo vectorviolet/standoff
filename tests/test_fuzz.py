@@ -71,7 +71,9 @@ MOB = {
     "position": [300, 300],
     "size": 1,
     "target_base": [100, 100],
-    "hp": 100,
+    "hp": 2000,
+    "max_hp": 2000,
+    "kind": "boss",
 }
 ROOM_SUMMARY = {
     "id": 1,
@@ -105,7 +107,17 @@ TO_CLIENT = {
     Command.SHOOT: 3,
     Command.SPAWN: MOB,
     Command.UPDATE_MOBS: [[5, [310, 310], 90]],
+    Command.MOB_ATTACKS: [[5, 2, 1], [6, 3, -1]],
     Command.KILL_MOB: 5,
+    Command.BASE_HP: 640,
+    Command.GAME_OVER: 95_000,
+    Command.WAVE: [4, 12_000],
+    Command.COINS: 45,
+    Command.UPGRADES: [3, [0, 1, 2, 1, 3, 0, 1]],
+    Command.BARRICADES: [[1, 9, 20, 300], [2, 10, 20, 140]],
+    Command.PLACE_RESULT: "spawn",
+    Command.PURCHASE_RESULT: ["damage", "coins"],
+    Command.WEAPON: [3, "shotgun"],
     Command.DISCONNECT: 3,
 }
 
@@ -123,6 +135,9 @@ TO_SERVER = {
     Command.SHOOT: 1,
     Command.UPDATE_PLAYER: [1, [10, 20], 30.5, True],
     Command.HIT_MOB: [1, 20],
+    Command.BUY: "damage",
+    Command.SET_WEAPON: "shotgun",
+    Command.PLACE_BARRICADE: [5, 6],
 }
 
 

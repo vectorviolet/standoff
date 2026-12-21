@@ -1,6 +1,6 @@
 # config/assets.yaml
 # Manifest-driven asset registry (loaded by pygamine.AssetManager).
-# Keys are looked up in code as f"char_{name}_idle" / f"char_{name}_gun" / f"muzzle_{n}".
+# Keys are looked up in code as f"char_{name}_idle" / f"char_{name}_gun" / f"char_{name}_machine" / f"muzzle_{n}".
 
 images:
   # ── Character idle sprites (mob + menu preview) ───────────────────────
@@ -24,10 +24,23 @@ images:
   char_survivor_gun:     {folder: characters/survivor,    name: gun}
   char_woman_green_gun:  {folder: characters/woman_green, name: gun}
 
+  # ── Character machine-gun poses (the machine gun and the shotgun) ─────
+  char_hitman_machine:      {folder: characters/hitman,      name: hitman1_machine}
+  char_man_blue_machine:    {folder: characters/man_blue,    name: manBlue_machine}
+  char_man_brown_machine:   {folder: characters/man_brown,   name: manBrown_machine}
+  char_man_old_machine:     {folder: characters/man_old,     name: manOld_machine}
+  char_robot_machine:       {folder: characters/robot,       name: robot1_machine}
+  char_solider_machine:     {folder: characters/solider,     name: soldier1_machine}
+  char_survivor_machine:    {folder: characters/survivor,    name: survivor1_machine}
+  char_woman_green_machine: {folder: characters/woman_green, name: womanGreen_machine}
+
   # ── Touch controls (Android HUD) ──────────────────────────────────────
   touch_joystick_base: {folder: mobile_controls, name: joystick_base}
   touch_joystick_knob: {folder: mobile_controls, name: joystick_knob}
   touch_fire_button:   {folder: mobile_controls, name: fire_button}
+
+  # ── Tiles (the barricade's crate is cut from it)
+  tiles_sheet: {folder: spritesheets, name: spritesheet_tiles}
 
   # ── Muzzle flashes ────────────────────────────────────────────────────
   muzzle_1: {folder: effects/muzzle_flashes, name: muzzle_01}

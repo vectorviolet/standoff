@@ -14,12 +14,14 @@ from util.constants import CHARACTER_LIST, RANGE_RADIUS
 from _util import FakeConnection
 
 
-def make_server(walls=(), bases=None) -> GameServer:
+def make_server(walls=(), bases=None, outpost=None) -> GameServer:
     """A server whose rooms all get the same small map with the given walls, so
-    tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom)."""
+    tests don't depend on a real .tmx. Wall boxes are (left, top, right, bottom).
+    `outpost` (an Outpost) gives the map a shared base; by default it has none."""
     return GameServer(
         navigator_loader=lambda _name: Navigator(NavGrid(100, 100, 64, walls)),
         bases_loader=lambda _name: bases or {i: (i * 10, i * 10) for i in range(33)},
+        outpost_loader=lambda _name: outpost,
     )
 
 
@@ -233,7 +235,8 @@ def test_spawn_mob_assigns_unique_ids_across_rooms():
     assert gs.mobs[mob2.id] is mob2
 
     # Killing room 2's mob must not touch room 1's.
-    gs._on_message(h2, {"command": "!HIT_MOB", "value": (mob2.id, mob2.hp)})
+    mob2.hp = 10  # one bullet from dead
+    gs._on_message(h2, {"command": "!HIT_MOB", "value": (mob2.id, 10)})
     assert mob1.id in gs.mobs
     assert mob2.id not in gs.mobs
 
@@ -258,8 +261,9 @@ def test_hit_mob_lethal_removes_and_broadcasts_kill():
     room = gs.room_list[1]
     mob = MobInfo(1, room, (0, 0), (0, 0))
     gs.spawn_mob(room, mob)
+    mob.hp = 10  # one bullet from dead
 
-    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, mob.hp)})
+    gs._on_message(host, {"command": "!HIT_MOB", "value": (mob.id, 10)})
 
     assert mob.id not in gs.mobs
     kill = host.last_with("!KILL_MOB")
@@ -463,7 +467,7 @@ def test_simulated_mob_walks_around_a_wall_to_the_player_without_overlapping_it(
         gs._simulate_mobs(room, 0.05)
         assert not _hits_wall(mob.position)
         px, py = mob.position
-        if (px - 740) ** 2 + (py - 500) ** 2 < 30**2:
+        if (px - 740) ** 2 + (py - 500) ** 2 < 60**2:  # stopped in reach of the player
             reached = True
             break
 

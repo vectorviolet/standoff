@@ -15,7 +15,7 @@ links; a changed decision gets a new ADR that supersedes the old one.
 |---|---|---|---|---|
 | [0001](0001-credits-page-entries-in-yaml.md) | The CREDITS page's entries are written in panels.yaml | Accepted | 2026-12-11 | #8, PR #18 |
 | [0002](0002-mob-pathfinding.md) | Mobs steer with a shared flow-field pathfinder | Accepted | 2026-12-11 | #13, PR #19 |
-| [0003](0003-network-events-on-the-main-loop.md) | Network events are handled on the main loop | Accepted | 2026-12-14 | #37, #40, PR #39 |
+| [0003](0003-network-events-on-the-main-loop.md) | Network events are handled on the main loop | Accepted | 2026-12-14 | #26, #37, #40, #47, #48, #52, PR #39, PR #50, PR #51, PR #55, PR #59 |
 <!-- index:end -->
 
 ## Adding an ADR

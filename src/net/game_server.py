@@ -21,9 +21,32 @@ import threading
 import time
 from typing import Any, Callable, Iterable
 
-from gameplay.pathfinding import Navigator, load_map_bases, load_map_navigator
+import pygame
+
+from gameplay.pathfinding import (
+    Navigator,
+    Outpost,
+    load_map_bases,
+    load_map_navigator,
+    load_map_outpost,
+)
+from gameplay.attack import (
+    NO_PLAYER,
+    TARGET_BARRICADE,
+    TARGET_BASE,
+    TARGET_PLAYER,
+    WINDUP,
+)
+from gameplay.barricades import REASON_DEAD, REASON_FAR, REASON_MATCH, within_reach
+from gameplay.economy import bullet_damage
+from gameplay.zombies import kind_of
 from util.constants import (
+    ATTACK_HOLD_PLAYER,
+    ATTACK_REACH_BASE,
+    ATTACK_REACH_PLAYER,
     MOB_HIT_RECT,
+    SHOP_ONE_TIME,
+    PLAYER_HIT_RECT,
     MOB_SPEEDS,
     RANGE_RADIUS,
     AVOID_RADIUS,
@@ -71,6 +94,17 @@ def load_room_bases(map_name: str) -> dict[int, tuple[float, float]]:
     return load_map_bases(path)
 
 
+def load_room_outpost(map_name: str) -> Outpost | None:
+    """The shared base of a lobby map, None if it has one base per player (see
+    `load_room_navigator` for the name rules)."""
+    if not is_map_name(map_name):
+        raise ValueError(f"invalid map name {map_name!r}")
+    path = resource_path("assets", "maps", f"{map_name}.tmx")
+    if not path.is_file():
+        raise FileNotFoundError(f"no such map: {map_name!r}")
+    return load_map_outpost(path)
+
+
 def _base_of(player: PlayerInfo) -> tuple:
     """A room member's base point; Room.add_player sets it for every member."""
     assert player.base_point is not None
@@ -86,12 +120,15 @@ class GameServer:
         on_status: Callable[[str], None] | None = None,
         navigator_loader: Callable[[str], Navigator] = load_room_navigator,
         bases_loader: Callable[[str], dict[int, tuple[float, float]]] = load_room_bases,
+        outpost_loader: Callable[[str], Outpost | None] = load_room_outpost,
     ) -> None:
         self._log = on_status or (lambda _msg: None)
         # Builds a room's wall navigator from its map name (swapped out in tests).
         self._load_navigator = navigator_loader
         # The map's own bases, which a room's base numbers must be taken from.
         self._load_bases = bases_loader
+        # The map's shared base and zombie entrances (None: a base per player).
+        self._load_outpost = outpost_loader
         self._navigators: dict[int, Navigator] = {}  # room_id : its map's walls
 
         # Identity maps. A Connection is the network handle; PlayerInfo is the
@@ -127,6 +164,9 @@ class GameServer:
             Command.SHOOT: self._cmd_shoot,
             Command.UPDATE_PLAYER: self._cmd_update_player,
             Command.HIT_MOB: self._cmd_hit_mob,
+            Command.BUY: self._cmd_buy,
+            Command.SET_WEAPON: self._cmd_set_weapon,
+            Command.PLACE_BARRICADE: self._cmd_place_barricade,
             Command.DISCONNECT: self._cmd_disconnect,
         }
 
@@ -309,6 +349,9 @@ class GameServer:
         if room is None:
             self._log(f"{player.name} ({player.id}) sent START_GAME outside a room.")
             return
+        if room.started:
+            return  # a match is on: a second sim thread would double every zombie's step
+        room.reset_match()
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
         self._send(room, Command.START_GAME)
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
@@ -323,6 +366,14 @@ class GameServer:
             return
         if room.started:
             self._send(player, Command.START_GAME)
+            if room.has_core:
+                self._send(player, Command.BASE_HP, room.core_hp)
+            self._send_wave(room, player)
+            self._send(player, Command.COINS, room.economy.balance(player.id))
+            for mate in room:
+                self._send_upgrades(room, mate, player)
+                self._send_weapon(room, mate, player)
+            self._send_barricades(room, player)
             for mob in self._room_mobs(room):
                 self._send(player, Command.SPAWN, mob)
         else:
@@ -345,7 +396,7 @@ class GameServer:
             return  # not in a room: nobody to relay to
         self._send(room, Command.UPDATE_PLAYER, value)
 
-    def _cmd_hit_mob(self, _player: PlayerInfo, value, _connection) -> None:
+    def _cmd_hit_mob(self, player: PlayerInfo, value, _connection) -> None:
         # The server owns mob HP: apply the reported damage, and if the mob dies,
         # drop it from the sim and tell the room so every client removes it.
         #
@@ -356,18 +407,147 @@ class GameServer:
         # also mutated/iterated by the sim thread (spawn_mob / _room_mobs), all
         # under the same lock. Send KILL_MOB outside the lock to avoid holding it
         # across the network.
-        mob_id, damage = value
+        #
+        # Only the shooter's own client reports a bullet's hit, so the sender is the
+        # shooter: a kill pays them. The damage is theirs too: what the client claims is
+        # cut to what their purchases allow (a client can't hit harder than it paid for).
+        mob_id, claimed = value
+        room = player.room
+        if room is None:
+            return  # a client outside any room has nothing to hit
         killed = False
+        coins = 0
         with self._lock:
             mob = self.mobs.get(mob_id)
-            if mob is None:
+            if mob is None or mob.room is not room:
                 return  # already dead (another bullet got it, or a stale report)
-            mob.hp -= damage
+            allowed = bullet_damage(
+                room.economy.counts(player.id),
+                room.economy.weapon(player.id),
+                player.character_name,
+            )
+            mob.hp -= min(claimed, allowed)
             if mob.hp <= 0:
                 del self.mobs[mob_id]
-                killed, room = True, mob.room
+                killed = True
+            coins = kind_of(mob.kind).coins
         if killed:
             self._send(room, Command.KILL_MOB, mob_id)
+            room.economy.earn(player.id, coins)
+            self._send_coins(room, player)
+
+    def _cmd_buy(self, player: PlayerInfo, value, _connection) -> None:
+        # The server owns the purse: it checks the room is in a break, the item is known,
+        # the base is not whole (a repair) and the coins cover the price, answers the buyer
+        # with PURCHASE_RESULT ("" when bought), and tells the room what changed.
+        room = player.room
+        if room is None or not room.started:
+            self._send(player, Command.PURCHASE_RESULT, [value, "break"])
+            return
+        reason = room.buy(player.id, value)
+        self._send(player, Command.PURCHASE_RESULT, [value, reason])
+        if reason:
+            return
+        self._send_coins(room, player)
+        self._send_upgrades(room, player)
+        if value in SHOP_ONE_TIME:
+            self._send_weapon(room, player)  # a bought weapon is in hand at once
+        if room.has_core:
+            self._send(room, Command.BASE_HP, room.core_hp)
+
+    def _cmd_set_weapon(self, player: PlayerInfo, value, _connection) -> None:
+        # The server owns what is in hand: a weapon the player does not own (an unknown name,
+        # or a stale key press) changes nothing, and the sender is told what they hold.
+        room = player.room
+        if room is None or not room.started:
+            return  # no match, no weapons
+        if room.economy.equip(player.id, value):
+            self._send_weapon(room, player)
+        else:
+            self._send_weapon(room, player, player)
+
+    def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
+        # The server owns the barricades: the client sends the tile its preview showed (its own
+        # position can be a step ahead of ours), we accept it only near the position we know,
+        # check the tile and the purse, and answer the placer with PLACE_RESULT ("" when
+        # placed). A placed one reaches the whole room, with the placer's new count.
+        room = player.room
+        navigator = None if room is None else self._navigators.get(room.id)
+        if room is None or navigator is None or not room.started:
+            self._send(player, Command.PLACE_RESULT, REASON_MATCH)
+            return
+        if not player.alive:
+            self._send(player, Command.PLACE_RESULT, REASON_DEAD)
+            return
+        cell = (value[0], value[1])
+        if not within_reach(player.position, cell, navigator.grid.tile):
+            self._send(player, Command.PLACE_RESULT, REASON_FAR)
+            return
+        reason = room.place_barricade(
+            player.id,
+            cell,
+            [self._player_box(p.position) for p in room if p.alive],
+            [self._mob_box(mob.position, mob.kind) for mob in self._room_mobs(room)],
+        )
+        self._send(player, Command.PLACE_RESULT, reason)
+        if not reason:
+            self._send_barricades(room)
+            self._send_upgrades(room, player)
+
+    @staticmethod
+    def _player_box(position) -> pygame.Rect:
+        box = PLAYER_HIT_RECT.copy()
+        box.center = (round(position[0]), round(position[1]))
+        return box
+
+    @staticmethod
+    def _mob_box(position, kind: str) -> pygame.Rect:
+        size = kind_of(kind).size
+        box = pygame.Rect(
+            0, 0, round(MOB_HIT_RECT.width * size), round(MOB_HIT_RECT.height * size)
+        )
+        box.center = (round(position[0]), round(position[1]))
+        return box
+
+    def _send_barricades(self, room: Room, to: PlayerInfo | None = None) -> None:
+        """Tell the room (or just `to`) the barricades that stand now."""
+        self._send(
+            room if to is None else to, Command.BARRICADES, room.barricades.snapshot()
+        )
+
+    def _send_coins(self, room: Room, player: PlayerInfo) -> None:
+        """Tell whoever owns the purse `player` pays into what is in it now."""
+        owners = room if room.economy.shared_purse else [player]
+        for owner in list(owners):
+            self._send(owner, Command.COINS, room.economy.balance(owner.id))
+
+    def _send_upgrades(
+        self, room: Room, player: PlayerInfo, to: PlayerInfo | None = None
+    ) -> None:
+        """Tell the room (or just `to`) what `player` has bought."""
+        self._send(
+            room if to is None else to,
+            Command.UPGRADES,
+            [player.id, list(room.economy.counts(player.id))],
+        )
+
+    def _send_weapon(
+        self, room: Room, player: PlayerInfo, to: PlayerInfo | None = None
+    ) -> None:
+        """Tell the room (or just `to`) which weapon `player` holds."""
+        self._send(
+            room if to is None else to,
+            Command.WEAPON,
+            [player.id, room.economy.weapon(player.id)],
+        )
+
+    def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:
+        waves = room.waves
+        self._send(
+            room if to is None else to,
+            Command.WAVE,
+            [waves.wave, math.ceil(waves.break_left_ms)],
+        )
 
     def _cmd_disconnect(  # noqa: PLR6301 -- command handler signature
         self, _player: PlayerInfo, _value, connection: Connection
@@ -392,6 +572,9 @@ class GameServer:
         # Load the map first: a bad map name or base must leave no half-made room.
         navigator = self._load_navigator(map_name)
         map_bases = self._load_bases(map_name)
+        outpost = self._load_outpost(map_name)
+        if outpost is not None:
+            navigator.set_core(outpost.core)  # the base is solid, like a wall
         numbers = {base_number(key) for key in base_points}
         if None in numbers or not numbers <= set(map_bases):
             raise ValueError(f"base numbers do not match the map {map_name!r}")
@@ -403,9 +586,12 @@ class GameServer:
             self._next_room_id += 1
             room_id = self._next_room_id
         self._navigators[room_id] = navigator
-        self.room_list[room_id] = Room(
-            room_id, map_name, base_points, is_public=is_public
+        room = Room(
+            room_id, map_name, base_points, is_public=is_public, outpost=outpost
         )
+        # placed ones block this map's routes, and never go on a tile players spawn on
+        room.barricades.bind(navigator, map_bases.values())
+        self.room_list[room_id] = room
 
     def leave_room(self, player: PlayerInfo) -> None:
         room = player.room
@@ -462,15 +648,46 @@ class GameServer:
             now = time.time()
             dt, last = now - last, now
             try:
-                room.update(self.spawn_mob)
+                room.survived_ms += dt * 1000
+                wave_before = (room.waves.wave, room.waves.in_break)
+                room.update(self.spawn_mob, dt * 1000, len(self._room_mobs(room)))
+                if (room.waves.wave, room.waves.in_break) != wave_before:
+                    self._send_wave(room)
+                hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)
+                if room.core_hp != hp_before:
+                    self._send(room, Command.BASE_HP, room.core_hp)
+                if room.core_destroyed:
+                    self._end_match(room)
+                    return  # this match is over; START_GAME begins a new one
             except Exception:
                 # One failing tick must not end the room's simulation (the
                 # mobs would freeze for everyone in it); the tests re-raise.
                 if self.reraise_handler_errors:
                     raise
                 logging.exception("Simulating room %s failed", room.id)
+
+    def _end_match(self, room: Room) -> None:
+        """The shared base is down: tell the room how long it held, drop its zombies
+        and put the room back to waiting (like a fresh one: the ruler may start a new
+        match, the others are not ready, the base is whole again). Players on the end
+        screen keep it until they leave with MAIN MENU."""
+        self._send(room, Command.GAME_OVER, int(room.survived_ms))
+        self._log(
+            f"Room {room.id}: the base was destroyed after "
+            f"{int(room.survived_ms / 1000)} s."
+        )
+        with self._lock:
+            for mob_id in [m.id for m in self.mobs.values() if m.room is room]:
+                del self.mobs[mob_id]
+        room.started = False
+        room.reset_match()  # also clears the barricades
+        self._send_barricades(room)
+        for member in room:
+            member.is_ready = member.is_ruler
+        for member in room:
+            self._send(member, Command.UPDATE_ROOM, member)
 
     def _room_mobs(self, room: Room) -> list:
         # Snapshot under the lock: HIT_MOB can `del` from self.mobs on another
@@ -480,13 +697,15 @@ class GameServer:
 
     def _simulate_mobs(self, room: Room, dt: float) -> None:
         players = [p for p in room if p.alive]  # dead players stop attracting mobs
-        alive_bases = [_base_of(p) for p in players]  # ...and so do their bases
-        dead_bases = {_base_of(p) for p in room if not p.alive}
+        shared_base = room.has_core  # one base for everyone: nobody's base is "down"
+        alive_bases = [] if shared_base else [_base_of(p) for p in players]
+        dead_bases = (
+            set() if shared_base else {_base_of(p) for p in room if not p.alive}
+        )
         mobs = self._room_mobs(room)
         navigator = self._navigators.get(room.id)
         if navigator is None:
             return  # the room was deleted while its sim thread was between ticks
-        half_w, half_h = MOB_HIT_RECT.width / 2, MOB_HIT_RECT.height / 2
 
         # Separation: each mob is pushed away from neighbors within AVOID_RADIUS
         # so they don't stack. Computed pairwise from this tick's positions (apply
@@ -508,32 +727,34 @@ class GameServer:
                     sep_y[j] -= uy
 
         for i, mob in enumerate(mobs):
-            chasing = False  # only a player is a moving target
-            if players:
-                nearest = min(players, key=lambda p: _dist_sq(p.position, mob.position))
-                if _dist_sq(nearest.position, mob.position) < RANGE_RADIUS**2:
-                    target = nearest.position  # in range: chase the player
-                    chasing = True
-                elif mob.target_base in dead_bases:
-                    # Its base's owner is down: peel off to the nearest living base
-                    # instead of piling onto a corpse.
-                    target = min(alive_bases, key=lambda b: _dist_sq(b, mob.position))
-                else:
-                    target = mob.target_base  # keep defending its assigned base
-            else:
-                target = mob.target_base  # everyone down: fall back to spawn base
+            target, victim = self._mob_target(mob, players, alive_bases, dead_bases)
+            chasing = victim != NO_PLAYER
 
             # Unit chase direction routed around walls (none once basically on
             # target), blended with the separation push, then renormalized so
             # speed stays constant.
-            cx, cy = navigator.direction(mob.position, target, chasing)
+            # A bigger zombie (tank, boss) has a bigger box: its walls, its line of sight
+            # and its reach at the base all use it.
+            size = kind_of(mob.kind).size
+            half_w, half_h = (
+                MOB_HIT_RECT.width / 2 * size,
+                MOB_HIT_RECT.height / 2 * size,
+            )
+            route = navigator.route(mob.position, target, chasing, half_w)
+            cx, cy = route.direction
+
+            in_reach = self._attack_step(
+                room, mob, route, (target, victim), (half_w, half_h), dt
+            )
+            if in_reach:
+                continue
 
             dir_x = cx + MOB_SEPARATION * sep_x[i]
             dir_y = cy + MOB_SEPARATION * sep_y[i]
             length = math.hypot(dir_x, dir_y)
             if length > 1e-6:
                 # speed is px per 60fps-frame on the client; convert to px/second.
-                step = MOB_SPEEDS[mob.id % len(MOB_SPEEDS)] * 60 * dt
+                step = MOB_SPEEDS[mob.id % len(MOB_SPEEDS)] * mob.speed_scale * 60 * dt
                 # The grid stops the mob at walls (separation can push into them).
                 mob.position = navigator.grid.move_box(
                     mob.position,
@@ -542,7 +763,131 @@ class GameServer:
                     half_h,
                 )
 
+    def _attack_step(
+        self,
+        room: Room,
+        mob,
+        route,
+        goal: tuple[tuple, int],
+        half: tuple[float, float],
+        dt: float,
+    ) -> bool:
+        """One tick of a zombie's chase -> wind-up -> hit -> cooldown. In reach of its target
+        (a player in range, else the shared base, else a barricade in its way) the zombie
+        stands and attacks; a hit on the base or a barricade is taken off here, one on a player
+        is applied by the clients. True when the zombie is in reach (and so stands still).
+
+        A wind-up on a player holds up to ATTACK_HOLD_PLAYER (a player who fires is kicked
+        back by every shot); a new one needs ATTACK_REACH_PLAYER."""
+        (target, victim), (half_w, half_h) = goal, half
+        chasing = victim != NO_PLAYER
+        winding = mob.attack.phase == WINDUP and mob.attack.on_player
+        in_reach = (
+            self._player_in_reach(
+                target,
+                half_w,
+                half_h,
+                mob.position,
+                ATTACK_HOLD_PLAYER if winding else ATTACK_REACH_PLAYER,
+            )
+            if chasing
+            else room.has_core and self._at_core(room, mob, half_w, half_h)
+        )
+        kind = TARGET_PLAYER if chasing else TARGET_BASE
+        target_id = victim  # named in MOB_ATTACKS, so the clients hit this one
+        if not in_reach:
+            barricade_id = self._barricade_in_reach(
+                room, route, mob.position, half_w, half_h
+            )
+            if barricade_id is not None:
+                in_reach, kind, target_id = True, TARGET_BARRICADE, barricade_id
+        mob.attack_player = target_id
+        if mob.attack.update(dt * 1000, in_reach, kind):
+            self._land_hit(room, mob, kind, target_id)
+        return in_reach
+
+    @staticmethod
+    def _mob_target(mob, players, alive_bases, dead_bases) -> tuple[tuple, int]:
+        """Where a zombie heads this tick and the id of the player it chases (NO_PLAYER when
+        it heads for a base)."""
+        if not players:
+            return mob.target_base, NO_PLAYER  # everyone down: fall back to spawn base
+        nearest = min(players, key=lambda p: _dist_sq(p.position, mob.position))
+        if _dist_sq(nearest.position, mob.position) < RANGE_RADIUS**2:
+            return nearest.position, nearest.id  # in range: chase the player
+        if mob.target_base in dead_bases:
+            # Its base's owner is down: peel off to the nearest living base
+            # instead of piling onto a corpse.
+            return (
+                min(alive_bases, key=lambda b: _dist_sq(b, mob.position)),
+                NO_PLAYER,
+            )
+        return mob.target_base, NO_PLAYER  # keep defending its assigned base
+
+    @staticmethod
+    def _at_core(room: Room, mob, half_w: float, half_h: float) -> bool:
+        box = pygame.Rect(0, 0, round(2 * half_w), round(2 * half_h))
+        box.center = (round(mob.position[0]), round(mob.position[1]))
+        return room.reaches_core(box)
+
+    @staticmethod
+    def _barricade_in_reach(
+        room: Room, route, position, half_w: float, half_h: float
+    ) -> int | None:
+        """The id of the barricade in a zombie's way (`route.barricade`) when its box touches
+        it (ATTACK_REACH_BASE of slack), else None."""
+        if route.barricade is None:
+            return None
+        barricade = room.barricades.at(route.barricade)
+        if barricade is None:
+            return None
+        box = pygame.Rect(0, 0, round(2 * half_w), round(2 * half_h))
+        box.center = (round(position[0]), round(position[1]))
+        reach = box.inflate(2 * ATTACK_REACH_BASE, 2 * ATTACK_REACH_BASE)
+        return (
+            barricade.id
+            if reach.colliderect(room.barricades.tile_box(barricade.cell))
+            else None
+        )
+
+    def _land_hit(self, room: Room, mob, kind: int, target_id: int) -> None:
+        """A zombie's hit lands. On the base and on a barricade it is taken off here (a
+        barricade's new HP, or its removal, goes to the room); one on a player is applied by
+        that player's client."""
+        damage = kind_of(mob.kind).damage
+        if kind == TARGET_BASE:
+            room.damage_core(damage)
+        elif kind == TARGET_BARRICADE:
+            room.barricades.damage(target_id, damage)
+            self._send_barricades(room)
+
+    @staticmethod
+    def _player_in_reach(
+        player_position, half_w: float, half_h: float, position, reach: int
+    ) -> bool:
+        """True if a zombie's box (centered at `position`) is within `reach` px of the
+        box of a player at `player_position`."""
+        box = pygame.Rect(0, 0, round(2 * half_w), round(2 * half_h))
+        box.center = (round(position[0]), round(position[1]))
+        player = PLAYER_HIT_RECT.copy()
+        player.center = (round(player_position[0]), round(player_position[1]))
+        return box.inflate(2 * reach, 2 * reach).colliderect(player)
+
     def _broadcast_mobs(self, room: Room) -> None:
-        mobs = [(mob.id, mob.position, mob.hp) for mob in self._room_mobs(room)]
-        if mobs:
-            self._send(room, Command.UPDATE_MOBS, mobs)
+        live = self._room_mobs(room)
+        if not live:
+            return
+        self._send(
+            room, Command.UPDATE_MOBS, [(mob.id, mob.position, mob.hp) for mob in live]
+        )
+        # Every tick, even with nobody attacking: a client takes the first one as "this
+        # server decides the attacks" (an older server never sends it).
+        self._send(
+            room,
+            Command.MOB_ATTACKS,
+            [
+                (mob.id, mob.attack.code, mob.attack_player)
+                for mob in live
+                if mob.attack.code
+            ],
+        )

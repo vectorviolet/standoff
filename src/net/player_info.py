@@ -5,8 +5,24 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from net.room import Room
 
-from net.fields import MAX_HP, MAX_ID, MAX_SIZE, clean_name, is_int, is_number, is_point
-from util.constants import CHARACTER_LIST, MOB_MAX_HP
+from net.fields import (
+    MAX_HP,
+    MAX_ID,
+    MAX_SIZE,
+    clean_name,
+    is_int,
+    is_number,
+    is_point,
+    is_zombie_kind,
+)
+from gameplay.attack import NO_PLAYER, Attack
+from gameplay.zombies import kind_of
+from util.constants import (
+    ATTACK_COOLDOWN_MS,
+    CHARACTER_LIST,
+    DEFAULT_ZOMBIE_KIND,
+    MOB_MAX_HP,
+)
 
 
 def known_character(name: object) -> str:
@@ -160,7 +176,27 @@ class MobInfo:
             self.size,
             self.target_player,
         ) = mob_id, room, target_base, position, 1, target_player
-        self.hp = MOB_MAX_HP  # server-authoritative; clients display, don't decide
+        # Server-authoritative; clients display, don't decide. max_hp is what a full
+        # bar means: it grows with the wave (gameplay.waves.zombie_hp).
+        self.hp = self.max_hp = MOB_MAX_HP
+        # Which zombie type this is (util.constants.ZOMBIE_KINDS); it travels in SPAWN.
+        self.kind = DEFAULT_ZOMBIE_KIND
+        # Server and offline only (a client's zombie follows the server's positions):
+        # what the zombie's speed is multiplied by (gameplay.waves.zombie_speed_scale).
+        self.speed_scale = 1.0
+        # Server only: this zombie's attack state (see the `attack` property).
+        self._attack: Attack | None = None
+        # Server only: the player this zombie chases (NO_PLAYER: it heads for a base); sent
+        # with its attack state so the clients hit that player.
+        self.attack_player = NO_PLAYER
+
+    @property
+    def attack(self) -> Attack:
+        """Server only: the zombie's chase -> wind-up -> hit -> cooldown, made when first
+        asked, so it uses the type the zombie was given (`kind` is set after the zombie is)."""
+        if self._attack is None:
+            self._attack = Attack(kind_of(self.kind).windup_ms, ATTACK_COOLDOWN_MS)
+        return self._attack
 
     # Wire form (TypedJSONCodec). The client only needs id/position/size/target_base
     # to spawn a mob; room/target_player are server-only, so they don't cross.
@@ -174,6 +210,8 @@ class MobInfo:
             if self.target_base is not None
             else None,
             "hp": self.hp,
+            "max_hp": self.max_hp,
+            "kind": self.kind,
         }
 
     @classmethod
@@ -188,11 +226,21 @@ class MobInfo:
             _as_point(_require(data, "position")),
         )
         size = data.get("size", 1)
-        hp = data.get("hp", mob.hp)
+        # 0.2.1 sends no max_hp: a full bar is the base HP.
+        max_hp = data.get("max_hp", MOB_MAX_HP)
+        hp = data.get("hp", max_hp)
         if not is_int(size, 1, MAX_SIZE):
             raise ValueError(f"size must be a small integer, got {size!r}")
         if not is_number(hp, MAX_HP):
             raise ValueError(f"hp must be a number, got {hp!r}")
+        if not is_number(max_hp, MAX_HP) or max_hp <= 0:
+            raise ValueError(f"max_hp must be a positive number, got {max_hp!r}")
+        # 0.2.1 and the 0.3.0 servers before the types send no kind: a normal zombie.
+        kind = data.get("kind", DEFAULT_ZOMBIE_KIND)
+        if not is_zombie_kind(kind):
+            raise ValueError(f"not a zombie type: {kind!r}")
         mob.size = size
+        mob.kind = kind
         mob.hp = hp
+        mob.max_hp = max_hp
         return mob

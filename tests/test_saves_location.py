@@ -26,7 +26,7 @@ def test_packaged_game_stores_settings_in_the_user_data_folder(monkeypatch, tmp_
         monkeypatch.setenv(variable, str(tmp_path / "home"))
     monkeypatch.setattr(sys, "_MEIPASS", str(Path.cwd()), raising=False)
 
-    store = Game._make_settings_store()
+    store = Game._make_store("settings")
 
     expected = user_data_dir("standoff") / "saves"
     assert expected.parts[-3:] == ("VectorViolet", "standoff", "saves")
@@ -39,7 +39,7 @@ def test_packaged_game_stores_settings_in_the_user_data_folder(monkeypatch, tmp_
 def test_source_game_keeps_the_default_folder(monkeypatch, tmp_path):
     monkeypatch.delattr(sys, "_MEIPASS", raising=False)
 
-    store = Game._make_settings_store()
+    store = Game._make_store("settings")
 
     assert store.directory == tmp_path / "saves"  # conftest moved SaveStore's default
 

@@ -24,7 +24,9 @@ class _FakeAssets:
     """get_image returns a fresh translucent surface the HUD can scale/blend."""
 
     @staticmethod
-    def get_image(_name):
+    def get_image(name):
+        if name == "tiles_sheet":  # big enough to hold the crate's frame
+            return pygame.Surface((2000, 400), pygame.SRCALPHA)
         return pygame.Surface((64, 64), pygame.SRCALPHA)
 
 

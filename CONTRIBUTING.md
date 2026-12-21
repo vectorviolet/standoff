@@ -119,7 +119,7 @@ uv run --group dev python scripts/capture_readme.py
 ```
 
 It runs the game headless with a seeded random generator and a temporary settings folder (never the
-real one). The fight in the GIF is staged: the zombies are placed by hand on level2 and the player is
+real one). The fight in the GIF is staged: the zombies are placed by hand on the Outpost and the player is
 steered by a script. A PR that changes how the game looks reruns it and commits the changed pictures.
 The pictures stay at full 1920x1080.
 
