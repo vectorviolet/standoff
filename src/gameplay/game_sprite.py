@@ -9,6 +9,8 @@ it unchanged. Adds world-space `position`, cheap `rotate`, a draw `layer`, and a
 
 from __future__ import annotations
 
+import weakref
+
 import pygame
 from typing import cast
 from pygame.math import Vector2
@@ -18,12 +20,16 @@ from pygamine import SpriteRenderer2D
 from pygamine import load_image
 
 # Rotating a surface every frame is expensive. Quantize the angle and cache the
-# result, keyed by (source-surface identity, angle bucket). Shared across all
+# result per source surface and angle bucket. Shared across all
 # sprites — combined with the scaled-image sharing in Entity, every zombie facing
 # the same way reuses one rotated Surface, so we rotate ~(360/step) times total
 # instead of once per mob per frame.
 ROTATION_STEP_DEG = 5
-_ROTATION_CACHE: dict[tuple[int, int], pygame.Surface] = {}
+# Keyed by the surface itself, weakly: an entry goes away with its surface, so a freed surface's
+# address (id) reused by a new one can never hand it the old rotation.
+_ROTATION_CACHE: weakref.WeakKeyDictionary[
+    pygame.Surface, dict[int, pygame.Surface]
+] = weakref.WeakKeyDictionary()
 
 
 class GameSprite(GameObject):
@@ -70,11 +76,12 @@ class GameSprite(GameObject):
 
     def rotate(self, angle: float) -> None:
         bucket = int(round(angle / ROTATION_STEP_DEG)) * ROTATION_STEP_DEG
-        key = (id(self.original_image), bucket)
-        cached = _ROTATION_CACHE.get(key)
+        buckets = _ROTATION_CACHE.setdefault(self.original_image, {})
+        cached = buckets.get(bucket)
         if cached is None:
-            cached = pygame.transform.rotate(self.original_image, bucket)
-            _ROTATION_CACHE[key] = cached
+            cached = buckets[bucket] = pygame.transform.rotate(
+                self.original_image, bucket
+            )
         self.rotated_image = cached
         self.is_rotated = True
         self.rect.size = cached.get_size()
