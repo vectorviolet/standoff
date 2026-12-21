@@ -111,6 +111,11 @@ def _base_of(player: PlayerInfo) -> tuple:
     return player.base_point
 
 
+# A new connection must send a valid SET_PLAYER within this many seconds or it is closed
+# (internet scanners on a public port, abandoned connects).
+HANDSHAKE_TIMEOUT_S = 5.0
+
+
 class GameServer:
     # See Game.reraise_handler_errors.
     reraise_handler_errors = False
@@ -121,8 +126,10 @@ class GameServer:
         navigator_loader: Callable[[str], Navigator] = load_room_navigator,
         bases_loader: Callable[[str], dict[int, tuple[float, float]]] = load_room_bases,
         outpost_loader: Callable[[str], Outpost | None] = load_room_outpost,
+        handshake_timeout: float = HANDSHAKE_TIMEOUT_S,
     ) -> None:
         self._log = on_status or (lambda _msg: None)
+        self._handshake_timeout = handshake_timeout
         # Builds a room's wall navigator from its map name (swapped out in tests).
         self._load_navigator = navigator_loader
         # The map's own bases, which a room's base numbers must be taken from.
@@ -137,7 +144,12 @@ class GameServer:
         self._players_by_connection: dict[Connection, PlayerInfo] = {}
         self._connection_by_player_id: dict[int, Connection] = {}
 
+        # Players that completed the handshake (a valid SET_PLAYER): only these are
+        # counted and sent broadcasts. A connection that has not is "pending": it
+        # is in the two maps above, but not here, and is closed after
+        # `handshake_timeout` seconds.
         self.players: dict[int, PlayerInfo] = {}  # player_id : PlayerInfo
+        self._handshake_timers: dict[Connection, threading.Timer] = {}
         self.room_list: dict[int, Room] = {}  # room_id   : Room
         self.mobs: dict[int, Any] = {}
 
@@ -225,6 +237,8 @@ class GameServer:
         )
 
     def _on_connect(self, connection: Connection) -> None:
+        """A new connection is pending: it is not counted or sent anything until its
+        first message, a valid SET_PLAYER, admits it (`_admit`)."""
         with self._lock:
             self._next_player_id += 1
             player_id = self._next_player_id
@@ -235,11 +249,36 @@ class GameServer:
                 character_name=CHARACTER_LIST[0],
             )
 
-            self.players[player_id] = player
             self._players_by_connection[connection] = player
             self._connection_by_player_id[player_id] = connection
+            timer = threading.Timer(
+                self._handshake_timeout, self._expire_handshake, (connection,)
+            )
+            timer.daemon = True
+            self._handshake_timers[connection] = timer
+        timer.start()
 
-        self._log(f"{player.IP}:{player.PORT} connected as player {player_id}.")
+    def _expire_handshake(self, connection: Connection) -> None:
+        # Whoever pops the connection's timer under the lock wins: either this (the
+        # time is up) or _admit (the handshake arrived first).
+        with self._lock:
+            if self._handshake_timers.pop(connection, None) is None:
+                return
+            player = self._players_by_connection.get(connection)
+        if player is not None:
+            self._log(f"{player.IP}:{player.PORT} sent no handshake in time; closed.")
+        connection.close()  # transport's _handle will run _on_disconnect
+
+    def _admit(self, player: PlayerInfo, connection: Connection) -> None:
+        """The player's first valid SET_PLAYER arrived: count and announce them,
+        unless the handshake time ran out first (the connection is being closed)."""
+        with self._lock:
+            timer = self._handshake_timers.pop(connection, None)
+            if timer is None:
+                return
+            self.players[player.id] = player
+        timer.cancel()
+        self._log(f"{player.IP}:{player.PORT} connected as player {player.id}.")
         self._log(f"Player count is now {len(self.players)}.")
 
         self._broadcast_player_count()
@@ -251,7 +290,12 @@ class GameServer:
             if player is None:
                 return
             self._connection_by_player_id.pop(player.id, None)
-            self.players.pop(player.id, None)
+            was_counted = self.players.pop(player.id, None) is not None
+            timer = self._handshake_timers.pop(connection, None)
+        if timer is not None:
+            timer.cancel()
+        if not was_counted:
+            return  # never completed the handshake: nobody knew it was there
 
         if player.room:
             self.leave_room(player)
@@ -266,11 +310,16 @@ class GameServer:
         if player is None:
             return
 
+        pending = player.id not in self.players
         try:
             command, value = split_envelope(message)
             check_from_client(command, value, player.id)
+            if pending and command != Command.SET_PLAYER:
+                raise ValueError(f"{command} before the SET_PLAYER handshake")
         except ValueError as exc:
             self._log(f"Dropped a bad message from {player.name} ({player.id}): {exc}")
+            if pending:
+                connection.close()  # not one of our clients
             return
 
         handler = self._handlers.get(command)
@@ -290,13 +339,15 @@ class GameServer:
     # Command handlers. All share the (player, value, connection) signature so
     # _on_message can dispatch them uniformly; each ignores the args it doesn't need.
 
-    def _cmd_set_player(self, player: PlayerInfo, value, _connection) -> None:
+    def _cmd_set_player(self, player: PlayerInfo, value, connection) -> None:
         player_name, character_name = value
         # Old clients (0.2.1) announce blanks; never hold an empty name or an
         # unknown character, as the match is built from them on every client. The
         # name is shown to the whole room: no control characters, a sane length.
         player.set_name(clean_name(player_name, f"Player {player.id}"))
         player.set_character_name(known_character(character_name))
+        if player.id not in self.players:
+            self._admit(player, connection)
         self._log(f"{player.name} ({player.id}) entered the lobby.")
 
     def _cmd_join_room(self, player: PlayerInfo, value, _connection) -> None:

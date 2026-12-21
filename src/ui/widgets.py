@@ -10,6 +10,7 @@ already uses and register the surfaces via StateObject.add_surface().
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import lru_cache
 from typing import Any
 
 import pygame
@@ -23,17 +24,37 @@ _RADIUS = 25  # pill corner radius (matches the old EllipseButton)
 _DEPTH = 5  # 3D "lip" height (matches the old EllipseButton/TriangleButton)
 
 
-def _blit_centered(surf, face, text, font, text_color) -> None:
-    if not text or font is None:
+# pygame's default font is hinted: every glyph advance is a whole number of pixels, so at
+# small sizes the gaps between letters come out visibly uneven (#66). Rendering at a
+# multiple of the size and shrinking with smoothscale spaces the letters evenly.
+_SMOOTH = 4
+
+
+@lru_cache(maxsize=32)
+def _big_font(size: int) -> pygame.font.Font:
+    return pygame.font.Font(None, size * _SMOOTH)
+
+
+def render_text(text: str, size: int, color) -> pygame.Surface:
+    """`Font(None, size).render(text, True, color)` with even letter spacing."""
+    big = _big_font(size).render(text, True, color)
+    w, h = big.get_size()
+    if w == 0 or h == 0:
+        return big
+    return pygame.transform.smoothscale(big, (round(w / _SMOOTH), round(h / _SMOOTH)))
+
+
+def _blit_centered(surf, face, text, size, text_color) -> None:
+    if not text or size is None:
         return
-    ts = font.render(text, True, text_color)
+    ts = render_text(text, size, text_color)
     surf.blit(
         ts, (face.centerx - ts.get_width() / 2, face.centery - ts.get_height() / 2)
     )
 
 
 def _pill_surface(
-    size, color, pressed=False, text="", font=None, text_color=White
+    size, color, pressed=False, text="", text_size=None, text_color=White
 ) -> pygame.Surface:
     w, h = size
     surf = pygame.Surface((w, h), pygame.SRCALPHA)
@@ -43,7 +64,7 @@ def _pill_surface(
     face = down if pressed else up  # pressed => face sits low
     pygame.draw.rect(surf, color, face, 0, _RADIUS)  # raised (or pushed) face
     pygame.draw.rect(surf, Black, face, 2, _RADIUS)  # face border
-    _blit_centered(surf, face, text, font, text_color)  # label rides the face
+    _blit_centered(surf, face, text, text_size, text_color)  # label rides the face
     return surf
 
 
@@ -106,7 +127,7 @@ class ShapeButton(HoverableStateObject):
         self._hover_color = hover_color
         self._disabled_color = disabled_color
         self._text = text
-        self._font = pygame.font.Font(None, text_size) if text else None
+        self._text_size = text_size
         self._text_color = text_color
         self._is_pressed = False
         # Whether this button plays the shared click on press. Off for buttons
@@ -122,7 +143,7 @@ class ShapeButton(HoverableStateObject):
         if self._shape == "triangle":
             return _triangle_surface(self._size, color, self._rotation, pressed)
         return _pill_surface(
-            self._size, color, pressed, self._text, self._font, self._text_color
+            self._size, color, pressed, self._text, self._text_size, self._text_color
         )
 
     def _render_surfaces(self) -> None:
@@ -136,8 +157,6 @@ class ShapeButton(HoverableStateObject):
 
     def set_label(self, text: str) -> None:
         self._text = text
-        if self._font is None:
-            self._font = pygame.font.Font(None, 40)
         self._render_surfaces()
         self._renderer.set_image(self._active_surface)
 
@@ -169,6 +188,36 @@ class ShapeButton(HoverableStateObject):
         return self.enabled and super().is_clicked(event, mouse_pos)
 
 
+# Ctrl on Windows/Linux, Cmd (KMOD_META) on macOS.
+_SHORTCUT_MODS = pygame.KMOD_CTRL | pygame.KMOD_META
+_CLIPBOARD_KEYS = (pygame.K_v, pygame.K_c, pygame.K_x)
+
+
+def _clipboard_get() -> str:
+    """The clipboard text on one line, or "" when there is none or no clipboard."""
+    try:
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        text = pygame.scrap.get_text()
+    except pygame.error:
+        return ""
+    return "".join(c for c in text if c.isprintable()).strip()
+
+
+def _clipboard_put(text: str) -> None:
+    try:
+        if not pygame.scrap.get_init():
+            pygame.scrap.init()
+        pygame.scrap.put_text(text)
+    except pygame.error:
+        pass  # no clipboard here (headless, some Android builds): copy does nothing
+
+
+# Longest text a field takes unless its config says less: a huge paste would make
+# render_text allocate an enormous surface.
+DEFAULT_MAX_LENGTH = 64
+
+
 class InputObject(StateObject):
     """Single-line text input as a panel widget (ports gui/input_box.py):
     click to focus, type to edit, placeholder shown when empty + unfocused."""
@@ -180,6 +229,7 @@ class InputObject(StateObject):
         size,
         *,
         font_size=32,
+        max_length=DEFAULT_MAX_LENGTH,
         placeholder="",
         active_color=Blue,
         inactive_color=Gray,
@@ -189,8 +239,12 @@ class InputObject(StateObject):
         super().__init__(
             parent=parent, pos=pos, size=size, image_path=None, anchor=anchor
         )
-        self.font = pygame.font.Font(None, font_size)
+        self._font_size = font_size
+        self.max_length = max_length  # typing and pasting stop here
         self.text = ""
+        self._swallow = (
+            ""  # the letter of a clipboard shortcut, so TEXTINPUT can't type it
+        )
         self.placeholder = placeholder
         self.editing = False
         self._active_color = active_color
@@ -207,14 +261,29 @@ class InputObject(StateObject):
             label, color = self.text, self._text_color
         else:
             label, color = self.placeholder, self._inactive_color
-        ts = self.font.render(label, True, color)
+        ts = render_text(label, self._font_size, color)
         surf.blit(ts, (w / 2 - ts.get_width() / 2, h / 2 - ts.get_height() / 2))
         self.add_surface(None, surf)
 
     def set_text(self, text: str) -> None:
         """Set the field's contents (e.g. a default the user can edit)."""
-        self.text = text
+        self.text = text[: self.max_length]
         self._render()
+
+    def _clipboard_shortcut(self, key: int) -> None:
+        """Ctrl/Cmd + V pastes, C copies the whole field, X cuts it (there is no selection)."""
+        if key == pygame.K_v:
+            pasted = _clipboard_get()
+            if pasted:
+                self.text = (self.text + pasted)[: self.max_length]
+                self._render()
+            return
+        if not self.text:
+            return
+        _clipboard_put(self.text)
+        if key == pygame.K_x:
+            self.text = ""
+            self._render()
 
     def handle_event(self, event, mouse_pos) -> None:
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -226,10 +295,17 @@ class InputObject(StateObject):
             # Typed characters arrive here, via the OS/IME — this is what makes the
             # Android soft keyboard work (KEYDOWN.unicode is empty there). The
             # scene starts/stops text input as fields gain/lose focus.
-            self.text += event.text
+            if self._swallow and event.text.lower() == self._swallow:
+                return  # the "v" of Ctrl+V, not a typed character
+            self.text = (self.text + event.text)[: self.max_length]
             self._render()
+        elif event.type == pygame.KEYUP:
+            self._swallow = ""
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_BACKSPACE:
+            if event.mod & _SHORTCUT_MODS and event.key in _CLIPBOARD_KEYS:
+                self._swallow = chr(event.key)
+                self._clipboard_shortcut(event.key)
+            elif event.key == pygame.K_BACKSPACE:
                 self.text = self.text[:-1]
                 self._render()
             elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
@@ -283,6 +359,7 @@ def make_input_factory() -> Callable[[dict, Any], InputObject]:
             tuple(cfg["position"]),
             tuple(cfg["size"]),
             font_size=cfg.get("font_size", 32),
+            max_length=cfg.get("max_length", DEFAULT_MAX_LENGTH),
             placeholder=cfg.get("placeholder", ""),
             anchor=cfg.get("anchor", "top-left"),
         )

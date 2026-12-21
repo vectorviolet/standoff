@@ -381,6 +381,7 @@ def test_a_server_creates_the_outposts_room_with_its_base_from_the_map():
     gs = GameServer()
     conn = FakeConnection()
     gs._on_connect(conn)
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["", ""]})
 
     gs._on_message(
         conn, {"command": "!CREATE_ROOM", "value": (DEFAULT_MAP, {"1": [0, 0]})}
