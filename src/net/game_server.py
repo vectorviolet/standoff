@@ -489,10 +489,11 @@ class GameServer:
         room.set_wave_ready(player.id, value)
 
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
-        # The server owns the barricades: the client sends the tile its preview showed (its own
-        # position can be a step ahead of ours), we accept it only near the position we know,
-        # check the tile and the purse, and answer the placer with PLACE_RESULT ("" when
-        # placed). A placed one reaches the whole room, with the placer's new count.
+        # The server owns the barricades: the client sends the tile it has just finished
+        # building (#62; its own position can be a step ahead of ours), we accept it only near
+        # the position we know, check the tile and the purse, and answer the builder with
+        # PLACE_RESULT ("" when built). A built one reaches the whole room, and the builder
+        # gets their new coins.
         room = player.room
         navigator = None if room is None else self._navigators.get(room.id)
         if room is None or navigator is None or not room.started:
@@ -514,7 +515,7 @@ class GameServer:
         self._send(player, Command.PLACE_RESULT, reason)
         if not reason:
             self._send_barricades(room)
-            self._send_upgrades(room, player)
+            self._send_coins(room, player)
 
     @staticmethod
     def _player_box(position) -> pygame.Rect:

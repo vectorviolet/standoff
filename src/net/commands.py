@@ -31,8 +31,9 @@ class Command:
     # Take a weapon in hand (its name, #26). The server equips it only when the player owns it, and
     # answers with WEAPON either way (to the room when it changed, else to the sender).
     SET_WEAPON = "!SET_WEAPON"
-    # Place a carried barricade on the tile the player faces (the aim angle in degrees); the
-    # server picks the tile from the player's position, checks it and answers PLACE_RESULT.
+    # Build a barricade on a tile as (column, row), sent when the player has finished building it
+    # (#62, build mode); the server checks the tile is near the player, then the tile and the
+    # purse (BUILD_PRICE coins), and answers PLACE_RESULT.
     PLACE_BARRICADE = "!PLACE_BARRICADE"
     # Say whether the sender is ready for the next wave (True or False), only meant in the break
     # between waves. The server starts the wave at once when every living player is ready.
@@ -69,7 +70,7 @@ class Command:
     WEAPON = "!WEAPON"
     # The barricades (#49), all owned by the server: the room's complete list as (id, column,
     # row, hp), sent whenever it changes (placed, hit, broken, match reset) and to a late
-    # joiner; and the answer to a PLACE_BARRICADE ("" when placed, else the reason).
+    # joiner; and the answer to a PLACE_BARRICADE ("" when built, else the reason).
     BARRICADES = "!BARRICADES"
     PLACE_RESULT = "!PLACE_RESULT"
 

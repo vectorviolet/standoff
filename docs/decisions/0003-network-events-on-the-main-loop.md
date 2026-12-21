@@ -80,14 +80,20 @@ zombies from a thread of its own.
   because a 0.2.1 client drops a mob update that does not have exactly three values. A server that sends none
   (an older one) leaves `GameplayScene.server_attacks` false and the client decides its hits on players from
   its own view; the first `MOB_ATTACKS` switches that off.
-- The barricades (#49) are the server's: `PLACE_BARRICADE` carries the tile the client's preview showed (the client
-  picks it with `gameplay.barricades.placement_cell`), and the server takes it only when it is within
-  `PLACEMENT_REACH` (2) tiles of the player's last known position and not that tile itself (else `far`: its copy of
-  the position lags a moving client's, so the tile can't be derived there), then checks it, uses up one carried
-  barricade and answers the placer with `PLACE_RESULT`. The room hears the whole list in `BARRICADES` after every
+- The barricades (#49) are the server's: `PLACE_BARRICADE` carries the tile (column, row) a client has just finished
+  building in build mode (#62; the queue and the walk to each tile are the client's, `gameplay.building`), and the
+  server takes it only when it is within `PLACEMENT_REACH` (3) tiles of the player's last known position and not that
+  tile itself (else `far`: its copy of the position lags a moving client's, and the builder stands beside the tile),
+  then checks the tile, takes `BUILD_PRICE` coins from the purse (else `coins`) and answers the builder with
+  `PLACE_RESULT` and `COINS`. The room hears the whole list in `BARRICADES` after every
   change (placed, hit by a zombie, broken, the match ended) and a late joiner is sent it on `JOIN_GAME`; sending
   the whole list (at most 10 entries) instead of deltas means a lost or reordered message can never leave a
-  screen with a different set. What a player carries is the fifth purchase count in `UPGRADES`.
+  screen with a different set. Compatibility with older peers: the message keeps its name and shape, but #62 changed
+  what it means (a built tile paid with coins, not a carried barricade placed) and removed the barricade from
+  `SHOP_ITEMS`, so `UPGRADES` has one count fewer (six). Those builds (barricades first appeared in an unreleased
+  0.3.0 development state) are not compatible with each other: an older client's `UPGRADES` fails the new shape check
+  and the reverse, and an older server answers a new client's request with `none` (no barricade carried). No
+  released version is affected.
 - The weapons (#26) are the server's too: what a player holds is `Economy.weapon`, set by a purchase of a gun (bought
   once, equipped at once) or by `SET_WEAPON` when the player owns it. The server answers with `WEAPON` to the room
   (and to the sender alone when it refused), and a late joiner is sent every player's. `HIT_MOB` damage is cut to
@@ -154,7 +160,7 @@ question (not a shape one) that only the safety net covers.
 | `HIT_MOB` | to server | mob id, damage | `mobs` lookup, hp subtraction | integer; number above 0 and at most 1,000,000. Only the shooter's own client sends it, so the sender is who a kill pays; a mob of another room is ignored, and the damage is cut to what the sender's weapon, purchases and character's perk allow (`gameplay.economy.bullet_damage`) |
 | `BUY` | to server | item | `Room.buy`: the item's price and effect | text of 1 to 32 characters; a name that is not a shop item is answered with a refusal, not dropped |
 | `SET_WEAPON` | to server | weapon | `Economy.equip`: the weapon in hand | text of 1 to 32 characters; a name that is not a weapon the sender owns changes nothing and is answered with `WEAPON` to the sender, not dropped |
-| `PLACE_BARRICADE` | to server | tile (column, row) | `within_reach` of the position the server knows, then `Room.place_barricade` | two integers from -1 to 1000 (not bools); a tile more than 3 tiles from the sender's, or its own, is refused with `far`; answered with `PLACE_RESULT` |
+| `PLACE_BARRICADE` | to server | tile (column, row) | `within_reach` of the position the server knows, then `Room.place_barricade` (checks the tile, takes the price, builds) | two integers from -1 to 1000 (not bools); a tile more than 3 tiles from the sender's, or its own, is refused with `far`; answered with `PLACE_RESULT` |
 | `SET_WAVE_READY` | to server | ready | `WaveClock.set_ready`: the sender's flag for the break's skip | a bool (not 0 or 1); ignored outside a break, from a dead player, and before the match starts; the server alone decides when the break ends |
 | `LIST_ROOMS`, `LEAVE_ROOM`, `GET_READY`, `GET_UNREADY`, `JOIN_GAME`, `START_GAME`, `DISCONNECT` | to server | none | | the value is ignored |
 | `SET_PLAYER_COUNT` | to client | count | `str()` on a label | integer |
@@ -170,9 +176,9 @@ question (not a shape one) that only the safety net covers.
 | `WAVE` | to client | wave, break ms | the HUD's wave line and break countdown, the shop (open in a break only) | two integers: the wave 0 to 1,000,000 (the one being fought, or just cleared in a break) and the break's milliseconds left 0 to 3,600,000 (0 while a wave is fought); sent when a wave starts or ends and to a player who joins a running match |
 | `WAVE_READY` | to client | ready ids, living | the HUD's "Ready x/y" next to the break countdown | a list of at most 32 distinct player ids and an integer 0 to 32 (the living players in the match, at least as many as are listed); the client shows the count, and lights its own button when its id is listed; sent to the room when either changes (a ready, a death, a leave), `[[], 0]` once the break is over, and to a player who joins a running match; an older server sends none (the HUD then shows 0/0) |
 | `COINS` | to client | coins | the HUD's coin count, which BUY buttons are enabled | integer 0 to 1,000,000,000; sent to the player a kill or a purchase concerns (the whole room with a shared purse) and to a late joiner |
-| `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices, how many barricades they carry, which guns they own | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many; the barricade's is how many are carried, a gun's is 0 or 1); sent to the whole room on a purchase, and to a late joiner for every member |
+| `UPGRADES` | to client | player id, counts | a player's max HP, gun damage and fire rate, the shop's prices, which guns they own | integer id; one integer 0 to 100,000 per shop item (`SHOP_ITEMS` order, exactly that many; a gun's is 0 or 1); sent to the whole room on a purchase, and to a late joiner for every member |
 | `BARRICADES` | to client | list of (id, column, row, hp) | the barricade sprites, solid tiles in `walls` and the wall grid | at most 100 entries; integer id, column and row 0 to 100,000, integer HP 1 to 1,000,000; the room's complete list, so a client drops any it does not name; sent on every change and to a late joiner |
-| `PLACE_RESULT` | to client | reason | the short note under the HUD | text of at most 32 characters; "" when placed, else `none`, `map`, `base`, `wall`, `spawn`, `barricade`, `limit`, `player`, `zombie`, `far`, `dead` or `match` (an unknown one reads "Can't place it there") |
+| `PLACE_RESULT` | to client | reason | the short note under the HUD | text of at most 32 characters; "" when built, else `coins`, `map`, `base`, `wall`, `spawn`, `barricade`, `limit`, `player`, `zombie`, `far`, `dead` or `match` (an unknown one reads "Can't place it there") |
 | `WEAPON` | to client | player id, weapon | the player's pose, damage and fire rate | integer id and a weapon's name, one of `WEAPONS` (`pistol`, `machine_gun`, `shotgun`; any other value drops the message); sent to the whole room after a purchase of a gun and an accepted `SET_WEAPON`, to the sender alone after a refused one, and to a late joiner for every member |
 | `PURCHASE_RESULT` | to client | item, reason | the shop's message line | two texts of at most 32 characters; the reason is "" for a purchase made, else why not (`coins`, `break`, `full`, `unavailable`, `owned`, `unknown`; an unknown reason reads "Refused") |
 | `DISCONNECT` | to client | player id | compared with ours, player removal | integer |

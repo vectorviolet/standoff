@@ -179,8 +179,12 @@ class FakeControls:
         return self.firing
 
     @staticmethod
-    def take_place_request():
+    def take_build_request():
         return False
+
+    @staticmethod
+    def take_tap():
+        return None
 
     @staticmethod
     def take_weapon_request():

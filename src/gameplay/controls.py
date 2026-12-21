@@ -63,9 +63,11 @@ class Controls:
         """Whether the fire control is held this frame."""
         return False
 
-    # How many barricades the player carries, kept up to date by the scene (the touch button
-    # shows it).
-    barricades_carried = 0
+    # Build mode (#62), kept up to date by the scene: whether it is on (the touch build button
+    # is lit, the fire button is off and a tap off the buttons and the stick is a tile tap) and
+    # how many tiles are queued (the button shows the count).
+    build_on = False
+    build_queued = 0
     # The slot (1 to 3) of the weapon in hand, kept up to date by the scene (the touch button
     # shows it).
     weapon_slot = 1
@@ -79,10 +81,15 @@ class Controls:
         touch). Polled state (movement/aim/firing) is read separately each frame.
         """
 
-    def take_place_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
-        """True once after the barricade button was pressed (a touch backend; on desktop the
-        scene reads the E key itself)."""
+    def take_build_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
+        """True once after the build button was pressed (a touch backend; on desktop the scene
+        reads the B key itself)."""
         return False
+
+    def take_tap(self) -> tuple[float, float] | None:  # noqa: PLR6301 -- interface default, backends override
+        """The screen position of a tap made in build mode off every button and the stick, once
+        (a touch backend; on desktop the scene reads the mouse itself)."""
+        return None
 
     def take_weapon_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
         """True once after the weapon button was pressed (a touch backend; on desktop the scene
@@ -99,7 +106,8 @@ class Controls:
 
 
 class KeyboardMouseControls(Controls):
-    """Desktop backend: WASD/arrows to move, mouse to aim, left button to fire.
+    """Desktop backend: WASD/arrows to move, mouse to aim, left button to fire (the scene keeps
+    the mouse buttons from it in build mode, #62).
 
     Reads live device state through two callables the scene passes in, so it
     stays decoupled from how the app happens to store keys/mouse. The movement
@@ -180,21 +188,9 @@ class TouchControls(Controls):
         self._base_center = Vec(margin + base_r, self._h - margin - base_r)
         self._fire_r = fire_r
         self._fire_center = Vec(self._w - margin - fire_r, self._h - margin - fire_r)
-        # The barricade button sits left of the fire button: the same art, smaller, with a
-        # crate and the count on it; grayed out when the player carries none.
-        crate_r = int(fire_r * 0.7)
-        self._crate_r = crate_r
-        self._crate_center = Vec(
-            self._fire_center.x - fire_r - margin - crate_r, self._fire_center.y
-        )
-        self._crate_img = self._fit(assets.get_image("touch_fire_button"), crate_r, 190)
-        self._crate_img.fill((60, 40, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
-        crate_icon = crate_image(assets.get_image("tiles_sheet"))
-        side = int(crate_r * 1.1)
-        self._crate_icon = pygame.transform.smoothscale(crate_icon, (side, side))
-        self._count_font = pygame.font.Font(None, max(20, crate_r))
-        self._place_pending = False
-        self._crate_finger = None
+        # The build button sits left of the fire button: the same art, smaller, with a crate
+        # and the number of queued tiles on it; lit while build mode is on.
+        crate_r = self._init_build_button(assets, fire_r, margin)
         # The weapon button sits above the fire button: the same art, with the slot's number.
         weapon_r = int(fire_r * 0.7)
         self._weapon_r = weapon_r
@@ -208,7 +204,7 @@ class TouchControls(Controls):
         self._weapon_font = pygame.font.Font(None, max(24, int(weapon_r * 1.3)))
         self._weapon_pending = False
         self._weapon_finger = None
-        # The ready button (break between waves) sits above the barricade button, clear of the
+        # The ready button (break between waves) sits above the build button, clear of the
         # weapon button; only in a break.
         ready_r = int(fire_r * 0.7)
         self._ready_r = ready_r
@@ -226,8 +222,29 @@ class TouchControls(Controls):
         self._move = Vec()
         self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
         self._firing = False
+        self._from_touch = False  # the last mouse press was SDL's emulation of a touch
         self._move_finger = None  # finger id currently driving the stick
         self._fire_finger = None  # finger id currently holding fire
+
+    def _init_build_button(self, assets, fire_r: int, margin: int) -> int:
+        """The build button's geometry and art; returns its radius."""
+        crate_r = int(fire_r * 0.7)
+        self._crate_r = crate_r
+        self._crate_center = Vec(
+            self._fire_center.x - fire_r - margin - crate_r, self._fire_center.y
+        )
+        self._crate_img = self._fit(assets.get_image("touch_fire_button"), crate_r, 190)
+        self._crate_img.fill((60, 40, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        crate_icon = crate_image(assets.get_image("tiles_sheet"))
+        side = int(crate_r * 1.1)
+        self._crate_icon = pygame.transform.smoothscale(crate_icon, (side, side))
+        self._count_font = pygame.font.Font(None, max(20, crate_r))
+        self._crate_img_on = self._crate_img.copy()
+        self._crate_img_on.fill((50, 70, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        self._build_pending = False
+        self._crate_finger = None
+        self._tap: tuple[float, float] | None = None
+        return crate_r
 
     @staticmethod
     def _fit(surface, radius, opacity) -> pygame.Surface:
@@ -282,6 +299,9 @@ class TouchControls(Controls):
             self._release(event.finger_id)
         # Mouse mirror, for desktop play-testing only.
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            # On a phone SDL also emulates a mouse press for every touch; its `touch` flag
+            # keeps the tile tap from counting twice (the finger event made it already).
+            self._from_touch = bool(getattr(event, "touch", False))
             self._press("mouse", Vec(event.pos))
         elif event.type == pygame.MOUSEMOTION and event.buttons[0]:
             self._drag("mouse", Vec(event.pos))
@@ -301,13 +321,19 @@ class TouchControls(Controls):
             self._weapon_pending = True
         elif pos.distance_to(self._crate_center) <= self._crate_r:
             self._crate_finger = finger
-            self._place_pending = True
+            self._build_pending = True
         elif pos.distance_to(self._fire_center) <= self._fire_r:
-            self._fire_finger = finger
-            self._firing = True
-        elif pos.x < self._w * 0.55:  # left side claims the stick
+            if not self.build_on:  # no shooting while building
+                self._fire_finger = finger
+                self._firing = True
+        elif pos.x < self._w * 0.55 and (
+            not self.build_on
+            or pos.distance_to(self._base_center) <= self._base_r * 1.5
+        ):  # left side claims the stick (in build mode only around the stick itself)
             self._move_finger = finger
             self._update_move(pos)
+        elif self.build_on and (finger != "mouse" or not self._from_touch):
+            self._tap = (pos.x, pos.y)
 
     def _drag(self, finger, pos: Vec) -> None:
         if finger == self._move_finger:
@@ -328,9 +354,13 @@ class TouchControls(Controls):
         if finger == self._ready_finger:
             self._ready_finger = None
 
-    def take_place_request(self) -> bool:
-        pending, self._place_pending = self._place_pending, False
+    def take_build_request(self) -> bool:
+        pending, self._build_pending = self._build_pending, False
         return pending
+
+    def take_tap(self) -> tuple[float, float] | None:
+        tap, self._tap = self._tap, None
+        return tap
 
     def take_weapon_request(self) -> bool:
         pending, self._weapon_pending = self._weapon_pending, False
@@ -356,7 +386,7 @@ class TouchControls(Controls):
         window.blit(self._knob_img, self._knob_img.get_rect(center=knob_center))
         fire = self._fire_img_pressed if self._firing else self._fire_img
         window.blit(fire, fire.get_rect(center=self._fire_center))
-        self._draw_barricade_button(window)
+        self._draw_build_button(window)
         self._draw_weapon_button(window)
         if self.ready_visible:
             self._draw_ready_button(window)
@@ -374,17 +404,17 @@ class TouchControls(Controls):
         number = self._weapon_font.render(str(self.weapon_slot), True, (255, 255, 255))
         window.blit(number, number.get_rect(center=self._weapon_center))
 
-    def _draw_barricade_button(self, window) -> None:
-        carried = self.barricades_carried
-        button, icon = self._crate_img, self._crate_icon
-        if carried <= 0:  # nothing to place: grayed out
-            button, icon = button.copy(), icon.copy()
-            button.fill((110, 110, 110, 255), special_flags=pygame.BLEND_RGBA_MULT)
-            icon.fill((110, 110, 110, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    def _draw_build_button(self, window) -> None:
+        button = self._crate_img_on if self.build_on else self._crate_img
         window.blit(button, button.get_rect(center=self._crate_center))
-        window.blit(icon, icon.get_rect(center=self._crate_center))
-        count = self._count_font.render(str(carried), True, (255, 255, 255))
-        shadow = self._count_font.render(str(carried), True, (20, 20, 20))
+        window.blit(
+            self._crate_icon, self._crate_icon.get_rect(center=self._crate_center)
+        )
+        if not self.build_queued:
+            return
+        text = str(self.build_queued)
+        count = self._count_font.render(text, True, (255, 255, 255))
+        shadow = self._count_font.render(text, True, (20, 20, 20))
         spot = count.get_rect(
             bottomright=(
                 self._crate_center.x + self._crate_r,

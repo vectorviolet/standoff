@@ -3,6 +3,9 @@
 
 **Date:** 2026-12-20 · **Area:** Gameplay, network · **Issues:** [#49](https://github.com/vectorviolet/standoff/issues/49)
 
+> **Update 2026-12-21:** buying, carrying and E placement were replaced by build mode, a grid with a build queue and
+> payment when built: see [Build mode](2026-12-21-build-mode.md). This entry describes how it was first made.
+
 ## Context
 
 The owner's spec: a shop item (1 barricade for 30 coins) you carry and place with **E** on the tile you face; it

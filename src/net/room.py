@@ -7,7 +7,7 @@ import threading
 from collections.abc import Iterable
 
 from gameplay.barricades import (
-    REASON_NONE_CARRIED,
+    REASON_COINS,
     Barricades,
     Cell,
 )
@@ -17,6 +17,7 @@ from gameplay.pathfinding import Outpost
 from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
 from util.constants import (
     DEFAULT_ZOMBIE_KIND,
+    BUILD_PRICE,
     CORE_MAX_HP,
     ATTACK_REACH_BASE,
     CORE_SIZE,
@@ -198,17 +199,16 @@ class Room(list[PlayerInfo]):
         players: Iterable[pygame.Rect] = (),
         zombies: Iterable[pygame.Rect] = (),
     ) -> str:
-        """The player places one carried barricade on `cell`. Returns "" when it is placed, else
-        why not (`gameplay.barricades.REASONS`). The tile is checked first: a refusal leaves the
-        barricade in the player's hands. `players` and `zombies` are the living ones' boxes."""
+        """The player builds a barricade on `cell` and pays BUILD_PRICE for it. Returns ""
+        when it is built, else why not (`gameplay.barricades.REASONS`). The tile is checked
+        first, then the purse: a refusal costs nothing. `players` and `zombies` are the living
+        ones' boxes."""
         with self.barricades.lock:
-            if economy.bought(self.economy.counts(player_id), "barricade") <= 0:
-                return REASON_NONE_CARRIED
             reason = self.barricades.refusal(cell, players, zombies)
             if reason:
                 return reason
-            if not self.economy.use(player_id, "barricade"):
-                return REASON_NONE_CARRIED
+            if not self.economy.charge(player_id, BUILD_PRICE["barricade"]):
+                return REASON_COINS
             self.barricades.add(cell)
         return ""
 

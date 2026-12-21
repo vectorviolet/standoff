@@ -217,16 +217,22 @@ ATTACK_LUNGE = (
     10  # px a normal zombie's sprite slides forward by the end of the wind-up
 )
 
-# Barricades (#49): bought in the shop (SHOP_BASE_PRICE), carried, and placed with E on the tile
-# you face. They block players and zombies (a bullet flies over them). A zombie attacks one only
+# Barricades (#49): built from a grid with the build queue (#62), paid when each is built
+# (BUILD_PRICE). They block players and zombies (a bullet flies over them). A zombie attacks one only
 # when it is in its way (see Navigator.route), from flush against it (ATTACK_REACH_BASE), with the
 # attack state of #52: the zombie type's own damage per hit.
 BARRICADE_HP = 300
 BARRICADE_MAX = 10  # at most this many in a room at once
 # A barricade whose HP is full shows no bar; a damaged one shows this bar over its tile (px).
 BARRICADE_BAR_SIZE = (44, 7)
-# The barricade preview (E once) goes away by itself when E isn't pressed again within this.
-BARRICADE_PREVIEW_MS = 3000
+
+# Build mode (#62): a building costs this many coins, paid when it is built, never when it is
+# queued. The keys of a building are its kind's name; only barricades so far.
+BUILD_PRICE = {"barricade": 30}
+BUILD_TIME_MS = 1000  # standing next to the tile, a building takes this long
+# A tile with a player or a zombie on it can't be built on yet: the builder waits this long for
+# it to clear, then skips the tile.
+BUILD_WAIT_MS = 2000
 
 # Waves, coins and the shop between waves (#47). Every number of the wave loop is here: the
 # balance is the owner's to tune.
@@ -254,7 +260,6 @@ SHOP_ITEMS = (
     "damage",
     "fire_rate",
     "max_hp",
-    "barricade",
     "machine_gun",
     "shotgun",
 )
@@ -265,14 +270,10 @@ SHOP_BASE_PRICE = {
     "damage": 50,
     "fire_rate": 50,
     "max_hp": 40,
-    "barricade": 30,
     "machine_gun": 150,
     "shotgun": 200,
 }
 SHOP_PRICE_GROWTH = 0.2
-# Items you carry and use up (#49), not upgrades: the price never rises, and the item's slot in
-# a player's purchase counts is how many they carry now (a purchase adds one, using one takes one).
-SHOP_CONSUMABLES = ("barricade",)
 # Items bought once (#26): a weapon. The item's slot in a player's purchase counts is 0 or 1, and a
 # second purchase is refused.
 SHOP_ONE_TIME = ("machine_gun", "shotgun")
