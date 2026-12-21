@@ -13,6 +13,7 @@ lives on Game and is read through self.game.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from util.constants import (
@@ -687,7 +688,7 @@ class GameplayScene(Scene):
                 sum(1 for mob in self.mobs if mob.alive),
             )
             self.set_wave(waves.wave, math.ceil(waves.break_left_ms))
-            self.set_ready_count(*self._room.ready_status())
+            self.set_ready(*self._room.ready_status())
             if self.core_rect is not None:
                 self._room.survived_ms += self.game.clock.get_time()
                 if self._room.core_destroyed:
@@ -1154,10 +1155,13 @@ class GameplayScene(Scene):
         if not self.in_break:
             self.close_shop()
             self.local_ready = False
+            self.ready_count = self.ready_total = 0
 
-    def set_ready_count(self, ready: int, total: int) -> None:
-        """How many of the `total` living players are ready to skip the break."""
-        self.ready_count, self.ready_total = ready, total
+    def set_ready(self, ready_ids: Collection[int], total: int) -> None:
+        """Who is ready to skip the break (player ids), of the `total` living players. This
+        player's own ready (the lit button) is whether the server lists them."""
+        self.ready_count, self.ready_total = len(ready_ids), total
+        self.local_ready = self._info.id in ready_ids
 
     def toggle_ready(self) -> None:
         """N (or the touch button): mark this player ready for the next wave, or take it back.
@@ -1165,12 +1169,13 @@ class GameplayScene(Scene):
         offline the one player's ready starts the wave on the next update."""
         if not self.in_break or not self.player.alive:
             return
-        self.local_ready = not self.local_ready
+        wanted = not self.local_ready
         if self.game.mode == Mode.ONLINE:
-            self.game.client.send(Command.SET_WAVE_READY, self.local_ready)
+            # The lit button and the count are the server's word (WAVE_READY), not our guess.
+            self.game.client.send(Command.SET_WAVE_READY, wanted)
         else:
-            self._room.set_wave_ready(self._info.id, self.local_ready)
-            self.set_ready_count(*self._room.ready_status())
+            self._room.set_wave_ready(self._info.id, wanted)
+            self.set_ready(*self._room.ready_status())
 
     def set_coins(self, coins: int) -> None:
         self.coins = coins

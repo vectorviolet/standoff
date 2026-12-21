@@ -236,10 +236,12 @@ def _check_wave_loop_from_server(command: str, value: Any) -> None:
         _need(
             isinstance(value, (list, tuple))
             and len(value) == 2
-            and is_int(value[0], 0, MAX_BASES)
+            and isinstance(value[0], (list, tuple))
+            and len(value[0]) <= MAX_BASES
+            and all(is_int(player_id) for player_id in value[0])
             and is_int(value[1], 0, MAX_BASES)
-            and value[0] <= value[1],
-            "WAVE_READY needs (ready players, living players)",
+            and len(set(value[0])) == len(value[0]) <= value[1],
+            "WAVE_READY needs (ids of the ready players, how many are living)",
         )
     elif command == Command.UPGRADES:
         _need(

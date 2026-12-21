@@ -87,6 +87,9 @@ class PlayerInfo:
         # to steer mobs toward players. Seeded to the spawn base by Room.add_player.
         self.position = (0, 0)
         self.alive = True  # client reports this; mobs ignore dead players
+        # Server only: whether the player is in the running match. One who joined the room of a
+        # match in progress is not until JOIN_GAME, so they don't hold up the wave skip.
+        self.in_match = True
 
         # Room membership — populated by Room.add_player(), cleared by
         # Room.remove_player(). PlayerInfo just holds the back-ref; the room owns

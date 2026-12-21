@@ -206,7 +206,7 @@ class FakeGame:
             base_number=1,
             room=SimpleNamespace(
                 update=Spy(),
-                ready_status=lambda: (0, 0),
+                ready_status=lambda: ((), 0),
                 waves=SimpleNamespace(wave=0, break_left_ms=0.0),
                 economy=SimpleNamespace(earn=lambda player_id, amount: amount),
             ),

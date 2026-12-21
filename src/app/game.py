@@ -520,7 +520,7 @@ class Game(Application):
 
     def _on_wave_ready(self, value) -> None:
         if self.gameplay:
-            self.gameplay.set_ready_count(value[0], value[1])
+            self.gameplay.set_ready(value[0], value[1])
 
     def _on_coins(self, value) -> None:
         if self.gameplay:

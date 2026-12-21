@@ -366,11 +366,12 @@ class GameServer:
         if room is None:
             return
         if room.started:
+            player.in_match = True
             self._send(player, Command.START_GAME)
             if room.has_core:
                 self._send(player, Command.BASE_HP, room.core_hp)
             self._send_wave(room, player)
-            self._send(player, Command.WAVE_READY, list(room.ready_status()))
+            self._send(player, Command.WAVE_READY, self._ready_message(room))
             self._send(player, Command.COINS, room.economy.balance(player.id))
             for mate in room:
                 self._send_upgrades(room, mate, player)
@@ -554,6 +555,11 @@ class GameServer:
             [player.id, room.economy.weapon(player.id)],
         )
 
+    @staticmethod
+    def _ready_message(room: Room) -> list:
+        ids, living = room.ready_status()
+        return [list(ids), living]
+
     def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:
         waves = room.waves
         self._send(
@@ -656,7 +662,7 @@ class GameServer:
         # render/interpolate between these snapshots; they don't run mob AI. One
         # tick per broadcast (clients interpolate, so a faster sim buys nothing).
         last = time.time()
-        ready_sent = (0, 0)  # the last WAVE_READY the room was told
+        ready_sent: tuple[tuple[int, ...], int] = ((), 0)  # what the room was last told
         while room.id in self.room_list:
             time.sleep(MOB_SYNC_INTERVAL)
             now = time.time()
@@ -670,7 +676,9 @@ class GameServer:
                 ready_now = room.ready_status()
                 if ready_now != ready_sent:
                     ready_sent = ready_now
-                    self._send(room, Command.WAVE_READY, list(ready_sent))
+                    self._send(
+                        room, Command.WAVE_READY, [list(ready_sent[0]), ready_sent[1]]
+                    )
                 hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)
