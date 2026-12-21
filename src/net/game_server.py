@@ -354,7 +354,12 @@ class GameServer:
             return  # a match is on: a second sim thread would double every zombie's step
         room.reset_match()
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
-        self._send(room, Command.START_GAME)
+        # Exactly the members who get START_GAME are in the match. A JOIN_ROOM handled after this
+        # snapshot joins a started room and waits for JOIN_GAME; one handled before it is in it.
+        members = list(room)
+        for member in members:
+            member.in_match = True
+        self._send(members, Command.START_GAME)
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
 
     def _cmd_join_game(self, player: PlayerInfo, _value, _connection) -> None:
@@ -395,6 +400,8 @@ class GameServer:
         player.position = value[1]
         player.alive = value[3] if len(value) > 3 else True
         room = player.room
+        if room is not None and room.started:
+            player.in_match = True  # a client that reports its play is in the match
         if room is None:
             return  # not in a room: nobody to relay to
         self._send(room, Command.UPDATE_PLAYER, value)
@@ -478,6 +485,7 @@ class GameServer:
         room = player.room
         if room is None or not room.started:
             return
+        player.in_match = True  # a client that asks to skip is in the match
         room.set_wave_ready(player.id, value)
 
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:

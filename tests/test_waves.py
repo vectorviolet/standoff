@@ -867,6 +867,57 @@ def test_a_member_still_in_the_lobby_does_not_block_the_break():
     assert room.waves.wave == 2  # the two in the match were enough
 
 
+def test_a_member_who_joins_while_the_match_starts_is_in_it(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host = _connect(gs)
+    gs._on_message(
+        host, {"command": "!CREATE_ROOM", "value": ("map", {1: (1, 1), 2: (2, 2)})}
+    )
+    room = gs.room_list[1]
+    joiner = _connect(gs)
+
+    class JoinsRightAfterStarted(type(room)):  # type: ignore[misc]
+        """A JOIN_ROOM handled right after `started` is set, before START_GAME goes out."""
+
+        @property
+        def started(self):
+            return self.__dict__["started"]
+
+        @started.setter
+        def started(self, value):
+            self.__dict__["started"] = value
+            if value:
+                gs._on_message(joiner, {"command": "!JOIN_ROOM", "value": 1})
+
+    room.__class__ = JoinsRightAfterStarted
+    monkeypatch.setattr(gs, "handle_room", lambda r: None)
+    gs._on_message(host, {"command": "!START_GAME", "value": None})
+
+    assert joiner.last_with(Command.START_GAME) is not None  # they got START_GAME...
+    assert all(p.in_match for p in room)  # ...and count as in the match
+    _in_break(room)
+    assert room.ready_status()[1] == 2
+
+
+def test_a_member_who_plays_without_join_game_is_in_the_match_on_their_first_message():
+    gs = make_server(outpost=OUTPOST)
+    host, _guest, room = _match(gs)
+    late = _connect(gs)
+    gs._on_message(late, {"command": "!JOIN_ROOM", "value": 1})
+    player = gs._players_by_connection[late]
+    assert not player.in_match
+    _in_break(room)
+
+    gs._on_message(late, {"command": Command.SET_WAVE_READY, "value": True})
+
+    assert player.in_match and room.ready_status() == ((player.id,), 3)
+    player.in_match = False
+    gs._on_message(
+        late, {"command": "!UPDATE_PLAYER", "value": [player.id, [1, 1], 0, True]}
+    )
+    assert player.in_match
+
+
 def test_join_game_puts_a_late_member_in_the_match_and_the_count():
     gs = make_server(outpost=OUTPOST)
     host, _guest, room = _match(gs)
