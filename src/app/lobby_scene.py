@@ -34,6 +34,12 @@ from util.constants import (
 # rooms are reported in the status line.
 BROWSER_ROWS = 4
 
+# Key repeat while a text field is focused: (delay, interval) in milliseconds.
+KEY_REPEAT = (400, 35)
+
+# How long the lobby waits for a connect: a playit.gg tunnel needs several seconds.
+CONNECT_TIMEOUT_MS = 10_000
+
 # Esc/back on these pages always opens the same page.
 BACK_TARGETS = {
     "player_menu": "main_menu",
@@ -397,11 +403,23 @@ class LobbyScene(Scene):
         if focused is not None:
             if not self._text_input_on:
                 pygame.key.start_text_input()
+                pygame.key.set_repeat(*KEY_REPEAT)  # hold a key or Backspace to repeat
                 self._text_input_on = True
             pygame.key.set_text_input_rect(focused.rect)
         elif self._text_input_on:
-            pygame.key.stop_text_input()
-            self._text_input_on = False
+            self._stop_text_input()
+
+    def on_exit(self) -> None:
+        """Leaving the lobby for a match: no field may keep key repeat switched on."""
+        if self._text_input_on:
+            self._stop_text_input()
+
+    def _stop_text_input(self) -> None:
+        # Key repeat is a global pygame setting; the match must see one KEYDOWN per press
+        # (E/N/B toggles would flicker otherwise), so it is off whenever no field is focused.
+        pygame.key.stop_text_input()
+        pygame.key.set_repeat(0)
+        self._text_input_on = False
 
     def draw(self) -> None:
         self.game.window.fill(BACKGROUND_COLORS["menu"])
@@ -609,7 +627,7 @@ class LobbyScene(Scene):
         """Arm the async-connect poll. HOST and CONNECT both converge on the
         server lobby once the dial lands."""
         self._connecting = True
-        self._connect_deadline = pygame.time.get_ticks() + 4000
+        self._connect_deadline = pygame.time.get_ticks() + CONNECT_TIMEOUT_MS
 
     def _poll_connection(self) -> None:
         # Connecting is off-thread, so watch is_connected for the result and give
@@ -628,6 +646,9 @@ class LobbyScene(Scene):
                 self.open_panel("server_lobby_menu")
         elif pygame.time.get_ticks() > self._connect_deadline:
             self._connecting = False
+            # Really cancel: a dial that lands after the deadline must not leave a
+            # connected client behind a "Could not connect" page (Game._dial drops it).
+            self.game.disconnect_from_server()
             self._set_server_status("Could not connect", Red)
 
     def _set_server_status(self, text: str, color) -> None:

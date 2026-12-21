@@ -428,6 +428,7 @@ class Game(Application):
         self.client.send(Command.LEAVE_ROOM)
 
     def start(self) -> None:
+        self.lobby.on_exit()
         self.gameplay = GameplayScene(self)
         self.active_scene = self.gameplay
 

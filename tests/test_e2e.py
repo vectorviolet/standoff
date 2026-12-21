@@ -35,6 +35,9 @@ def _client(port) -> tuple[BaseClient, queue.Queue]:
     # Must match GameServer's codec — both come from net.wire, which is the point.
     client = BaseClient(on_message=inbox.put, protocol=make_protocol())
     assert client.connect(("127.0.0.1", port))
+    client.send(
+        "!SET_PLAYER", ["", ""]
+    )  # the handshake: until then the server ignores us
     return client, inbox
 
 
@@ -101,6 +104,61 @@ def test_disconnect_decrements_server_player_count(free_port):
 
     b.disconnect()
     gs.close()
+
+
+def _guest_joins_server(guest, host, both, port) -> bool:
+    """Dial like the lobby does: its poll sends the SET_PLAYER handshake once connected."""
+    guest.connect_to_server("127.0.0.1", port)
+    guest.lobby._begin_connect()
+    return both(lambda: len(host.server.players) == 2)
+
+
+def _raw_socket(port):
+    import socket
+
+    sock = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+    return sock
+
+
+def test_strangers_on_the_port_are_not_counted_and_are_closed(free_port):
+    """#67: internet scanners on a public tunnel port counted as players."""
+    import struct
+
+    gs = GameServer(handshake_timeout=0.3)
+    start_in_thread(gs.serve, ("127.0.0.1", free_port))
+    assert wait_until(lambda: gs.is_running)
+    client, inbox = _client(free_port)
+    silent = _raw_socket(free_port)
+    garbage = _raw_socket(free_port)
+    garbage.sendall(struct.pack("!I", 5) + b"\xff\xfe\x00\x01\x02")  # not JSON
+    http = _raw_socket(free_port)
+    http.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")  # a scanner's probe
+
+    try:
+        assert wait_until(lambda: len(gs.players) == 1)
+        # Garbage is dropped at once, the silent one after the timeout.
+        assert wait_until(lambda: len(gs._players_by_connection) == 1, timeout=3.0)
+        assert len(gs.players) == 1
+        assert _get_until(inbox, "!SET_PLAYER_COUNT")["value"] == 1
+        silent.settimeout(2.0)
+        assert silent.recv(10) == b""  # the server closed it
+    finally:
+        for sock in (silent, garbage, http):
+            sock.close()
+        client.disconnect()
+        gs.close()
+
+
+def test_a_hostname_in_the_ip_field_connects(free_port):
+    gs = _serve(free_port)
+    client = BaseClient(on_message=lambda _m: None, protocol=make_protocol())
+    try:
+        assert client.connect(("localhost", free_port))
+        client.send("!SET_PLAYER", ["Host", "robot"])
+        assert wait_until(lambda: len(gs.players) == 1)
+    finally:
+        client.disconnect()
+        gs.close()
 
 
 def _hosting_game(free_port, monkeypatch):
@@ -205,8 +263,7 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
         host.lobby.create_room(DEFAULT_MAP)
         assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
         guest.lobby.set_player("Bob", "robot")
-        guest.connect_to_server("127.0.0.1", free_port)
-        assert both(lambda: guest.client.is_connected)
+        assert _guest_joins_server(guest, host, both, free_port)
         guest.lobby.join_room(1)
         assert both(
             lambda: (
@@ -278,8 +335,7 @@ def _outpost_match(free_port, monkeypatch):
         host.lobby.create_room(DEFAULT_MAP)
         assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
         guest.lobby.set_player("Bob", "robot")
-        guest.connect_to_server("127.0.0.1", free_port)
-        assert both(lambda: guest.client.is_connected)
+        assert _guest_joins_server(guest, host, both, free_port)
         guest.lobby.join_room(1)
         assert both(
             lambda: (

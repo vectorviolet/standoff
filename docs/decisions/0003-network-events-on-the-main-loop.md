@@ -61,6 +61,12 @@ zombies from a thread of its own.
   on every new connection; the server's first `UPDATE_ROOM` replaces `player_info` and used to blank them
   (#40). The server never holds a blank name or an unknown character (`Player <id>`, the first of
   `CHARACTER_LIST`), and a `PlayerInfo` decoded with an unknown character gets the default one.
+- A connection is not a player until it says so (#67): `GameServer._on_connect` only makes it pending, and its 
+  first message must be a valid `SET_PLAYER`, which counts it (`players`, `SET_PLAYER_COUNT`) and sends it its 
+  `UPDATE_ROOM`. Anything else first, undecodable data, or 5 seconds of silence closes it; a pending connection 
+  that drops is forgotten without a broadcast. Every client already announces itself first (the lobby's poll), 
+  so 0.2.1 clients keep working. The lobby waits 10 seconds for a connect and on timeout cancels the attempt 
+  (`disconnect_from_server`, which makes `Game._dial` drop a late success).
 - Handlers run on the main thread, so a message for a match that is over finds `gameplay` set to `None` and
   does nothing.
 - The wave loop (#47) is the server's: `Room` holds the match's `WaveClock` and `Economy`, `handle_room`

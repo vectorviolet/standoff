@@ -5,13 +5,15 @@ the transport would call (_on_connect / _on_message / _on_disconnect) and assert
 on what it sends back via a FakeConnection. Fast, deterministic, no threads.
 """
 
+import time
+
 import pytest
 
 from gameplay.pathfinding import NavGrid, Navigator
 from net.game_server import GameServer
 from net.player_info import MobInfo
 from util.constants import CHARACTER_LIST, RANGE_RADIUS
-from _util import FakeConnection
+from _util import FakeConnection, wait_until
 
 
 def make_server(walls=(), bases=None, outpost=None) -> GameServer:
@@ -26,7 +28,14 @@ def make_server(walls=(), bases=None, outpost=None) -> GameServer:
 
 
 def _connect(gs: GameServer) -> FakeConnection:
-    """Register a fresh fake client and return its connection."""
+    """Register a fresh fake client, past the SET_PLAYER handshake, and return its connection."""
+    conn = _connect_pending(gs)
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["", ""]})
+    return conn
+
+
+def _connect_pending(gs: GameServer) -> FakeConnection:
+    """A connection that has not sent its SET_PLAYER yet."""
     conn = FakeConnection()
     gs._on_connect(conn)
     return conn
@@ -38,6 +47,121 @@ def _host_in_room(gs: GameServer, base_points=None) -> FakeConnection:
     base_points = base_points or {0: (0, 0), 1: (10, 10)}
     gs._on_message(conn, {"command": "!CREATE_ROOM", "value": ("map", base_points)})
     return conn
+
+
+def test_a_new_connection_is_not_counted_or_sent_anything_until_it_says_who_it_is():
+    gs = make_server()
+    conn = _connect_pending(gs)
+
+    assert len(gs.players) == 0
+    assert conn.sent == []
+
+
+def test_a_pending_connection_does_not_change_the_count_others_see():
+    gs = make_server()
+    real = _connect(gs)
+    real.sent.clear()
+
+    _connect_pending(gs)
+    _connect_pending(gs)
+
+    assert len(gs.players) == 1
+    assert real.sent == []  # no count broadcast for a stranger
+
+
+def test_the_handshake_counts_the_player_and_tells_everyone():
+    gs = make_server()
+    first = _connect(gs)
+    first.sent.clear()
+    conn = _connect_pending(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Bob", "robot"]})
+
+    assert len(gs.players) == 2
+    assert first.last_with("!SET_PLAYER_COUNT")["value"] == 2
+    assert conn.last_with("!SET_PLAYER_COUNT")["value"] == 2
+    assert "!UPDATE_ROOM" in conn.commands()
+
+
+def test_a_second_set_player_renames_without_counting_twice():
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Again", "robot"]})
+
+    assert len(gs.players) == 1
+    assert gs._players_by_connection[conn].name == "Again"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"command": "!LIST_ROOMS"},  # a real command, but before the handshake
+        {"command": "!DISCONNECT"},
+        {"command": "!SET_PLAYER", "value": "not a pair"},  # invalid handshake
+        {"command": "!NO_SUCH_COMMAND", "value": 1},
+        "not even an envelope",
+    ],
+)
+def test_a_pending_connection_that_sends_anything_but_a_valid_handshake_is_closed(
+    message,
+):
+    gs = make_server()
+    conn = _connect_pending(gs)
+
+    gs._on_message(conn, message)
+
+    assert conn.is_open is False
+    assert len(gs.players) == 0
+    assert conn.sent == []
+
+
+def test_a_pending_connection_that_drops_is_forgotten_without_a_broadcast():
+    gs = make_server()
+    real = _connect(gs)
+    pending = _connect_pending(gs)
+    real.sent.clear()
+
+    gs._on_disconnect(pending)
+
+    assert len(gs.players) == 1
+    assert real.sent == []
+    assert pending not in gs._players_by_connection
+    assert gs._connection_by_player_id.keys() == {gs._players_by_connection[real].id}
+    assert gs._handshake_timers.keys() == set()
+
+
+def test_a_dropped_player_is_removed_from_the_count_others_see():
+    gs = make_server()
+    first = _connect(gs)
+    second = _connect(gs)
+    first.sent.clear()
+
+    gs._on_disconnect(second)
+
+    assert len(gs.players) == 1
+    assert first.last_with("!SET_PLAYER_COUNT")["value"] == 1
+
+
+def test_a_connection_that_sends_nothing_is_closed_after_the_timeout():
+    gs = GameServer(handshake_timeout=0.05)
+    conn = FakeConnection()
+    gs._on_connect(conn)
+
+    assert wait_until(lambda: not conn.is_open)
+    assert len(gs.players) == 0
+
+
+def test_a_player_who_shakes_hands_in_time_is_not_closed():
+    gs = GameServer(handshake_timeout=0.2)
+    conn = FakeConnection()
+    gs._on_connect(conn)
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Al", "robot"]})
+
+    time.sleep(0.4)  # well past the timeout
+
+    assert conn.is_open
+    assert len(gs.players) == 1
 
 
 def test_connect_registers_player_and_announces_count():

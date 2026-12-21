@@ -143,6 +143,17 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Text fields repeat a held key and Backspace, and take Ctrl+V (Cmd+V on macOS) to paste, Ctrl+C to copy the whole
+  field and Ctrl+X to cut it (#66). Key repeat is on only while a field is focused, so the match still sees one key
+  press at a time. Letters in the fields and on the buttons are spaced evenly: the hinted font put whole-pixel gaps
+  between letters, which showed in long text such as a playit.gg address; the text is now drawn larger and scaled down.
+- The online player count counts only players that said who they are (#67). A connection must send its SET_PLAYER
+  within 5 seconds, or it is closed, and so is one that sends anything else first or undecodable data; internet
+  scanners on a public tunnel port no longer show up as "34 Players are Online". Older clients still work: they all
+  send SET_PLAYER first.
+- Connecting waits 10 seconds instead of 4 (a tunnel is slow), and on "Could not connect" the attempt is really
+  canceled, so a connection that lands late can't leave the game connected behind that message (#67). A host name in
+  the IP field connects.
 - The boss no longer turns into a bullet sprite when it faces 135 degrees (#60). The rotated-image cache was keyed by a
   surface's `id()`, so a new surface that got a dead bullet's address was shown that bullet's rotation. It now keys by
   the surface itself (weakly), and all bullets share one image.

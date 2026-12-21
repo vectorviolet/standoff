@@ -44,6 +44,9 @@ class FakeLobby:
         self.calls = []
         self.panel_manager = SimpleNamespace(current_panel="main_menu")
 
+    def on_exit(self):
+        self.calls.append(("on_exit",))
+
     def open_panel(self, tab):
         self.calls.append(("open_panel", tab))
         self.panel_manager.current_panel = tab
@@ -401,6 +404,7 @@ def test_start_builds_and_activates_a_gameplay_scene(monkeypatch):
 
     assert game.gameplay is fake_scene
     assert game.active_scene is fake_scene
+    assert ("on_exit",) in game.lobby.calls  # the lobby lets go of key repeat
 
 
 # ── message dispatch ─────────────────────────────────────────────────────────
