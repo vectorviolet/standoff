@@ -44,6 +44,10 @@ def make_controls(*, size, assets, get_keys, get_mouse_pos) -> Controls:
     return KeyboardMouseControls(get_keys, get_mouse_pos)
 
 
+# Mouse events SDL makes up for every touch carry `touch=True`.
+_MOUSE_EVENTS = (pygame.MOUSEBUTTONDOWN, pygame.MOUSEMOTION, pygame.MOUSEBUTTONUP)
+
+
 class Controls:
     """Interface the local Player reads each frame. One instance per session.
 
@@ -222,7 +226,6 @@ class TouchControls(Controls):
         self._move = Vec()
         self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
         self._firing = False
-        self._from_touch = False  # the last mouse press was SDL's emulation of a touch
         self._move_finger = None  # finger id currently driving the stick
         self._fire_finger = None  # finger id currently holding fire
 
@@ -291,6 +294,8 @@ class TouchControls(Controls):
     # --- input ---
 
     def handle_event(self, event) -> None:
+        if event.type in _MOUSE_EVENTS and getattr(event, "touch", False):
+            return  # SDL's emulation of a touch: the finger event has been handled already
         if event.type == pygame.FINGERDOWN:
             self._press(event.finger_id, self._finger_pos(event))
         elif event.type == pygame.FINGERMOTION:
@@ -299,9 +304,6 @@ class TouchControls(Controls):
             self._release(event.finger_id)
         # Mouse mirror, for desktop play-testing only.
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            # On a phone SDL also emulates a mouse press for every touch; its `touch` flag
-            # keeps the tile tap from counting twice (the finger event made it already).
-            self._from_touch = bool(getattr(event, "touch", False))
             self._press("mouse", Vec(event.pos))
         elif event.type == pygame.MOUSEMOTION and event.buttons[0]:
             self._drag("mouse", Vec(event.pos))
@@ -332,7 +334,7 @@ class TouchControls(Controls):
         ):  # left side claims the stick (in build mode only around the stick itself)
             self._move_finger = finger
             self._update_move(pos)
-        elif self.build_on and (finger != "mouse" or not self._from_touch):
+        elif self.build_on:
             self._tap = (pos.x, pos.y)
 
     def _drag(self, finger, pos: Vec) -> None:

@@ -13,10 +13,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the fire button on Android, lit while on) turns build mode on: a grid shows on the map, a see-through crate follows
   the mouse (red where the tile is refused: the base, a wall, a player spawn tile, another or a queued barricade,
   off the map, or the room's cap of 10 counting the queue), and the gun is off. Left click queues a tile (its ghost
-  shows its order number), right click takes a queued tile out, Esc leaves build mode and keeps the queue; on Android
+  shows its order number), right click takes a queued tile out, Esc (or B again) leaves build mode, and the character keeps walking and building the queue with the gun back in hand; on Android
   a tap on a tile queues it and a tap on a queued one removes it. The player then walks to each queued tile in order
   by itself (round walls and crates), stands beside it, builds it in 1 s (a small progress bar) and goes on. Moving by
-  hand stops the walk; turning build mode off and on again (B twice) resumes it. The 30 coins (`BUILD_PRICE`) are
+  hand stops the walk, and turning build mode on with B resumes it. The 30 coins (`BUILD_PRICE`) are
   paid when a barricade is built, not when it is queued; a tile that has become refused, unaffordable or unreachable
   is skipped with a short note (a player or zombie on the tile is waited for 2 s first). The shop no longer sells
   barricades (so its rows are numbered 1 to 6) and **Tab** now opens it (B is build mode). Online the client sends

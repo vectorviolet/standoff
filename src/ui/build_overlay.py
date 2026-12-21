@@ -49,10 +49,12 @@ class BuildOverlay:
         tile: int,
         map_cells: Cell,
         cursor: tuple[Cell, bool] | None,
+        show_grid: bool = True,
     ) -> None:
         """`map_cells` is the map's size in tiles; `cursor` the tile under the mouse and
         whether it is refused (None: no cursor, as on a phone)."""
-        self._draw_grid(window, camera, tile, map_cells)
+        if show_grid:
+            self._draw_grid(window, camera, tile, map_cells)
         for number, order in enumerate(session.queue, 1):
             rect = camera.apply(self._tile_rect(order.cell, tile))
             window.blit(self._ghost, rect)

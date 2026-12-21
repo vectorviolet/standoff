@@ -234,6 +234,7 @@ class GameplayScene(Scene):
         self._notice_until = 0  # pygame ticks
         # Build mode (#62): the queue of tiles to build and the walk through it.
         self.build = BuildSession()
+        self._mirror_grid: NavGrid | None = None  # see `_walk_grid`
         self._build_overlay: BuildOverlay | None = None
 
     def _bind_barricade_rules(self) -> None:
@@ -645,6 +646,7 @@ class GameplayScene(Scene):
             self._respawn_secs_shown = -1
             self.close_shop()
             self.build.leave()  # a downed player builds nothing; the queue goes with them
+            self.build.stop_working()
             self.build.queue.clear()
             self.player.auto_move = Vec()
         self._was_alive = self.player.alive
@@ -1111,6 +1113,7 @@ class GameplayScene(Scene):
             return  # already over (a repeated message)
         self._game_over_ms = survived_ms
         self.build.leave()
+        self.build.stop_working()
         self.player.auto_move = Vec()
         self.core_hp = 0
         self.player.is_shooting = False
@@ -1214,7 +1217,7 @@ class GameplayScene(Scene):
 
     def open_shop(self) -> None:
         if self.in_break and self.player.alive and not self._paused:
-            self.build.leave()  # the shop and build mode are one at a time
+            self.build.leave()  # the shop and build mode are one at a time (the walk waits)
             self.shop_open = True
             self._shop.set_message("", True)
             self._refresh_shop()
@@ -1262,9 +1265,27 @@ class GameplayScene(Scene):
         self.player.auto_move = Vec()
 
     def leave_build(self) -> None:
-        """Esc: build mode off, the queue stays."""
+        """Esc: build mode off; the queue stays and the walk through it goes on."""
         self.build.leave()
         self.player.auto_move = Vec()
+
+    def _walk_grid(self) -> NavGrid:
+        """The map the walk to a queued tile goes round. Offline the navigator's grid holds the
+        barricades; online the client's navigator never does (its copy of the server's list is
+        read-only, `Barricades.mirror`), so the walk gets a grid with the walls and the
+        mirrored crates, rebuilt after each BARRICADES message."""
+        grid = self.navigator.grid
+        if self.game.mode != Mode.ONLINE or not len(self._barricade_rules):
+            return grid
+        if self._mirror_grid is None:
+            crates = [
+                grid.cell_box((column, row))
+                for _id, column, row, _hp in self._barricade_rules.snapshot()
+            ]
+            self._mirror_grid = NavGrid(
+                grid.cols, grid.rows, grid.tile, [*grid.walls, *crates]
+            )
+        return self._mirror_grid
 
     def _cell_at(self, screen_pos) -> Cell:
         """The tile under a point of the screen."""
@@ -1330,18 +1351,18 @@ class GameplayScene(Scene):
         return "" if self.coins >= order.price else REASON_COINS
 
     def _tick_build(self) -> None:
-        """Once a frame, with the player alive: walk and build through the queue. Moving by
-        hand stops it (turn build mode off and on to resume)."""
+        """Once a frame, with the player alive: walk and build through the queue, in build mode
+        or not. Moving by hand stops it (B resumes); the shop open holds it."""
         player = self.player
         player.auto_move = Vec()
-        if not self.build.active or self.shop_open:
+        if self.shop_open or not self.build.working:
             return
         if self.controls.movement().length_squared():
             self.build.stop_working()
             return
         result = self.build.tick(
             self.game.clock.get_time(),
-            self.navigator.grid,
+            self._walk_grid(),
             player.hit_rect.center,
             player.hit_rect,
             self._build_refusal,
@@ -1388,7 +1409,13 @@ class GameplayScene(Scene):
             cursor = (cell, bool(self.queue_refusal(cell)))
         grid = self.navigator.grid
         self._build_overlay.draw(
-            window, camera, self.build, grid.tile, (grid.cols, grid.rows), cursor
+            window,
+            camera,
+            self.build,
+            grid.tile,
+            (grid.cols, grid.rows),
+            cursor,
+            show_grid=self.build.active,
         )
 
     def place_result(self, reason: str) -> None:
@@ -1416,6 +1443,7 @@ class GameplayScene(Scene):
                 shown = BarricadeSprite(self, barricade_id, (column, row), hp, sheet)
                 self.barricade_sprites[barricade_id] = shown
             shown.hp = hp
+        self._mirror_grid = None  # the walk's map is rebuilt when next asked for
         # Walls were gridded once for the map's own; the barricades come and go.
         self.wall_grid = SpatialGrid.of_static(self.walls, max(TILE_WIDTH, TILE_HEIGHT))
 

@@ -8,6 +8,7 @@ from pygame.math import Vector2 as Vec
 
 from app.game import Game
 from app.gameplay_scene import GameplayScene
+from gameplay.barricades import Barricades
 from gameplay.building import (
     REASON_QUEUED,
     REASON_UNREACHABLE,
@@ -22,6 +23,7 @@ from util.constants import (
     BUILD_PRICE,
     BUILD_TIME_MS,
     BUILD_WAIT_MS,
+    BUILD_WALK_MS,
     DEFAULT_MAP,
     Mode,
 )
@@ -202,27 +204,42 @@ def test_a_tile_boxed_in_by_walls_has_no_stand_tile():
 def test_the_approach_is_rebuilt_when_a_crate_changes_the_map():
     grid = open_grid()
     approach = Approach(grid, (6, 3))
-    assert not approach.stale
+    assert not approach.is_stale_for(grid)
 
     grid.add_barricade((5, 3))
 
-    assert approach.stale
+    assert approach.is_stale_for(grid)
+    assert approach.is_stale_for(open_grid())  # another grid's walk is not this one's
 
 
 # ── toggling ─────────────────────────────────────────────────────────────────
 
 
-def test_turning_build_mode_off_keeps_the_queue_and_turning_it_on_resumes():
+def test_turning_build_mode_off_keeps_the_queue_and_the_walk_going():
     session = BuildSession()
     session.toggle()
     session.queue_tile((4, 4))
     session.progress_ms = 400.0
 
-    session.toggle()  # off: stops, queue stays
-    assert not session.active and not session.working
-    assert len(session.queue) == 1 and session.progress_ms == 0
+    session.toggle()  # off: the grid goes, the walk and the half-built tile stay
+    assert not session.active and session.working
+    assert len(session.queue) == 1 and session.progress_ms == 400.0
 
-    session.toggle()  # on again: walking resumes
+    grid = open_grid()  # and it goes on building with build mode off
+    _, done, _ = run(session, grid, center(3, 4))
+    assert [o.cell for o in done] == [(4, 4)]
+
+
+def test_turning_build_mode_on_resumes_a_stopped_walk():
+    session = BuildSession()
+    session.toggle()
+    session.queue_tile((4, 4))
+    session.stop_working()  # the player moved by hand
+    assert not session.working and session.progress_ms == 0
+
+    session.toggle()  # off
+    session.toggle()  # on: resumes
+
     assert session.active and session.working
 
 
@@ -289,9 +306,8 @@ def test_b_toggles_build_mode_and_esc_leaves_it_with_the_queue_kept(match):
     scene.game._handle_back()  # Esc
 
     assert not scene.build.active and len(scene.build.queue) == 1
+    assert scene.build.working  # the walk goes on with the gun back in hand
     assert scene.game.gameplay is scene  # Esc did not leave the match
-    _key(scene, pygame.K_b)
-    assert scene.build.active and scene.build.working  # B resumes
 
 
 def test_left_click_queues_and_right_click_removes_and_a_click_does_not_fire(match):
@@ -385,6 +401,7 @@ def test_moving_by_hand_stops_the_auto_walk_and_b_twice_resumes(match):
 
     del scene.controls.movement
     _key(scene, pygame.K_b)  # off
+    assert not scene.build.working  # being out of build mode does not resume it
     _key(scene, pygame.K_b)  # on: resumes
     assert scene.build.working
 
@@ -507,18 +524,74 @@ def test_a_tap_off_the_buttons_and_the_stick_is_a_tile_tap_in_build_mode_only(to
     assert touch.movement().length() == 0
 
 
-def test_the_emulated_mouse_press_of_a_touch_does_not_tap_twice(touch):
+def test_emulated_mouse_events_of_a_touch_do_nothing_but_a_real_mouse_does(touch):
     touch.build_on = True
-    spot = (touch._w * 0.4, touch._h * 0.15)
+    spot = tuple(touch._crate_center)  # the build button
     _finger(touch, *spot)
-    touch.take_tap()
+    assert touch.take_build_request()
+    touch._release(1)
 
-    touch.handle_event(
-        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=spot, touch=True)
-    )
-
+    for event_type, extra in (
+        (pygame.MOUSEBUTTONDOWN, {"button": 1}),
+        (pygame.MOUSEBUTTONUP, {"button": 1}),
+        (pygame.MOUSEMOTION, {"buttons": (1, 0, 0), "rel": (0, 0)}),
+    ):
+        touch.handle_event(
+            pygame.event.Event(event_type, pos=spot, touch=True, **extra)
+        )
+    assert not touch.take_build_request()  # one tap toggles once, not on and off
     assert touch.take_tap() is None
-    touch.handle_event(  # a real mouse (STANDOFF_TOUCH on a desktop) does tap
+
+    other = (touch._w * 0.4, touch._h * 0.15)
+    touch.handle_event(
+        pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=other, touch=False)
+    )
+    assert touch.take_tap() == pytest.approx(
+        other
+    )  # a real mouse (STANDOFF_TOUCH) taps
+    touch.handle_event(
         pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=spot, touch=False)
     )
-    assert touch.take_tap() == pytest.approx(spot)
+    assert touch.take_build_request()
+
+
+def test_a_builder_flush_against_a_wall_with_its_center_in_it_still_finds_the_way():
+    wall = (5 * TILE, 3 * TILE, 6 * TILE, 4 * TILE)
+    grid = NavGrid(12, 8, TILE, [wall])
+    approach = Approach(grid, (8, 3))
+    inside = (5 * TILE + 4, 3 * TILE + 32)  # the center is in the blocked tile
+
+    step = approach.step(inside, box_at(4, 3))
+
+    assert step is not None and step[0].length() > 0
+
+
+def test_a_builder_pinned_where_the_walk_never_arrives_gives_the_tile_up():
+    session, grid = BuildSession(), open_grid()
+    session.toggle()
+    session.queue_tile((8, 3))
+    position, box = Vec(center(1, 3)), box_at(1, 3)  # the test never moves it
+    skipped = None
+
+    for _ in range(BUILD_WALK_MS // 100 + 2):
+        tick = session.tick(100, grid, position, box, lambda _o: "")
+        skipped = skipped or tick.skipped
+
+    assert skipped is not None and skipped[1] == REASON_UNREACHABLE
+    assert not session.queue
+
+
+def test_online_the_walk_goes_round_crates_the_client_only_mirrors(match):
+    scene = match
+    scene._barricade_rules = Barricades(keep_routes=False)
+    scene._barricade_rules.bind(scene.navigator)
+    scene.game.mode = Mode.ONLINE
+    scene.set_barricades([(1, 9, 17, 300)])
+
+    walk = scene._walk_grid()
+
+    assert scene.navigator.grid.is_open(9, 17)  # the client's own map never holds it
+    assert not walk.is_open(9, 17) and walk.is_open(8, 17)
+    assert scene._walk_grid() is walk  # kept until the list changes
+    scene.set_barricades([])
+    assert scene._walk_grid() is scene.navigator.grid

@@ -30,21 +30,27 @@ turrets (#54) can plug in. The look is our own.
   reason to refuse it (it is checked when the tile is built).
 - **Walking** (`Approach`): a flow field from every open tile around the queued one, so the walk goes round walls and
   crates and ends on the nearest reachable side. The player's own movement code takes the direction as
-  `Player.auto_move`; any input from the controls wins over it and stops the walk (the queue stays).
+  `Player.auto_move`; any input from the controls wins over it and stops the walk (the queue stays). The walk starts
+  from the nearest open tile when the player's center is inside a wall tile (flush against it), and gives a tile up
+  as unreachable after `BUILD_WALK_MS` (20 s) of walking without arriving. Online the client's navigator never holds
+  the mirrored crates, so the walk uses a grid of the walls plus the mirrored crates, rebuilt after each `BARRICADES`.
 - **Building**: standing beside the tile with its box clear of it, `BUILD_TIME_MS` (1 s) fills a progress bar over
   the tile. Then the scene builds it: offline `Room.place_barricade` checks the tile, charges `BUILD_PRICE` (30) and
   adds the barricade; online it sends `PLACE_BARRICADE` for that one tile and the server does the same, answering
   `PLACE_RESULT` and `COINS`. A tile that has become refused, unaffordable or unreachable is skipped with the usual
   short note; a player or zombie on it is waited for 2 s (`BUILD_WAIT_MS`) first.
-- **Esc, B, shop**: Esc leaves build mode and keeps the queue (the next Esc leaves the match, as for the shop). Turning
-  build mode off stops the walk; turning it on again resumes it, so "B twice" is the resume, with no extra key.
+- **Esc, B, shop**: Esc (or B again) leaves build mode (the next Esc leaves the match, as for the shop). Owner decision after
+  the first review: leaving does *not* pause anything. The queue stays and the character keeps walking and building it
+  in the background, gun back in hand; only moving by hand stops the walk, and turning build mode on with B resumes it
+  (no key of its own). An open shop holds the walk while it is open.
   Build mode and the shop are one at a time; the gun is off while it is on.
 - **Shop**: the Barricade row is gone (rows 1 to 6), `SHOP_CONSUMABLES` and `Economy.use` with it, and `UPGRADES` has
   one count fewer. Because **B** is now build mode, the shop opens with **Tab**.
 - **Android**: the crate button beside the fire button is the build button (lit while on, the number of queued tiles
   on it; the fire button is off). In build mode a tap off the buttons and the joystick queues or removes a tile; the
-  joystick then answers only around its own base, so a tap is not taken for a stick. The emulated mouse press SDL
-  sends for a touch (`event.touch`) is ignored, or a tap would queue and remove at once.
+  joystick then answers only around its own base, so a tap is not taken for a stick. The mouse events SDL makes up
+  for a touch (`touch=True`: press, motion, release) are ignored for every touch button, or one tap would toggle the
+  build button on and off.
 - **Not changed**: the barricade itself (HP, blocking, zombies attacking one in their way), `BARRICADES`, the cap.
   `facing_cell` and `placement_cell` are gone: nothing derives a tile from the aim any more.
 
@@ -64,7 +70,8 @@ Standing still while building (no auto-walk) was the other option for the walk; 
 - **Sending the request when the building starts.** The barricade would then appear while the bar is still filling,
   and a player who walks off mid-build would have paid for a crate that is already there. The request goes when the
   building is finished, which is also when the coins are paid.
-- **Resume with a key of its own.** Leaving and entering build mode already resumes; one key fewer.
+- **Resume with a key of its own.** Entering build mode already resumes; one key fewer.
+- **Pausing the walk when build mode is left** (the first version). The owner wanted the character to keep building while the player shoots.
 - **Skipping a tile at once when a zombie stands on it.** A zombie walks on; two seconds of waiting is enough.
 
 ## Result

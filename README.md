@@ -48,7 +48,7 @@ Enter a name, pick one of 8 characters, then choose how to play: **PLAY OFFLINE*
 | Shoot | Left click (hold to keep firing) |
 | Shop (in a break between waves) | Tab or the SHOP button; 1 to 6 buy an item; Tab or Esc closes it |
 | Switch weapon | 1 pistol, 2 machine gun, 3 shotgun (when you own it), or the mouse wheel |
-| Build mode (barricades) | B turns it on or off: a grid shows, left click queues a barricade on a tile (30 coins, paid when it is built; at most 10 in a room), right click removes a queued one, and your character walks to each tile in order and builds it. Moving by hand stops the walk; B off and on resumes it. Esc leaves build mode and keeps the queue. No shooting while it is on |
+| Build mode (barricades) | B turns it on or off: a grid shows, left click queues a barricade on a tile (30 coins, paid when it is built; at most 10 in a room), right click removes a queued one, and your character walks to each tile in order and builds it. Moving by hand stops the walk; B resumes it. Esc (or B again) leaves build mode, gives you the gun back and the character keeps building the queue in the background. No shooting while build mode is on |
 | Ready for the next wave (in a break) | N marks you ready, N again takes it back; when every living player is ready the next wave starts at once |
 | Pause | The pause button, top left |
 | Leave the match (back to the menu) | Esc (closes the shop, then build mode, first) |

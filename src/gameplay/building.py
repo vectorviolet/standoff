@@ -23,7 +23,7 @@ from pygame.math import Vector2 as Vec
 
 from gameplay.barricades import REASON_PLAYER, REASON_ZOMBIE, Cell
 from gameplay.pathfinding import NavGrid
-from util.constants import BUILD_PRICE, BUILD_TIME_MS, BUILD_WAIT_MS
+from util.constants import BUILD_PRICE, BUILD_TIME_MS, BUILD_WAIT_MS, BUILD_WALK_MS
 
 # Why a tile can't be queued or built, beside `gameplay.barricades.REASONS`. Both are the
 # client's own: the server never sends them.
@@ -105,8 +105,8 @@ class BuildQueue:
 
 class Approach:
     """The way to stand next to one tile: a flow field to every open tile around it (the
-    nearest counts), so the walk goes round walls and crates. It is rebuilt when the map's
-    walls change (a crate built or broken)."""
+    nearest counts), so the walk goes round walls and crates. It is made for one grid and is
+    stale when that grid's walls change (a crate built or broken) or another grid is asked."""
 
     def __init__(self, grid: NavGrid, cell: Cell) -> None:
         self.grid = grid
@@ -119,20 +119,23 @@ class Approach:
         ]
         self._field = grid.flow_field(goals) if goals else {}
 
-    @property
-    def stale(self) -> bool:
-        return self.grid.walls is not self._walls
+    def is_stale_for(self, grid: NavGrid) -> bool:
+        return grid is not self.grid or grid.walls is not self._walls
 
     def step(
         self, position: Vec | tuple[float, float], box: pygame.Rect
     ) -> tuple[Vec, bool] | None:
         """Where a builder at `position` (its hit `box` around it) goes: the unit direction to
         walk, and whether it has arrived (stands next to the tile with its box clear of it).
-        None when no tile next to this one can be reached from here."""
+        None when no tile next to this one can be reached from here. A builder whose center
+        is in a blocked tile (flush against a wall) is taken to the nearest open one."""
         grid = self.grid
-        column, row = grid.cell_of((position[0], position[1]))
+        point = (position[0], position[1])
+        column, row = grid.cell_of(point)
         if not grid.in_bounds(column, row):
             return None
+        if not grid.is_open(column, row):
+            column, row = grid.cell_of(grid.open_point(point))
         index = row * grid.cols + column
         nxt = self._field.get(index)
         if nxt is None:
@@ -170,13 +173,14 @@ class BuildSession:
     def __init__(self) -> None:
         self.active = False
         self.queue = BuildQueue()
-        # Walking and building through the queue. Off while the player moves by hand, or is
-        # out of build mode: turning build mode on again resumes (`toggle`).
+        # Walking and building through the queue, in or out of build mode. Off while the
+        # player moves by hand: turning build mode on (`toggle`) resumes.
         self.working = False
         self.progress_ms = 0.0  # of the first order's BUILD_TIME_MS
         self._waited_ms = (
             0.0  # standing ready while a player or a zombie is on the tile
         )
+        self._walked_ms = 0.0  # walking to the order in hand without arriving
         self._approach: Approach | None = None
 
     @property
@@ -185,8 +189,8 @@ class BuildSession:
         return min(1.0, self.progress_ms / BUILD_TIME_MS)
 
     def toggle(self) -> None:
-        """B: build mode on (and the walk through the queue goes on) or off (it stops, the
-        queue stays)."""
+        """B: build mode on (and the walk through the queue resumes) or off (the queue stays
+        and the walk goes on without it)."""
         if self.active:
             self.leave()
         else:
@@ -194,8 +198,9 @@ class BuildSession:
             self.working = len(self.queue) > 0
 
     def leave(self) -> None:
+        """Build mode off (the grid and the ghost go, the gun is back); the player keeps
+        walking and building through the queue."""
         self.active = False
-        self.stop_working()
 
     def stop_working(self) -> None:
         """Stop walking and building; the queue stays and the half-built tile starts over."""
@@ -205,6 +210,7 @@ class BuildSession:
     def _reset_order(self) -> None:
         self.progress_ms = 0.0
         self._waited_ms = 0.0
+        self._walked_ms = 0.0
         self._approach = None
 
     def queue_tile(self, cell: Cell, kind: str = DEFAULT_KIND) -> bool:
@@ -234,12 +240,12 @@ class BuildSession:
         tile now ("" when it can be built; a reason of `gameplay.barricades.REASONS`
         otherwise, including the purse's "coins")."""
         order = self.queue.first
-        if not (self.active and self.working) or order is None:
+        if not self.working or order is None:
             return Tick(Vec())
         reason = refusal(order)
         if reason and reason not in _TRANSIENT:
             return self._skip(order, reason)
-        if self._approach is None or self._approach.stale:
+        if self._approach is None or self._approach.is_stale_for(grid):
             self._approach = Approach(grid, order.cell)
         step = self._approach.step(position, box)
         if step is None:
@@ -247,6 +253,9 @@ class BuildSession:
         direction, arrived = step
         if not arrived:
             self.progress_ms = 0.0
+            self._walked_ms += dt_ms
+            if self._walked_ms >= BUILD_WALK_MS:  # pinned somewhere: give the tile up
+                return self._skip(order, REASON_UNREACHABLE)
             return Tick(direction)
         if reason:  # somebody is on the tile: wait for them to leave, but not for long
             self._waited_ms += dt_ms
