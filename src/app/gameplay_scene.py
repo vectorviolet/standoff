@@ -1297,7 +1297,9 @@ class GameplayScene(Scene):
         if not any(box.colliderect(b.rect) for b in self.barricade_sprites.values()):
             return Vec(point)
         grid = self._walk_grid()
-        free = grid.nearest_open_cell(grid.cell_of((point[0], point[1])))
+        free = grid.nearest_open_cell(
+            grid.cell_of((point[0], point[1])), (point[0], point[1])
+        )
         if free is None:  # walled in: nothing better than where the map put them
             return Vec(point)
         return Vec(grid.center_of(free[1] * grid.cols + free[0]))

@@ -1137,6 +1137,16 @@ def test_a_crate_that_appears_on_the_joining_player_moves_them_to_a_free_tile(ma
     assert not scene.player.hit_rect.colliderect(scene.barricade_sprites[1].rect)
 
 
+def test_a_player_on_the_inner_half_of_a_doorway_crate_lands_on_the_inner_side():
+    nav = navigator(DOORWAY)  # the wall is column 5, the door is tile (5, 3)
+    nav.add_barricade((5, 3))
+    inner = (5 * TILE + 10, 3 * TILE + 32)  # the left (inner) half of the crate
+    outer = (5 * TILE + 54, 3 * TILE + 32)  # the right (zombie) half
+
+    assert nav.grid.nearest_open_cell((5, 3), inner) == (4, 3)
+    assert nav.grid.nearest_open_cell((5, 3), outer) == (6, 3)
+
+
 def test_the_free_tile_is_never_behind_a_wall_and_goes_through_crates_not_walls():
     walls = [(2 * TILE, 0, 3 * TILE, 8 * TILE)]  # a wall down column 2
     nav = navigator(walls)

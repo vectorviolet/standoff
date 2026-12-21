@@ -15,12 +15,13 @@ from __future__ import annotations
 import heapq
 import math
 import threading
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
 
 import pytmx
+from pygame.math import Vector2 as Vec2
 from xml.etree import ElementTree
 
 from util.constants import CORE_SIZE, MOB_HIT_RECT
@@ -198,21 +199,37 @@ class NavGrid:
                 return best[1]
         raise ValueError("the map has no open cell")
 
-    def nearest_open_cell(self, cell: tuple[int, int]) -> tuple[int, int] | None:
+    def nearest_open_cell(
+        self, cell: tuple[int, int], point: Point | None = None
+    ) -> tuple[int, int] | None:
         """`cell` itself when it is open, else the nearest open cell reached by stepping
         through open cells and barricade cells (never through a wall), so a tile boxed in by
-        crates still finds the free one behind them; None when there is none."""
-        queue = deque([cell])
-        seen = {cell}
-        while queue:
-            column, row = queue.popleft()
-            if self.is_open(column, row):
-                return column, row
-            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                step = (column + dx, row + dy)
-                if step not in seen and self._passable(*step):
-                    seen.add(step)
-                    queue.append(step)
+        crates still finds the free one behind them; None when there is none. Among the open
+        cells at the fewest steps the one whose center is nearest `point` (default: the
+        center of `cell`) wins, so a player pushed out of a crate stays on their own side."""
+        here = (
+            Vec2(point)
+            if point is not None
+            else Vec2(self.center_of(cell[1] * self.cols + cell[0]))
+        )
+        layer, seen = [cell], {cell}
+        while layer:
+            free = [c for c in layer if self.is_open(*c)]
+            if free:
+                return min(
+                    free,
+                    key=lambda c: here.distance_to(
+                        self.center_of(c[1] * self.cols + c[0])
+                    ),
+                )
+            following = []
+            for column, row in layer:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    step = (column + dx, row + dy)
+                    if step not in seen and self._passable(*step):
+                        seen.add(step)
+                        following.append(step)
+            layer = following
         return None
 
     def line_clear(self, a: Point, b: Point, half: float = MOB_HALF) -> bool:
