@@ -7,6 +7,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-21
+
 ### Added
 
 - Build mode with a grid and a build queue (#62), replacing "buy a barricade and press E". **B** (a crate button beside
