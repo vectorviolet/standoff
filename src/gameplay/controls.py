@@ -69,6 +69,10 @@ class Controls:
     # The slot (1 to 3) of the weapon in hand, kept up to date by the scene (the touch button
     # shows it).
     weapon_slot = 1
+    # The touch "ready" button of the break between waves: shown only in a break, lit while the
+    # player is ready; kept up to date by the scene.
+    ready_visible = False
+    ready_on = False
 
     def handle_event(self, event) -> None:
         """Feed a raw pygame event (button edges on desktop, finger lifts on
@@ -83,6 +87,11 @@ class Controls:
     def take_weapon_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
         """True once after the weapon button was pressed (a touch backend; on desktop the scene
         reads the number keys and the mouse wheel itself)."""
+        return False
+
+    def take_ready_request(self) -> bool:  # noqa: PLR6301 -- interface default, backends override
+        """True once after the ready button was pressed (a touch backend; on desktop the scene
+        reads the N key itself)."""
         return False
 
     def draw(self, window) -> None:
@@ -199,6 +208,20 @@ class TouchControls(Controls):
         self._weapon_font = pygame.font.Font(None, max(24, int(weapon_r * 1.3)))
         self._weapon_pending = False
         self._weapon_finger = None
+        # The ready button (break between waves) sits above the barricade button, clear of the
+        # weapon button; only in a break.
+        ready_r = int(fire_r * 0.7)
+        self._ready_r = ready_r
+        self._ready_center = Vec(
+            self._crate_center.x, self._crate_center.y - crate_r - margin - ready_r
+        )
+        self._ready_img = self._fit(assets.get_image("touch_fire_button"), ready_r, 190)
+        self._ready_img.fill((0, 60, 20, 0), special_flags=pygame.BLEND_RGB_ADD)
+        self._ready_img_on = self._ready_img.copy()
+        self._ready_img_on.fill((40, 80, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+        self._ready_font = pygame.font.Font(None, max(20, int(ready_r * 0.9)))
+        self._ready_pending = False
+        self._ready_finger = None
 
         self._move = Vec()
         self._knob_offset = Vec()  # knob pixel offset from base center, for drawing
@@ -270,7 +293,10 @@ class TouchControls(Controls):
         return Vec(event.x * self._w, event.y * self._h)
 
     def _press(self, finger, pos: Vec) -> None:
-        if pos.distance_to(self._weapon_center) <= self._weapon_r:
+        if self.ready_visible and pos.distance_to(self._ready_center) <= self._ready_r:
+            self._ready_finger = finger
+            self._ready_pending = True
+        elif pos.distance_to(self._weapon_center) <= self._weapon_r:
             self._weapon_finger = finger
             self._weapon_pending = True
         elif pos.distance_to(self._crate_center) <= self._crate_r:
@@ -299,6 +325,8 @@ class TouchControls(Controls):
             self._crate_finger = None
         if finger == self._weapon_finger:
             self._weapon_finger = None
+        if finger == self._ready_finger:
+            self._ready_finger = None
 
     def take_place_request(self) -> bool:
         pending, self._place_pending = self._place_pending, False
@@ -306,6 +334,10 @@ class TouchControls(Controls):
 
     def take_weapon_request(self) -> bool:
         pending, self._weapon_pending = self._weapon_pending, False
+        return pending
+
+    def take_ready_request(self) -> bool:
+        pending, self._ready_pending = self._ready_pending, False
         return pending
 
     def _update_move(self, pos: Vec) -> None:
@@ -326,6 +358,14 @@ class TouchControls(Controls):
         window.blit(fire, fire.get_rect(center=self._fire_center))
         self._draw_barricade_button(window)
         self._draw_weapon_button(window)
+        if self.ready_visible:
+            self._draw_ready_button(window)
+
+    def _draw_ready_button(self, window) -> None:
+        image = self._ready_img_on if self.ready_on else self._ready_img
+        window.blit(image, image.get_rect(center=self._ready_center))
+        label = self._ready_font.render("GO", True, (255, 255, 255))
+        window.blit(label, label.get_rect(center=self._ready_center))
 
     def _draw_weapon_button(self, window) -> None:
         window.blit(

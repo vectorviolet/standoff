@@ -9,7 +9,7 @@ the offline match otherwise) feeds `WaveClock.update` the elapsed time. Every nu
 from __future__ import annotations
 
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 
 from gameplay.zombies import kind_of, wave_mix
 from util.constants import (
@@ -57,6 +57,24 @@ class WaveClock:
         self.queue: list[str] = []  # the types of this wave's zombies still to come in
         self._spawn_gap_ms = float(WAVE_MIN_SPAWN_GAP_MS)
         self._spawn_timer_ms = 0.0
+        # Players who pressed "ready" in this break; the next wave starts at once when
+        # every living player is in it. Emptied when a wave begins.
+        self.ready: set[int] = set()
+
+    def set_ready(self, player_id: int, ready: bool) -> bool:
+        """Mark a player ready (or not) for the next wave. Only a break has one to skip:
+        returns False, and changes nothing, outside a break."""
+        if not self.in_break:
+            return False
+        if ready:
+            self.ready.add(player_id)
+        else:
+            self.ready.discard(player_id)
+        return True
+
+    def ready_count(self, living: Collection[int]) -> int:
+        """How many of the `living` players are ready (a player who died or left does not count)."""
+        return len(self.ready.intersection(living))
 
     @property
     def to_spawn(self) -> int:
@@ -73,15 +91,20 @@ class WaveClock:
         players: int,
         zombies_alive: int,
         spawn_one: Callable[[int, str], bool],
+        living: Collection[int] = (),
     ) -> None:
         """Advance by `dt_ms`. `spawn_one(wave, kind)` sends one zombie of that type in and returns whether
         it did (False: nobody to send it after yet; the zombie waits). `zombies_alive` is
-        how many zombies were alive before this call."""
+        how many zombies were alive before this call. `living` holds the ids of the players
+        who can still be ready: a break ends at once when all of them are (none: it never
+        does)."""
         if self.wave == 0:
             self._begin(1, players)
         if self.in_break:
             self.break_left_ms -= dt_ms
-            if self.break_left_ms <= 0:
+            if self.break_left_ms <= 0 or (
+                living and self.ready_count(living) == len(set(living))
+            ):
                 self.break_left_ms = 0.0
                 self._begin(self.wave + 1, players)
             return
@@ -100,6 +123,7 @@ class WaveClock:
 
     def _begin(self, wave: int, players: int) -> None:
         self.wave = wave
+        self.ready.clear()
         mix = wave_mix(wave, wave_size(wave, max(1, players)))
         boss = ["boss"] * mix.pop("boss")
         crowd = [name for name, count in mix.items() for _ in range(count)]

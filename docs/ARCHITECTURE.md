@@ -96,9 +96,9 @@ state (target `TARGET_BARRICADE`, wire code `CODE_WINDUP_BARRICADE`). A player i
 ## Waves, coins and the shop
 
 `Room` owns a `WaveClock` (`gameplay/waves.py`: the wave sizes and scaling, the spawn spread, the end of a
-wave and the 20 second break) and an `Economy` (`gameplay/economy.py`: coins, item prices, purchase counts).
+wave, the 30 second break and skipping it when every living player is ready) and an `Economy` (`gameplay/economy.py`: coins, item prices, purchase counts).
 Whoever simulates the room feeds them time: `GameServer.handle_room` online (it sends `WAVE` when a wave
-starts or ends, `COINS` to whoever a kill or purchase concerns, `UPGRADES` to the room on a purchase, and
+starts or ends, `WAVE_READY` with the ready count in a break (it takes `SET_WAVE_READY`), `COINS` to whoever a kill or purchase concerns, `UPGRADES` to the room on a purchase, and
 answers every `BUY` with `PURCHASE_RESULT`; it also owns the weapon in hand, `WEAPON` and `SET_WEAPON`), the offline `GameplayScene` otherwise. A kill is reported by the
 shooter's own client (`HIT_MOB`), so the server knows who to pay. `ui/shop_panel.py` draws the shop and the
 SHOP button; the scene decides what a click means. Every number is in `util/constants.py`

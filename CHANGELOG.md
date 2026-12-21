@@ -9,6 +9,11 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Skip the break between waves (#61). In a break, **N** (a GO button above the crate button on Android) marks you ready,
+  and again takes it back; when every living player is ready the next wave starts at once, and the HUD shows
+  "Ready 1/3" next to the countdown. A player who dies or leaves does not block the others, and alone, N starts the
+  wave. Online the server decides: the new `SET_WAVE_READY` request and `WAVE_READY` message (shape-checked, fuzzed,
+  in ADR 0003). The default break is 30 s instead of 20 (`WAVE_BREAK_MS`).
 - Weapons in the shop and a perk per character (#26). Everyone starts with the pistol; the shop sells a machine gun
   (150 coins: 2.5x the fire rate, 60% damage a bullet, a little spread) and a shotgun (200 coins: 5 pellets in a
   cone, 50% damage each, they vanish after 6 tiles, 1.5x slower), each once (the row then says "Owned"), and a

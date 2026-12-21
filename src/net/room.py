@@ -254,7 +254,25 @@ class Room(list[PlayerInfo]):
             len(self),
             zombies_alive,
             lambda wave, kind: self._spawn_one(spawn_func, wave, kind),
+            self._living_ids(),
         )
+
+    def _living_ids(self) -> list[int]:
+        return [player.id for player in self if player.alive]
+
+    def set_wave_ready(self, player_id: int, ready: bool) -> bool:
+        """A living player says they are (or are not) ready for the next wave; False when
+        there is no break to skip or the player is not a living member of the room."""
+        if player_id not in self._living_ids():
+            return False
+        return self.waves.set_ready(player_id, ready)
+
+    def ready_status(self) -> tuple[int, int]:
+        """(ready players, living players) of the break now running; (0, 0) outside one."""
+        if not self.waves.in_break:
+            return (0, 0)
+        living = self._living_ids()
+        return (self.waves.ready_count(living), len(living))
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt

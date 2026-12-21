@@ -242,7 +242,7 @@ WAVE_HP_STEP = 0.08
 WAVE_SPEED_STEP = 0.03
 WAVE_SPEED_CAP = 0.5
 # The pause after a wave's last zombie dies: no zombies, the shop is open.
-WAVE_BREAK_MS = 20_000
+WAVE_BREAK_MS = 30_000
 # A kill pays the shooter this many coins.
 COINS_PER_KILL = 5
 # False: every player has a purse of their own. True: the room shares one purse (a single

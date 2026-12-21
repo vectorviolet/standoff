@@ -186,6 +186,10 @@ class FakeControls:
     def take_weapon_request():
         return False
 
+    @staticmethod
+    def take_ready_request():
+        return False
+
     def draw(self, window):
         self.drawn += 1
 
@@ -202,6 +206,7 @@ class FakeGame:
             base_number=1,
             room=SimpleNamespace(
                 update=Spy(),
+                ready_status=lambda: (0, 0),
                 waves=SimpleNamespace(wave=0, break_left_ms=0.0),
                 economy=SimpleNamespace(earn=lambda player_id, amount: amount),
             ),
@@ -285,8 +290,7 @@ def make_scene(**overrides):
     scene._core_font = pygame.font.Font(None, 18)
     scene.delta_time = 0.0
     scene.mouse_position = (0, 0)
-    scene.wave = 0
-    scene.break_ms = 0.0
+    scene._init_waves()
     scene.coins = 0
     scene.upgrades, scene.weapons = {}, {}
     scene._init_barricades()

@@ -2,6 +2,7 @@
 purchases, the server's messages for them, and the offline match's view of them."""
 
 import json
+from types import SimpleNamespace
 
 import pygame
 import pytest
@@ -201,6 +202,62 @@ def test_no_zombies_come_in_the_break_and_the_next_wave_follows_it():
     assert clock.wave == 2 and not clock.in_break
     assert clock.to_spawn + len(sink.waves) == wave_size(2, 1)
     assert sink.waves == [2]  # the first zombie of wave 2 came in
+
+
+def test_the_break_ends_at_once_when_every_living_player_is_ready():
+    clock, sink = WaveClock(), Sink()
+    clock.wave, clock.break_left_ms = 1, WAVE_BREAK_MS
+
+    assert clock.set_ready(1, True)
+    clock.update(16, 2, 0, sink, living=[1, 2])
+    assert clock.in_break and clock.ready_count([1, 2]) == 1  # one of two: it goes on
+
+    assert clock.set_ready(2, True)
+    clock.update(16, 2, 0, sink, living=[1, 2])
+
+    assert clock.wave == 2 and not clock.in_break
+    assert clock.ready == set()  # the next break starts with nobody ready
+
+
+def test_a_player_can_take_the_ready_back_and_a_dead_one_does_not_block():
+    clock, sink = WaveClock(), Sink()
+    clock.wave, clock.break_left_ms = 1, WAVE_BREAK_MS
+    clock.set_ready(1, True)
+    clock.set_ready(1, False)
+    clock.set_ready(2, True)
+
+    clock.update(16, 2, 0, sink, living=[1, 2])
+    assert clock.in_break  # player 1 is not ready
+
+    clock.update(16, 1, 0, sink, living=[2])  # player 1 died or left
+    assert clock.wave == 2
+
+
+def test_a_ready_that_left_does_not_count_and_nobody_living_never_skips():
+    clock, sink = WaveClock(), Sink()
+    clock.wave, clock.break_left_ms = 1, WAVE_BREAK_MS
+    clock.set_ready(9, True)  # a player who has since left
+
+    assert clock.ready_count([1, 2]) == 0
+    clock.update(16, 1, 0, sink, living=[])
+    assert clock.in_break  # nobody is alive: nothing to skip with
+    clock.update(16, 1, 0, sink)  # and the default is "nobody" too
+    assert clock.in_break
+
+
+def test_ready_is_only_taken_in_a_break():
+    clock = WaveClock()
+    assert not clock.set_ready(1, True) and clock.ready == set()  # before wave 1
+    clock.wave = 1  # a wave being fought
+    assert not clock.set_ready(1, True) and clock.ready == set()
+
+
+def test_a_ready_player_does_not_carry_over_to_the_next_break():
+    clock, sink = WaveClock(), Sink()
+    clock.wave, clock.break_left_ms = 1, 50.0
+    clock.set_ready(1, True)
+    clock.update(100, 1, 0, sink, living=[2])  # the time runs out; 2 was not ready
+    assert clock.wave == 2 and clock.ready == set()
 
 
 def test_a_zombie_that_cannot_come_in_waits_for_somebody_to_come_for():
@@ -731,6 +788,81 @@ def test_the_server_announces_each_wave_and_each_break_to_the_room(monkeypatch):
         assert waves == [[1, 0], [1, WAVE_BREAK_MS]]
 
 
+def test_set_wave_ready_is_taken_from_a_living_player_in_a_break_only():
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    ready = {"command": Command.SET_WAVE_READY, "value": True}
+
+    gs._on_message(host, ready)
+    assert room.ready_status() == (0, 0)  # no break: nothing is recorded
+
+    _in_break(room)
+    gs._players_by_connection[guest].alive = False
+    gs._on_message(guest, ready)  # a dead player's request is ignored
+    assert room.ready_status() == (0, 1)
+    gs._on_message(host, ready)
+    assert room.ready_status() == (1, 1)
+    gs._on_message(host, {"command": Command.SET_WAVE_READY, "value": False})
+    assert room.ready_status() == (0, 1)
+
+
+def test_the_server_tells_the_room_how_many_are_ready_and_starts_the_wave(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    monkeypatch.setattr("net.game_server.time.sleep", lambda _s: None)
+    _in_break(room)
+    ticks = []
+
+    def real_update(spawn, dt_ms, alive):
+        Room.update(room, spawn, dt_ms, alive)
+        ticks.append(room.waves.wave)
+        if len(ticks) == 1:
+            gs._on_message(host, {"command": Command.SET_WAVE_READY, "value": True})
+        elif len(ticks) == 2:
+            gs._on_message(guest, {"command": Command.SET_WAVE_READY, "value": True})
+        elif len(ticks) == 4:
+            room.core_hp = 0  # stop the loop
+
+    monkeypatch.setattr(room, "update", real_update)
+    gs.handle_room(room)
+
+    assert ticks[:3] == [1, 1, 2]  # the second ready ended the break
+    for conn in (host, guest):
+        counts = [m["value"] for m in conn.sent if m["command"] == Command.WAVE_READY]
+        assert counts == [[1, 2], [2, 2], [0, 0]]
+
+
+def test_a_player_who_leaves_stops_blocking_the_break(monkeypatch):
+    gs = make_server(outpost=OUTPOST)
+    host, guest, room = _match(gs)
+    _in_break(room)
+    gs._on_message(host, {"command": Command.SET_WAVE_READY, "value": True})
+    assert room.ready_status() == (1, 2)
+
+    gs._on_message(guest, {"command": "!LEAVE_ROOM", "value": None})
+    assert room.ready_status() == (1, 1)
+    room.update(lambda *_: None, 16, 0)
+
+    assert room.waves.wave == 2
+
+
+def test_a_late_joiner_is_told_the_ready_count():
+    gs = make_server(outpost=OUTPOST)
+    host, _guest, room = _match(gs)
+    _in_break(room)
+    gs._on_message(host, {"command": Command.SET_WAVE_READY, "value": True})
+    late = _connect(gs)
+
+    gs._on_message(late, {"command": "!JOIN_ROOM", "value": 1})
+    gs._on_message(late, {"command": "!JOIN_GAME", "value": None})
+
+    assert late.last_with(Command.WAVE_READY)["value"] == [1, 3]
+
+
+def test_the_break_is_thirty_seconds():
+    assert WAVE_BREAK_MS == 30_000
+
+
 def test_starting_a_match_twice_does_not_reset_the_one_that_runs(monkeypatch):
     gs = make_server(outpost=OUTPOST)
     host, _guest, room = _match(gs)
@@ -792,6 +924,82 @@ def test_an_offline_match_runs_waves_pays_kills_and_opens_the_shop(offline):
     scene.buy("repair")  # the base is whole
     assert scene._shop.message == "The base is already whole"
     scene.draw()
+
+
+def test_n_in_an_offline_break_starts_the_next_wave_at_once(offline):
+    _game, scene = offline
+    scene.update()
+    scene._room.waves.queue.clear()
+    for mob in list(scene.mobs):
+        scene.hit_mob(mob, 10_000, scene.player)
+    scene.update()
+    assert scene.in_break and scene.wave == 1
+
+    scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_n))
+    assert scene.local_ready and (scene.ready_count, scene.ready_total) == (1, 1)
+    scene.update()
+
+    assert scene.wave == 2 and not scene.in_break and not scene.local_ready
+    assert (scene.ready_count, scene.ready_total) == (0, 0)
+
+
+def test_n_again_takes_the_ready_back_and_does_nothing_outside_a_break(offline):
+    _game, scene = offline
+    scene.set_wave(1, 0)
+    scene.toggle_ready()  # a wave is on
+    assert not scene.local_ready
+
+    scene._room.waves.wave, scene._room.waves.break_left_ms = 1, 5000.0
+    scene.set_wave(1, 5000)
+    scene.toggle_ready()
+    scene.toggle_ready()
+
+    assert not scene.local_ready and scene._room.ready_status() == (0, 1)
+    scene.update()
+    assert scene.in_break  # nobody is ready: the timer goes on
+
+
+def test_the_hud_shows_the_ready_count_next_to_the_break_timer(offline):
+    _game, scene = offline
+    scene.set_wave(1, 12_000)
+    scene.set_ready_count(1, 3)
+    shown = []
+    real_render = scene._wave_note_font.render
+    scene._wave_note_font = SimpleNamespace(
+        render=lambda text, *a: shown.append(text) or real_render(text, *a)
+    )
+
+    scene.draw()
+
+    assert "Next wave in 12 s   Ready 1/3" in shown
+
+
+def test_online_n_sends_the_choice_and_leaves_the_decision_to_the_server(offline):
+    game, scene = offline
+    sent = []
+    game.mode = Mode.ONLINE
+    game.client = SimpleNamespace(send=lambda *args: sent.append(args))
+    scene.set_wave(1, 5000)
+
+    scene.toggle_ready()
+    scene.toggle_ready()
+
+    assert sent == [
+        (Command.SET_WAVE_READY, True),
+        (Command.SET_WAVE_READY, False),
+    ]
+    assert (scene.ready_count, scene.ready_total) == (
+        0,
+        0,
+    )  # only the server's count shows
+    scene.set_ready_count(2, 3)
+    assert (scene.ready_count, scene.ready_total) == (2, 3)
+
+
+def test_the_game_hands_the_servers_ready_count_to_the_scene(offline):
+    game, scene = offline
+    game._on_wave_ready([1, 4])
+    assert (scene.ready_count, scene.ready_total) == (1, 4)
 
 
 def test_the_shop_shuts_when_the_break_ends(offline):
