@@ -103,6 +103,39 @@ def test_base_controls_are_inert():
     assert base.aim_angle(player, camera=None) == 42
 
 
+# --- TouchControls: the ready button of the break ----------------------------
+
+
+def test_touch_ready_button_is_only_there_in_a_break():
+    tc = _touch()
+    spot = Vec(tc._ready_center)
+
+    tc._press("f", spot)
+    assert not tc.take_ready_request()  # no break: the press is not a button
+
+    tc._release("f")
+    tc.ready_visible = True
+    tc._press("f", spot)
+    assert tc.take_ready_request()
+    assert not tc.take_ready_request()  # taken once
+    assert not tc.is_firing()
+
+
+def test_touch_ready_button_does_not_overlap_the_other_buttons():
+    tc = _touch()
+    for other, radius in (
+        (tc._weapon_center, tc._weapon_r),
+        (tc._crate_center, tc._crate_r),
+        (tc._fire_center, tc._fire_r),
+    ):
+        assert tc._ready_center.distance_to(other) > tc._ready_r + radius
+    assert tc._ready_center.y - tc._ready_r > 0
+    tc.ready_visible = True
+    tc.draw(pygame.Surface(SIZE))  # both states draw
+    tc.ready_on = True
+    tc.draw(pygame.Surface(SIZE))
+
+
 # --- TouchControls: analog stick ---------------------------------------------
 
 

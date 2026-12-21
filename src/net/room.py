@@ -98,6 +98,7 @@ class Room(list[PlayerInfo]):
     def add_player(self, player: PlayerInfo, is_ruler: bool) -> None:
         player.is_ready = is_ruler
         player.is_ruler = is_ruler
+        player.in_match = not self.started  # a match in progress waits for JOIN_GAME
         player.room = self
         # Take the first base point not already claimed by a room mate (len()-based
         # numbering breaks when a player leaves and another joins). Compute over
@@ -158,6 +159,8 @@ class Room(list[PlayerInfo]):
         self.waves = WaveClock()
         self.economy.reset()
         self.barricades.clear()
+        for player in self:
+            player.in_match = True  # a new match starts with everyone in the room
 
     def buy(self, player_id: int, item: str) -> str:
         """The player buys `item` from the shop. Returns "" when it is bought, else why not:
@@ -254,7 +257,27 @@ class Room(list[PlayerInfo]):
             len(self),
             zombies_alive,
             lambda wave, kind: self._spawn_one(spawn_func, wave, kind),
+            self._living_ids(),
         )
+
+    def _living_ids(self) -> list[int]:
+        """The players who can be ready: alive and in the match (not still in the lobby)."""
+        return [player.id for player in self if player.alive and player.in_match]
+
+    def set_wave_ready(self, player_id: int, ready: bool) -> bool:
+        """A living player says they are (or are not) ready for the next wave; False when
+        there is no break to skip or the player is not a living member of the room."""
+        if player_id not in self._living_ids():
+            return False
+        return self.waves.set_ready(player_id, ready)
+
+    def ready_status(self) -> tuple[tuple[int, ...], int]:
+        """(ids of the ready players, how many players are living) of the break now running;
+        ((), 0) outside one."""
+        if not self.waves.in_break:
+            return ((), 0)
+        living = self._living_ids()
+        return (tuple(sorted(self.waves.ready.intersection(living))), len(living))
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt

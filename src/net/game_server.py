@@ -167,6 +167,7 @@ class GameServer:
             Command.BUY: self._cmd_buy,
             Command.SET_WEAPON: self._cmd_set_weapon,
             Command.PLACE_BARRICADE: self._cmd_place_barricade,
+            Command.SET_WAVE_READY: self._cmd_set_wave_ready,
             Command.DISCONNECT: self._cmd_disconnect,
         }
 
@@ -353,7 +354,12 @@ class GameServer:
             return  # a match is on: a second sim thread would double every zombie's step
         room.reset_match()
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
-        self._send(room, Command.START_GAME)
+        # Exactly the members who get START_GAME are in the match. A JOIN_ROOM handled after this
+        # snapshot joins a started room and waits for JOIN_GAME; one handled before it is in it.
+        members = list(room)
+        for member in members:
+            member.in_match = True
+        self._send(members, Command.START_GAME)
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
 
     def _cmd_join_game(self, player: PlayerInfo, _value, _connection) -> None:
@@ -365,10 +371,12 @@ class GameServer:
         if room is None:
             return
         if room.started:
+            player.in_match = True
             self._send(player, Command.START_GAME)
             if room.has_core:
                 self._send(player, Command.BASE_HP, room.core_hp)
             self._send_wave(room, player)
+            self._send(player, Command.WAVE_READY, self._ready_message(room))
             self._send(player, Command.COINS, room.economy.balance(player.id))
             for mate in room:
                 self._send_upgrades(room, mate, player)
@@ -392,6 +400,8 @@ class GameServer:
         player.position = value[1]
         player.alive = value[3] if len(value) > 3 else True
         room = player.room
+        if room is not None and room.started:
+            player.in_match = True  # a client that reports its play is in the match
         if room is None:
             return  # not in a room: nobody to relay to
         self._send(room, Command.UPDATE_PLAYER, value)
@@ -465,6 +475,18 @@ class GameServer:
             self._send_weapon(room, player)
         else:
             self._send_weapon(room, player, player)
+
+    def _cmd_set_wave_ready(  # noqa: PLR6301 -- command handler signature
+        self, player: PlayerInfo, value, _connection
+    ) -> None:
+        # The server decides when the break ends: it records the flag (a request outside a break,
+        # or from a dead player, changes nothing), and handle_room starts the wave and tells
+        # the room the count on its next tick.
+        room = player.room
+        if room is None or not room.started:
+            return
+        player.in_match = True  # a client that asks to skip is in the match
+        room.set_wave_ready(player.id, value)
 
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
         # The server owns the barricades: the client sends the tile its preview showed (its own
@@ -540,6 +562,11 @@ class GameServer:
             Command.WEAPON,
             [player.id, room.economy.weapon(player.id)],
         )
+
+    @staticmethod
+    def _ready_message(room: Room) -> list:
+        ids, living = room.ready_status()
+        return [list(ids), living]
 
     def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:
         waves = room.waves
@@ -643,6 +670,7 @@ class GameServer:
         # render/interpolate between these snapshots; they don't run mob AI. One
         # tick per broadcast (clients interpolate, so a faster sim buys nothing).
         last = time.time()
+        ready_sent: tuple[tuple[int, ...], int] = ((), 0)  # what the room was last told
         while room.id in self.room_list:
             time.sleep(MOB_SYNC_INTERVAL)
             now = time.time()
@@ -653,6 +681,12 @@ class GameServer:
                 room.update(self.spawn_mob, dt * 1000, len(self._room_mobs(room)))
                 if (room.waves.wave, room.waves.in_break) != wave_before:
                     self._send_wave(room)
+                ready_now = room.ready_status()
+                if ready_now != ready_sent:
+                    ready_sent = ready_now
+                    self._send(
+                        room, Command.WAVE_READY, [list(ready_sent[0]), ready_sent[1]]
+                    )
                 hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)

@@ -970,6 +970,10 @@ def test_android_two_taps_preview_then_place(match):
         def take_weapon_request():
             return False
 
+        @staticmethod
+        def take_ready_request():
+            return False
+
     taps = scene.controls = Taps()
     event = pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0))
 

@@ -169,6 +169,7 @@ class Game(Application):
             Command.BASE_HP: self._on_base_hp,
             Command.GAME_OVER: self._on_game_over,
             Command.WAVE: self._on_wave,
+            Command.WAVE_READY: self._on_wave_ready,
             Command.COINS: self._on_coins,
             Command.UPGRADES: self._on_upgrades,
             Command.WEAPON: self._on_weapon,
@@ -516,6 +517,10 @@ class Game(Application):
     def _on_wave(self, value) -> None:
         if self.gameplay:
             self.gameplay.set_wave(value[0], value[1])
+
+    def _on_wave_ready(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_ready(value[0], value[1])
 
     def _on_coins(self, value) -> None:
         if self.gameplay:

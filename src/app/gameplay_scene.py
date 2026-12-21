@@ -13,6 +13,7 @@ lives on Game and is read through self.game.
 from __future__ import annotations
 
 import math
+from collections.abc import Collection
 from typing import TYPE_CHECKING
 
 from util.constants import (
@@ -205,14 +206,22 @@ class GameplayScene(Scene):
 
         # The wave loop as this client shows it: the server's word online (WAVE, COINS,
         # UPGRADES, PURCHASE_RESULT), the offline room's own otherwise.
-        self.wave = 0
-        self.break_ms = 0.0  # > 0 between waves; counted down here online
+        self._init_waves()
         self.coins = 0
         self.upgrades: dict[int, economy.Counts] = {}  # player id -> purchase counts
         self.weapons: dict[int, str] = {}  # player id -> the weapon in hand (#26)
         self._wheel_ms = -WEAPON_WHEEL_DEBOUNCE_MS  # when the wheel last switched guns
         self.shop_open = False
         self._build_shop_ui()
+
+    def _init_waves(self) -> None:
+        self.wave = 0
+        self.break_ms = 0.0  # > 0 between waves; counted down here online
+        # Players ready to skip the break, of `ready_total` living ones, and whether this
+        # player pressed N in it.
+        self.ready_count = 0
+        self.ready_total = 0
+        self.local_ready = False
 
     def _init_barricades(self) -> None:
         self.barricade_sprites: dict[int, BarricadeSprite] = {}
@@ -508,14 +517,19 @@ class GameplayScene(Scene):
             if self._handle_shop_event(event):
                 return
             self.controls.handle_event(event)
-            if self.controls.take_place_request():  # the touch button
-                self.place_barricade()
-            if self.controls.take_weapon_request():  # the touch button
-                self.cycle_weapon(1)
+            self._handle_touch_buttons()
         elif self._showing_death_panel:
             self._handle_death_panel(event)
         else:
             self._handle_spectate(event)
+
+    def _handle_touch_buttons(self) -> None:
+        if self.controls.take_place_request():
+            self.place_barricade()
+        if self.controls.take_weapon_request():
+            self.cycle_weapon(1)
+        if self.controls.take_ready_request():
+            self.toggle_ready()
 
     def _pause_button_pressed(self, event) -> bool:
         # Pause is offered only during active play; the death screen has its own
@@ -544,14 +558,24 @@ class GameplayScene(Scene):
             self.select_weapon(WEAPON_ORDER[index])
         return True
 
+    def _handle_action_key(self, key) -> bool:
+        """E places (or previews) a barricade, N is ready for the next wave. True if the key
+        was one of these."""
+        if key == pygame.K_e:
+            self.place_barricade()
+        elif key == pygame.K_n:
+            self.toggle_ready()
+        else:
+            return False
+        return True
+
     def _handle_shop_event(self, event) -> bool:
         """The shop's keys and clicks while the player is alive; True if it took the event
         (so the gun does not fire at a click on the panel)."""
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_e:
-                self.place_barricade()
-                return True
-            return self._handle_shop_key(event.key)
+            return self._handle_action_key(event.key) or self._handle_shop_key(
+                event.key
+            )
         if event.type == pygame.MOUSEWHEEL:
             self._wheel_weapon(event.y)
             return True
@@ -632,6 +656,8 @@ class GameplayScene(Scene):
         if self.player.alive:
             self.controls.barricades_carried = self.barricades_carried
             self.controls.weapon_slot = WEAPON_ORDER.index(self.player.weapon) + 1
+            self.controls.ready_visible = self.in_break
+            self.controls.ready_on = self.local_ready
             self.camera.follow(self.player.rect)
             self.player.is_shooting = self.controls.is_firing()
             self.shoot()
@@ -662,6 +688,7 @@ class GameplayScene(Scene):
                 sum(1 for mob in self.mobs if mob.alive),
             )
             self.set_wave(waves.wave, math.ceil(waves.break_left_ms))
+            self.set_ready(*self._room.ready_status())
             if self.core_rect is not None:
                 self._room.survived_ms += self.game.clock.get_time()
                 if self._room.core_destroyed:
@@ -764,7 +791,10 @@ class GameplayScene(Scene):
         if self.wave:
             if self.in_break:
                 title = f"WAVE {self.wave} CLEARED"
-                note = f"Next wave in {math.ceil(self.break_ms / 1000)} s"
+                note = (
+                    f"Next wave in {math.ceil(self.break_ms / 1000)} s"
+                    f"   Ready {self.ready_count}/{self.ready_total}"
+                )
             else:
                 title, note = f"WAVE {self.wave}", None
             top = self._wave_top
@@ -1124,6 +1154,28 @@ class GameplayScene(Scene):
             self.game.record_wave(wave)
         if not self.in_break:
             self.close_shop()
+            self.local_ready = False
+            self.ready_count = self.ready_total = 0
+
+    def set_ready(self, ready_ids: Collection[int], total: int) -> None:
+        """Who is ready to skip the break (player ids), of the `total` living players. This
+        player's own ready (the lit button) is whether the server lists them."""
+        self.ready_count, self.ready_total = len(ready_ids), total
+        self.local_ready = self._info.id in ready_ids
+
+    def toggle_ready(self) -> None:
+        """N (or the touch button): mark this player ready for the next wave, or take it back.
+        Only a break has one to skip. Online the server decides and tells the room the count;
+        offline the one player's ready starts the wave on the next update."""
+        if not self.in_break or not self.player.alive:
+            return
+        wanted = not self.local_ready
+        if self.game.mode == Mode.ONLINE:
+            # The lit button and the count are the server's word (WAVE_READY), not our guess.
+            self.game.client.send(Command.SET_WAVE_READY, wanted)
+        else:
+            self._room.set_wave_ready(self._info.id, wanted)
+            self.set_ready(*self._room.ready_status())
 
     def set_coins(self, coins: int) -> None:
         self.coins = coins
