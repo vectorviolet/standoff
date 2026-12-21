@@ -77,15 +77,14 @@ that sends none, the client decides the hits on players itself.
 
 `gameplay/barricades.py` holds the rules of a room's barricades (`Room.barricades`, no sockets, no display): one
 crate per tile with 300 HP, at most `BARRICADE_MAX` per room, `refusal` says why a tile is no good (off the map,
-the base, a wall, a player spawn tile, a barricade, a player or a zombie standing in it, the room's limit). `Room.place_barricade` is
-the one way to place one: it checks the tile first and uses up the player's carried barricade (a consumable
-slot in `Economy`'s purchase counts, see `SHOP_CONSUMABLES`) only when it is placed. The class keeps the
+the base, a wall, a barricade, a player or a zombie standing in it, the room's limit). `Room.place_barricade` is
+the one way to build one: it checks the tile first, then takes `BUILD_PRICE` coins from the builder's purse (`Economy.charge`), so a refusal costs nothing. The class keeps the
 room's `Navigator` in step (`Navigator.add_barricade` / `remove_barricade` block and unblock the cell and drop the
 cached flow fields, which rebuild when a zombie next asks; `Navigator.route` and every change of the map take one lock, since the server places on a connection thread while its simulation thread steers zombies), and takes a lock because the server places on a
 connection thread while its simulation thread hits them. The server owns them online
-(`GameServer._cmd_place_barricade` takes the tile the client's preview showed, if it is within `PLACEMENT_REACH` tiles of the sender's known
+(`GameServer._cmd_place_barricade` takes the tile a client has just finished building, if it is within `PLACEMENT_REACH` tiles of the sender's known
 position (`within_reach`, else the reason `far`); `PLACE_BARRICADE`, `BARRICADES`, `PLACE_RESULT`); the offline `GameplayScene` runs the same room
-code. Placing takes two presses: the first E shows a preview crate on `placement_cell` (red when `Barricades.refusal` would refuse it, checked on the offline room's own rules or, online, a read-only `Barricades(keep_routes=False).mirror` of the server's list that never touches the client's navigator; online the second press always sends and the server decides), the second places it. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
+code. Build mode (#62, `gameplay/building.py`) is the client's side: B turns it on, the player queues tiles (`BuildQueue`, checked on the offline room's own rules or, online, a read-only `Barricades(keep_routes=False).mirror` of the server's list that never touches the client's navigator), and `BuildSession.tick` walks the player to each in order (`Approach`: a flow field to the open tiles around it), waits `BUILD_TIME_MS` there and hands the finished `Order` back; the scene then builds it (offline) or sends `PLACE_BARRICADE` (online, the server decides). `ui/build_overlay.py` draws the grid, the ghosts and the progress bar. A building is a kind (`BUILD_PRICE`'s keys), so turrets (#54) add a kind and a branch in the room's build step. Either way `GameplayScene.set_barricades` shows the list: a `BarricadeSprite` (an `Obstacle` bullets fly
 over, drawn as a crate of the tiles' spritesheet) per barricade, added to `walls` and the wall grid.
 
 A zombie meets a barricade through `Navigator.route`: the route goes around barricades while a way exists. When

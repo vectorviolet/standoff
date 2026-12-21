@@ -607,8 +607,8 @@ class Game(Application):
         scene = self._match_scene()
         if scene is not None and scene.shop_open:
             scene.close_shop()  # Esc shuts the shop first; a second Esc leaves
-        elif scene is not None and scene.previewing:
-            scene.cancel_preview()  # likewise the barricade preview: only it goes away
+        elif scene is not None and scene.build.active:
+            scene.leave_build()  # likewise build mode: only it goes away, the queue stays
         elif scene is not None:
             # Esc/back out of a match: to the multiplayer lobby online, else menu.
             self.leave_match(to_lobby=True)

@@ -430,11 +430,11 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: guest_scene.coins == 20 * kills - 40 - 50)
     assert both(
         lambda: (
-            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
-            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
+            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0)
+            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0)
         )
     )
-    bought_damage = (1, 1, 0, 0, 0, 0, 0)  # the repair and the damage upgrade
+    bought_damage = (1, 1, 0, 0, 0, 0)  # the repair and the damage upgrade
     for scene in (host_scene, guest_scene):
         guest_player = scene.players.get_player_with_id(guest_id)
         assert guest_player.bullet_damage == economy.bullet_damage(
@@ -708,9 +708,10 @@ def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_scre
     assert len(hits[0]) >= 2
 
 
-def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
-    """The host carries one, stands left of the tile (6, 17) facing it and places it: the
-    server accepts and both screens show it, solid and with the server's HP."""
+def _host_builds_a_barricade(outpost_match, host_info) -> None:
+    """The host, with the coins for one, stands left of the tile (6, 17), queues it in build
+    mode and builds it: the server charges and accepts, and both screens show it, solid and
+    with the server's HP."""
     host, guest, both = outpost_match
     server = host.server
     room = server.room_list[1]
@@ -720,33 +721,30 @@ def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
     nav = server._navigators[1]
     assert all(nav.grid.is_open(c, 17) for c in range(5, 9)) and nav.grid.is_open(7, 18)
     assert not nav.grid.is_open(7, 16)  # a wall tile: the pocket's fourth side
-    room.economy.earn(host_id, 30)
-    assert room.economy.spend(host_id, "barricade")
-    server._send_upgrades(room, host_info)
-    assert both(lambda: host_scene.barricades_carried == 1)
+    room.economy.earn(host_id, 40)
+    server._send_coins(room, host_info)
+    assert both(lambda: host_scene.coins == 40)
     spot = (5 * 64 + 32, 17 * 64 + 32)
     host_scene.player.update_position(spot)
-    monkeypatch.setattr(host_scene.controls, "aim_angle", lambda *_: 0)  # aim right
-    assert both(
-        lambda: tuple(host_info.position) == spot and host_scene.player.angle == 0
-    )
-    host_scene.place_barricade()  # E: the preview
-    assert host_scene.previewing and host_scene.preview_refusal() == ""
-    host_scene.place_barricade()  # E again: place
+    assert both(lambda: tuple(host_info.position) == spot)
+    host_scene.game.clock = SimpleNamespace(get_time=lambda: 50)  # 50 ms a frame
+    host_scene.toggle_build()  # B
+    host_scene.tap_tile((6, 17))  # a click on the tile
+    assert host_scene.build.queue.number_of((6, 17)) == 1
 
     assert both(lambda: all(len(s.barricade_sprites) == 1 for s in scenes))
-    assert host_scene.barricades_carried == 0
+    assert not host_scene.build.queue and room.economy.balance(host_id) == 10
+    assert both(lambda: host_scene.coins == 10)  # the server's word
     for scene in scenes:
         sprite = next(iter(scene.barricade_sprites.values()))
         assert sprite.cell == (6, 17) and sprite.hp == 20
         assert sprite in scene.walls and not sprite.blocks_bullets
-    # The host's preview knows the server's barricade, so it shows (and refuses) the tile.
-    assert not host_scene.previewing
+    # The host's rules know the server's barricade, so a second one there is refused.
     assert host_scene.navigator.grid.is_open(
         6, 17
     )  # the view never blocks the client's map
-    assert host_scene.preview_cell() == (6, 17)
-    assert host_scene.preview_refusal() == "barricade"
+    assert host_scene.queue_refusal((6, 17)) == "barricade"
+    host_scene.leave_build()
 
 
 def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(
@@ -775,7 +773,7 @@ def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(
     host_info = next(p for p in room if p.id == host_id)
     room.barricades.hp = 20  # two hits of a normal zombie
 
-    _host_places_a_barricade(outpost_match, monkeypatch, host_info)
+    _host_builds_a_barricade(outpost_match, host_info)
 
     # A zombie on tile (7, 17) with a barricade or a wall on each side of it has no way out.
     for cell in ((8, 17), (7, 18)):

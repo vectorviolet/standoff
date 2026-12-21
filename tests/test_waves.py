@@ -86,15 +86,15 @@ def test_what_the_purchases_do_to_a_player():
     none = economy.NO_PURCHASES
     assert bullet_damage(none, "pistol", "robot") == BULLET_DAMAGE
     assert economy.max_hp(none, "man_blue") == PLAYER_MAX_HP
-    two_damage = (0, 2, 0, 0, 0, 0, 0)
+    two_damage = (0, 2, 0, 0, 0, 0)
     assert bullet_damage(two_damage, "pistol", "robot") == round(
         BULLET_DAMAGE * (1 + 2 * SHOP_DAMAGE_STEP)
     )
-    assert economy.fire_rate_scale((0, 0, 3, 0, 0, 0, 0)) == pytest.approx(
+    assert economy.fire_rate_scale((0, 0, 3, 0, 0, 0)) == pytest.approx(
         1 + 3 * SHOP_FIRE_RATE_STEP
     )
     assert (
-        economy.max_hp((0, 0, 0, 2, 0, 0, 0), "man_blue")
+        economy.max_hp((0, 0, 0, 2, 0, 0), "man_blue")
         == PLAYER_MAX_HP + 2 * SHOP_MAX_HP_STEP
     )
 
@@ -300,7 +300,7 @@ def test_spending_takes_the_price_counts_it_and_raises_the_next_price():
     bank.earn(1, 500)
 
     assert bank.spend(1, "damage")
-    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0, 0, 0, 0)
+    assert bank.balance(1) == 450 and bank.counts(1) == (0, 1, 0, 0, 0, 0)
     assert bank.price(1, "damage") == item_price("damage", 1)
     assert bank.price(2, "damage") == item_price("damage", 0)  # another player's count
 
@@ -333,7 +333,6 @@ def test_the_shop_items_are_in_wire_order():
         "damage",
         "fire_rate",
         "max_hp",
-        "barricade",
         "machine_gun",
         "shotgun",
     )
@@ -515,7 +514,7 @@ def _player(assets):
 def test_upgrades_speed_up_the_gun_and_harden_the_shot(assets):
     player = _player(assets)
 
-    counts = (0, 2, 2, 0, 0, 0, 0)
+    counts = (0, 2, 2, 0, 0, 0)
     player.set_upgrades(counts)
 
     assert player.bullet_damage == bullet_damage(counts, "pistol", player.character)
@@ -668,7 +667,7 @@ def test_a_purchase_changes_the_buyer_alone_and_is_answered():
     assert host.last_with(Command.PURCHASE_RESULT) is None
     assert guest.last_with(Command.COINS)["value"] == 100 - SHOP_BASE_PRICE["fire_rate"]
     assert host.last_with(Command.COINS) is None  # their coins are their own
-    guest_counts = [_id(gs, guest), [0, 0, 1, 0, 0, 0, 0]]
+    guest_counts = [_id(gs, guest), [0, 0, 1, 0, 0, 0]]
     for conn in (host, guest):  # what a gun is is everyone's business
         assert conn.last_with(Command.UPGRADES)["value"] == guest_counts
     assert room.economy.counts(_id(gs, host)) == economy.NO_PURCHASES
@@ -763,7 +762,7 @@ def test_a_player_who_joins_a_running_match_is_told_the_wave_coins_and_upgrades(
         for m in late.sent
         if m["command"] == Command.UPGRADES
     }
-    assert seen[_id(gs, host)] == [0, 1, 0, 0, 0, 0, 0]
+    assert seen[_id(gs, host)] == [0, 1, 0, 0, 0, 0]
 
 
 def test_the_server_announces_each_wave_and_each_break_to_the_room(monkeypatch):
@@ -1123,7 +1122,7 @@ def test_the_shop_does_not_open_in_a_wave_or_for_a_dead_player(offline):
     assert not scene.shop_open
 
 
-def test_b_opens_and_closes_the_shop_and_number_keys_buy(offline):
+def test_tab_opens_and_closes_the_shop_and_number_keys_buy(offline):
     game, scene = offline
     scene.set_wave(1, 5000)
     scene._room.waves.wave, scene._room.waves.break_left_ms = 1, 5000.0
@@ -1133,11 +1132,11 @@ def test_b_opens_and_closes_the_shop_and_number_keys_buy(offline):
     def key(k):
         scene.handle_event(pygame.event.Event(pygame.KEYDOWN, key=k))
 
-    key(pygame.K_b)
+    key(pygame.K_TAB)
     assert scene.shop_open
     key(pygame.K_3)  # fire rate
     assert scene.player.shoot_rate < SHOOT_RATE
-    key(pygame.K_b)
+    key(pygame.K_TAB)
     assert not scene.shop_open
 
 

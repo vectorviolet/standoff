@@ -71,6 +71,9 @@ class Player(Entity):
         # KeyboardMouseControls (desktop) or TouchControls (Android). Remote
         # players leave this None and are driven by the network instead.
         self.controls: Controls | None = None
+        # Where the build queue (#62) walks the local player this frame (a unit vector, or
+        # zero); the controls' own movement, when there is any, always wins over it.
+        self.auto_move = Vec()
 
         self.force = Vec(3, 3)
         self.net_force = Vec()
@@ -182,6 +185,8 @@ class Player(Entity):
         # Movement intent comes from the controls as a unit (or zero) direction.
         if self.controls:
             self.force_rotation = self.controls.movement()
+            if not self.force_rotation.length_squared():
+                self.force_rotation = Vec(self.auto_move)
 
     def _apply_friction(self) -> None:
         # Brake any axis the player isn't actively driving so releasing the keys

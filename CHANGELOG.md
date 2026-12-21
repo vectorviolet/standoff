@@ -9,7 +9,22 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- Skip the break between waves (#61). In a break, **N** (a GO button above the crate button on Android) marks you ready,
+- Build mode with a grid and a build queue (#62), replacing "buy a barricade and press E". **B** (a crate button beside
+  the fire button on Android, lit while on) turns build mode on: a grid shows on the map, a see-through crate follows
+  the mouse (red where the tile is refused: the base, a wall, another or a queued barricade,
+  off the map, or the room's cap of 10 counting the queue), and the gun is off. Left click queues a tile (its ghost
+  shows its order number), right click takes a queued tile out, Esc (or B again) leaves build mode, and the character keeps walking and building the queue with the gun back in hand; on Android
+  a tap on a tile queues it and a tap on a queued one removes it. The player then walks to each queued tile in order
+  by itself (round walls and crates), stands beside it, builds it in 1 s (a small progress bar) and goes on. Moving by
+  hand stops the walk, and turning build mode on with B resumes it. The 30 coins (`BUILD_PRICE`) are
+  paid when a barricade is built, not when it is queued; a tile that has become refused, unaffordable or unreachable
+  is skipped with a short note (a player or zombie on the tile is waited for 2 s first). The shop no longer sells
+  barricades (so its rows are numbered 1 to 6) and **Tab** now opens it (B is build mode). Online the client sends
+  `PLACE_BARRICADE` for one tile when its building is finished; the server checks the tile and the purse, takes the
+  coins (`COINS`) and answers `PLACE_RESULT` (`coins` is a new reason); `UPGRADES` has one count fewer. Barricades may stand on the player spawn tiles beside the base: a player who respawns or joins on a tile that holds a crate
+  is put on the nearest free tile, and `PLACE_RESULT` has no `spawn` reason any more. Building kinds
+  are general (`BUILD_PRICE`, `gameplay.building`) so turrets can plug in later.
+- Skip the break between waves (#61). In a break, **N** (a GO button above the build button on Android) marks you ready,
   and again takes it back; when every living player is ready the next wave starts at once, and the HUD shows
   "Ready 1/3" next to the countdown. A player who dies or leaves does not block the others, and alone, N starts the
   wave. Online the server decides: the new `SET_WAVE_READY` request and `WAVE_READY` message (shape-checked, fuzzed,
@@ -27,11 +42,8 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the numbers are first guesses). Online the server owns the weapon in hand: the new `SET_WEAPON` request and
   `WEAPON` message (shape-checked, fuzzed, in ADR 0003), a gun purchase is refused as `owned` the second time,
   `UPGRADES` has two more counts (the guns), and a hit is cut to what the shooter's weapon, upgrades and perk allow.
-- Barricades in doorways (#49). A new shop item, 1 barricade for 30 coins (the price never rises; `BARRICADE_*`
-  and `SHOP_BASE_PRICE` in `src/util/constants.py`), carried until placed: the HUD shows how many you carry,
-  and **E** (a crate button beside the fire button on Android, grayed out at 0) puts one on the tile you face,
-  snapped to the grid (or the next one along the aim when your own box touches it), any time. It is refused on
-  the base, a wall, a player spawn tile, another player, a zombie, another barricade or off the map, and a room holds at most 10. A barricade has 300 HP and is drawn as an orange crate (unlike the map's own crates) with a small HP bar
+- Barricades in doorways (#49), built with build mode (#62, above; first they were a shop item placed with E). A barricade costs 30 coins (`BUILD_PRICE` in `src/util/constants.py`, `BARRICADE_*`). It is refused on
+  the base, a wall, another player, a zombie, another barricade or off the map, and a room holds at most 10. A barricade has 300 HP and is drawn as an orange crate (unlike the map's own crates) with a small HP bar
   once it is damaged; players and zombies can't pass it, bullets fly over it. The pathfinder goes around
   barricades (its fields are rebuilt when one is placed or broken). A zombie attacks a barricade only when it
   is in its way, that is when the barricades leave it no route to its target, from flush against it, with the
@@ -39,8 +51,7 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   all barricades are cleared when a match ends. Online the server owns them: the new `PLACE_BARRICADE` request
   (the tile the preview showed), the `BARRICADES` list (sent on every change and to a late joiner) and the `PLACE_RESULT`
   answer, all shape-checked and fuzzed; `MOB_ATTACKS` gets code 4 (a wind-up on a barricade, with its id
-  in the last field), and `UPGRADES` has a fifth count: the barricades a player carries. Placing takes two presses: E (or a tap on the Android button) shows a half see-through crate on the tile,
-  red when it would be refused, and E again places it; Esc or 3 seconds cancels the preview (Esc then does not leave the match).
+  in the last field),). Esc leaves build mode first and then, as always, the match.
 - A solid base and a zombie attack state (#52). The base is a block like a wall for players and zombies,
   online and offline, and the pathfinder routes around it: zombies aim for the open cells around the base and
   a chase past it goes around it. A zombie in reach of its target (a player, or the base) now stops, winds up
