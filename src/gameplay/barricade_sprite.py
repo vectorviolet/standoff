@@ -7,6 +7,8 @@ rules (HP, placing, breaking) are `gameplay.barricades`; this only shows what th
 
 from __future__ import annotations
 
+import weakref
+
 import pygame
 
 from gameplay.tiles import Obstacle
@@ -27,12 +29,14 @@ SHEET_STRIDE = TILE_WIDTH + 10
 # Added to the crate's colors so a placed barricade (and its preview and Android button) reads
 # orange, unlike the map's own decorative crates of the same tile.
 BARRICADE_TINT = (70, 20, 0)
-_CRATE_CACHE: dict[int, pygame.Surface] = {}
+_CRATE_CACHE: weakref.WeakKeyDictionary[pygame.Surface, pygame.Surface] = (
+    weakref.WeakKeyDictionary()  # weak, so a freed sheet's reused id can't match
+)
 
 
 def crate_image(sheet: pygame.Surface) -> pygame.Surface:
     """The crate cut out of the tiles' spritesheet, tinted orange (cut once per sheet)."""
-    image = _CRATE_CACHE.get(id(sheet))
+    image = _CRATE_CACHE.get(sheet)
     if image is None:
         frame = (
             CRATE_COLUMN * SHEET_STRIDE,
@@ -42,7 +46,7 @@ def crate_image(sheet: pygame.Surface) -> pygame.Surface:
         )
         image = sheet.subsurface(frame).copy()
         image.fill(BARRICADE_TINT, special_flags=pygame.BLEND_RGB_ADD)
-        _CRATE_CACHE[id(sheet)] = image
+        _CRATE_CACHE[sheet] = image
     return image
 
 

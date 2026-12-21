@@ -143,6 +143,9 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The boss no longer turns into a bullet sprite when it faces 135 degrees (#60). The rotated-image cache was keyed by a
+  surface's `id()`, so a new surface that got a dead bullet's address was shown that bullet's rotation. It now keys by
+  the surface itself (weakly), and all bullets share one image.
 - Online play no longer changes the game from the network's thread. Messages from the server (and a lost
   connection) wait in a queue and are handled once per frame on the main loop, in the order they arrived, so
   leaving a match, a host quitting or a late start message can't crash or half-change the game. A start
