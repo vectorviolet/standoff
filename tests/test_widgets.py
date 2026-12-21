@@ -2,6 +2,7 @@ import pygame
 import pytest
 
 from ui.widgets import (
+    DEFAULT_MAX_LENGTH,
     InputObject,
     ShapeButton,
     make_ellipse_button_factory,
@@ -370,6 +371,39 @@ def test_render_text_keeps_the_size_of_the_plain_font():
     # Same line height; the width differs by the spacing the hinted font lost.
     assert abs(surface.get_height() - plain[1]) <= 1
     assert abs(surface.get_width() - plain[0]) <= plain[0] * 0.1
+
+
+def test_typing_and_pasting_stop_at_the_max_length(monkeypatch):
+    FakeClipboard("x" * 10_000_000).install(monkeypatch)
+    field = make_input(max_length=5)
+    field.editing = True
+
+    field.handle_event(pygame.event.Event(pygame.TEXTINPUT, text="abc"), (0, 0))
+    field.handle_event(pygame.event.Event(pygame.TEXTINPUT, text="defg"), (0, 0))
+    assert field.text == "abcde"
+
+    field.text = "ab"
+    field.handle_event(key_down(pygame.K_v, pygame.KMOD_CTRL), (0, 0))
+    assert field.text == "abxxx"
+
+
+def test_a_huge_paste_into_a_default_field_stays_small(monkeypatch):
+    FakeClipboard("y" * 10_000_000).install(monkeypatch)
+    field = make_input()
+    field.editing = True
+
+    field.handle_event(key_down(pygame.K_v, pygame.KMOD_CTRL), (0, 0))
+
+    assert len(field.text) == DEFAULT_MAX_LENGTH
+    field.set_text("z" * 1000)
+    assert len(field.text) == DEFAULT_MAX_LENGTH
+
+
+def test_input_factory_reads_max_length():
+    field = make_input_factory()(
+        {"position": [0, 0], "size": [100, 30], "max_length": 5}, None
+    )
+    assert field.max_length == 5
 
 
 def test_render_text_of_nothing_does_not_crash():

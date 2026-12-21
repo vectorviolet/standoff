@@ -152,6 +152,28 @@ def test_a_connection_that_sends_nothing_is_closed_after_the_timeout():
     assert len(gs.players) == 0
 
 
+def test_a_handshake_after_the_timeout_won_does_not_admit_a_closing_connection():
+    gs = make_server()
+    conn = _connect_pending(gs)
+
+    gs._expire_handshake(conn)  # the time is up: the connection is closed
+    gs._on_message(conn, {"command": "!SET_PLAYER", "value": ["Late", "robot"]})
+
+    assert conn.is_open is False
+    assert len(gs.players) == 0
+    assert conn.sent == []
+
+
+def test_the_timeout_after_the_handshake_does_nothing():
+    gs = make_server()
+    conn = _connect(gs)
+
+    gs._expire_handshake(conn)  # a timer that fired just after the admit
+
+    assert conn.is_open is True
+    assert len(gs.players) == 1
+
+
 def test_a_player_who_shakes_hands_in_time_is_not_closed():
     gs = GameServer(handshake_timeout=0.2)
     conn = FakeConnection()

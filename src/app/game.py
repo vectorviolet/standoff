@@ -304,6 +304,13 @@ class Game(Application):
             self.server.close()
             self.server = None
 
+    def cancel_connect(self) -> None:
+        """Give up on the dial in progress: drop only our client, leave an embedded
+        server (and the friends on it) alone. A dial that lands later is closed by
+        `_dial`, as `_listening` no longer names it."""
+        self.client.disconnect()
+        self._listening = None
+
     def disconnect_from_server(self) -> None:
         """Leave the current server from the lobby (the DISCONNECT button).
 

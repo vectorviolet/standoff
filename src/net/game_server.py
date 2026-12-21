@@ -259,20 +259,25 @@ class GameServer:
         timer.start()
 
     def _expire_handshake(self, connection: Connection) -> None:
-        player = self._players_by_connection.get(connection)
-        if player is not None and player.id not in self.players:
-            self._log(f"{player.IP}:{player.PORT} sent no handshake in time; closed.")
-            connection.close()  # transport's _handle will run _on_disconnect
-
-    def _admit(self, player: PlayerInfo) -> None:
-        """The player's first valid SET_PLAYER arrived: count and announce them."""
+        # Whoever pops the connection's timer under the lock wins: either this (the
+        # time is up) or _admit (the handshake arrived first).
         with self._lock:
+            if self._handshake_timers.pop(connection, None) is None:
+                return
+            player = self._players_by_connection.get(connection)
+        if player is not None:
+            self._log(f"{player.IP}:{player.PORT} sent no handshake in time; closed.")
+        connection.close()  # transport's _handle will run _on_disconnect
+
+    def _admit(self, player: PlayerInfo, connection: Connection) -> None:
+        """The player's first valid SET_PLAYER arrived: count and announce them,
+        unless the handshake time ran out first (the connection is being closed)."""
+        with self._lock:
+            timer = self._handshake_timers.pop(connection, None)
+            if timer is None:
+                return
             self.players[player.id] = player
-            timer = self._handshake_timers.pop(
-                self._connection_by_player_id[player.id], None
-            )
-        if timer is not None:
-            timer.cancel()
+        timer.cancel()
         self._log(f"{player.IP}:{player.PORT} connected as player {player.id}.")
         self._log(f"Player count is now {len(self.players)}.")
 
@@ -334,7 +339,7 @@ class GameServer:
     # Command handlers. All share the (player, value, connection) signature so
     # _on_message can dispatch them uniformly; each ignores the args it doesn't need.
 
-    def _cmd_set_player(self, player: PlayerInfo, value, _connection) -> None:
+    def _cmd_set_player(self, player: PlayerInfo, value, connection) -> None:
         player_name, character_name = value
         # Old clients (0.2.1) announce blanks; never hold an empty name or an
         # unknown character, as the match is built from them on every client. The
@@ -342,7 +347,7 @@ class GameServer:
         player.set_name(clean_name(player_name, f"Player {player.id}"))
         player.set_character_name(known_character(character_name))
         if player.id not in self.players:
-            self._admit(player)
+            self._admit(player, connection)
         self._log(f"{player.name} ({player.id}) entered the lobby.")
 
     def _cmd_join_room(self, player: PlayerInfo, value, _connection) -> None:

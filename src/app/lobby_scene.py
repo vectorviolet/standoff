@@ -113,6 +113,7 @@ class LobbyScene(Scene):
         # Pre-fill the CONNECT menu with the current defaults (editable by the user).
         self._connecting = False
         self._connect_deadline = 0
+        self._dialing_own_server = False  # the dial in progress is the host's loopback
         self._auto_joined = False  # one auto-join per browser visit (single room)
         self._text_input_on = False  # whether the soft keyboard is currently up
         self.panel_manager["server_menu"]["ip_input"].set_text(CLIENT_IP)
@@ -610,6 +611,7 @@ class LobbyScene(Scene):
         ip = ip.strip() or CLIENT_IP
         port_number = int(port) if port.strip().isdigit() else CLIENT_PORT
         self.game.mode = Mode.ONLINE
+        self._dialing_own_server = False
         self.game.connect_to_server(ip, port_number)
         self._set_server_status(f"Connecting to {ip}:{port_number}...", Yellow)
         self._begin_connect()
@@ -621,6 +623,7 @@ class LobbyScene(Scene):
         if not self.game.host_server():
             return  # bind failed (port busy); the reason is in the debug log
         self.game.mode = Mode.ONLINE
+        self._dialing_own_server = True
         self._begin_connect()
 
     def _begin_connect(self) -> None:
@@ -648,7 +651,12 @@ class LobbyScene(Scene):
             self._connecting = False
             # Really cancel: a dial that lands after the deadline must not leave a
             # connected client behind a "Could not connect" page (Game._dial drops it).
-            self.game.disconnect_from_server()
+            # Only our own dial: another player's CONNECT timing out must not take down
+            # the server we host. If the dial was our own loopback, the server we just
+            # started is useless, so it goes too.
+            self.game.cancel_connect()
+            if self._dialing_own_server:
+                self.game.stop_hosting()
             self._set_server_status("Could not connect", Red)
 
     def _set_server_status(self, text: str, color) -> None:

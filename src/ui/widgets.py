@@ -213,6 +213,11 @@ def _clipboard_put(text: str) -> None:
         pass  # no clipboard here (headless, some Android builds): copy does nothing
 
 
+# Longest text a field takes unless its config says less: a huge paste would make
+# render_text allocate an enormous surface.
+DEFAULT_MAX_LENGTH = 64
+
+
 class InputObject(StateObject):
     """Single-line text input as a panel widget (ports gui/input_box.py):
     click to focus, type to edit, placeholder shown when empty + unfocused."""
@@ -224,6 +229,7 @@ class InputObject(StateObject):
         size,
         *,
         font_size=32,
+        max_length=DEFAULT_MAX_LENGTH,
         placeholder="",
         active_color=Blue,
         inactive_color=Gray,
@@ -234,6 +240,7 @@ class InputObject(StateObject):
             parent=parent, pos=pos, size=size, image_path=None, anchor=anchor
         )
         self._font_size = font_size
+        self.max_length = max_length  # typing and pasting stop here
         self.text = ""
         self._swallow = (
             ""  # the letter of a clipboard shortcut, so TEXTINPUT can't type it
@@ -260,7 +267,7 @@ class InputObject(StateObject):
 
     def set_text(self, text: str) -> None:
         """Set the field's contents (e.g. a default the user can edit)."""
-        self.text = text
+        self.text = text[: self.max_length]
         self._render()
 
     def _clipboard_shortcut(self, key: int) -> None:
@@ -268,7 +275,7 @@ class InputObject(StateObject):
         if key == pygame.K_v:
             pasted = _clipboard_get()
             if pasted:
-                self.text += pasted
+                self.text = (self.text + pasted)[: self.max_length]
                 self._render()
             return
         if not self.text:
@@ -290,7 +297,7 @@ class InputObject(StateObject):
             # scene starts/stops text input as fields gain/lose focus.
             if self._swallow and event.text.lower() == self._swallow:
                 return  # the "v" of Ctrl+V, not a typed character
-            self.text += event.text
+            self.text = (self.text + event.text)[: self.max_length]
             self._render()
         elif event.type == pygame.KEYUP:
             self._swallow = ""
@@ -352,6 +359,7 @@ def make_input_factory() -> Callable[[dict, Any], InputObject]:
             tuple(cfg["position"]),
             tuple(cfg["size"]),
             font_size=cfg.get("font_size", 32),
+            max_length=cfg.get("max_length", DEFAULT_MAX_LENGTH),
             placeholder=cfg.get("placeholder", ""),
             anchor=cfg.get("anchor", "top-left"),
         )

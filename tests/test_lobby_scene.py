@@ -252,6 +252,8 @@ class FakeGame:
         self.host_server = lambda: True
         self.connect_to_server = Spy()
         self.disconnect_from_server = Spy()
+        self.cancel_connect = Spy()
+        self.stop_hosting = Spy()
         self.start = Spy()
         self.request_leave_room = Spy()
 
@@ -264,6 +266,7 @@ def make_scene(**overrides):
     scene.room_action = None
     scene._connecting = False
     scene._connect_deadline = 0
+    scene._dialing_own_server = False
     scene._auto_joined = False
     scene._text_input_on = False
     scene.character_preview = SimpleNamespace(set_base_state=Spy())
@@ -875,7 +878,23 @@ def test_poll_connection_times_out(monkeypatch):
     status = scene.panel_manager["server_menu"]["status_text"]
     assert (status.text, status.color) == ("Could not connect", Red)
     # Really canceled: a dial that lands later must not leave a connected client.
-    assert len(scene.game.disconnect_from_server.calls) == 1
+    assert len(scene.game.cancel_connect.calls) == 1
+    assert scene.game.disconnect_from_server.calls == []
+    # A failed CONNECT elsewhere must not stop the server this player hosts.
+    assert scene.game.stop_hosting.calls == []
+
+
+def test_a_timed_out_loopback_dial_of_the_host_stops_the_unused_server(monkeypatch):
+    scene = make_scene()
+    scene._connecting = True
+    scene._dialing_own_server = True
+    scene.game.client.is_connected = False
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 999_999)
+
+    scene._poll_connection()
+
+    assert len(scene.game.cancel_connect.calls) == 1
+    assert len(scene.game.stop_hosting.calls) == 1
 
 
 def test_connecting_waits_long_enough_for_a_tunnel(monkeypatch):
@@ -885,6 +904,16 @@ def test_connecting_waits_long_enough_for_a_tunnel(monkeypatch):
     scene._begin_connect()
 
     assert scene._connect_deadline - 1_000 == 10_000
+
+
+def test_connect_clears_and_host_sets_the_own_server_flag():
+    scene = make_scene()
+    scene.game.host_server = lambda: True
+    scene._host_game()
+    assert scene._dialing_own_server is True
+
+    scene._connect_to_server("example.org", "5050")
+    assert scene._dialing_own_server is False
 
 
 def test_poll_connection_keeps_waiting_before_the_deadline(monkeypatch):
