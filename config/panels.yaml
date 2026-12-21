@@ -57,6 +57,7 @@ panels:
         parent: panel_bg
         position: [CENTER, 90]
         size: [300, 40]
+        max_length: 32
         placeholder: "Please enter a player name..."
       previous: { type: triangle_button, parent: panel_bg, position: [75, 185], size: [50, 50], rotation: LEFT }
       next:     { type: triangle_button, parent: panel_bg, position: [275, 185], size: [50, 50], rotation: RIGHT }
@@ -111,7 +112,7 @@ panels:
       ip_label:     { type: text, parent: panel_bg, position: [CENTER, 95],  font_size: 26, text: "IP ADDRESS" }
       ip_input:     { type: input, parent: panel_bg, position: [CENTER, 135], size: [320, 40], placeholder: "Server IP..." }
       port_label:   { type: text, parent: panel_bg, position: [CENTER, 200], font_size: 26, text: "PORT" }
-      port_input:   { type: input, parent: panel_bg, position: [CENTER, 240], size: [320, 40], placeholder: "Port..." }
+      port_input:   { type: input, parent: panel_bg, position: [CENTER, 240], size: [320, 40], max_length: 5, placeholder: "Port..." }
       status_text:  { type: text, parent: panel_bg, position: [CENTER, 300], font_size: 24, text: "" }
       connect:      { extends: pill, parent: panel_bg, position: [CENTER, 360], text: "CONNECT" }
       back:         { extends: pill, parent: panel_bg, position: [CENTER, 430], text: "BACK" }
@@ -130,7 +131,7 @@ panels:
     objects:
       browser_label: { type: text, parent: panel_bg, position: [CENTER, 18],  font_size: 38, text: "ROOMS" }
       status_text:   { type: text, parent: panel_bg, position: [CENTER, 256], font_size: 22, text: "" }
-      room_id_input: { type: input, parent: panel_bg, position: [CENTER, 296], size: [300, 40], placeholder: "Private room ID..." }
+      room_id_input: { type: input, parent: panel_bg, position: [CENTER, 296], size: [300, 40], max_length: 10, placeholder: "Private room ID..." }
       join:          { extends: pill, parent: panel_bg, position: [CENTER, 350], text: "JOIN BY ID" }
       back:          { extends: pill, parent: panel_bg, position: [CENTER, 420], text: "BACK" }
 

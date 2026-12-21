@@ -44,6 +44,9 @@ class FakeLobby:
         self.calls = []
         self.panel_manager = SimpleNamespace(current_panel="main_menu")
 
+    def on_exit(self):
+        self.calls.append(("on_exit",))
+
     def open_panel(self, tab):
         self.calls.append(("open_panel", tab))
         self.panel_manager.current_panel = tab
@@ -303,6 +306,20 @@ def test_disconnect_from_server_notifies_and_tears_down(monkeypatch):
     assert len(game.stop_hosting.calls) == 1
 
 
+def test_cancel_connect_drops_only_the_client_and_keeps_the_server():
+    game = make_game()
+    game.client.is_connected = False
+    running = SimpleNamespace(close=Spy())
+    game.server = running
+    game._listening = game.client
+
+    game.cancel_connect()
+
+    assert game.client.disconnect_calls == 1
+    assert game._listening is None  # a late success is dropped by _dial
+    assert game.server is running and running.close.calls == []
+
+
 def test_disconnect_from_server_skips_the_message_when_not_connected():
     game = make_game()
     game.client.is_connected = False
@@ -401,6 +418,7 @@ def test_start_builds_and_activates_a_gameplay_scene(monkeypatch):
 
     assert game.gameplay is fake_scene
     assert game.active_scene is fake_scene
+    assert ("on_exit",) in game.lobby.calls  # the lobby lets go of key repeat
 
 
 # ── message dispatch ─────────────────────────────────────────────────────────
