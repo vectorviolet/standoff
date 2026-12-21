@@ -348,9 +348,7 @@ def test_the_queue_refuses_what_a_barricade_would_be_refused_and_says_why(match)
     _click(scene, (9, 20))
     assert scene.queue_refusal((9, 20)) == REASON_QUEUED
     spawn = next(iter(scene.map.spawn_points.values()))
-    assert (
-        scene.queue_refusal((int(spawn[0] // TILE), int(spawn[1] // TILE))) == "spawn"
-    )
+    assert scene.queue_refusal((int(spawn[0] // TILE), int(spawn[1] // TILE))) == ""
 
 
 def test_the_room_cap_counts_the_queued_tiles_too(match):

@@ -22,6 +22,7 @@ from util.constants import (
     CORE_MAX_HP,
     FPS,
     MAX_DELTA_TIME,
+    PLAYER_HIT_RECT,
     TILE_WIDTH,
     TILE_HEIGHT,
     AVOID_RADIUS,
@@ -67,7 +68,6 @@ from gameplay.barricades import (
     REASON_MATCH,
     REASON_COINS,
     REASON_PLAYER,
-    REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
     Cell,
@@ -105,7 +105,6 @@ PLACE_REFUSALS = {
     REASON_MAP: "Not on the edge of the map",
     REASON_BASE: "Not on the base",
     REASON_WALL: "Not on a wall",
-    REASON_SPAWN: "Not on a spawn tile",
     REASON_BARRICADE: "A barricade is already there",
     REASON_LIMIT: "The room has the most barricades it allows",
     REASON_PLAYER: "A player is in the way",
@@ -239,17 +238,15 @@ class GameplayScene(Scene):
         self._build_overlay: BuildOverlay | None = None
 
     def _bind_barricade_rules(self) -> None:
-        """The rules the placement preview checks a tile with, never on a spawn tile: the
-        offline room's own (which also starts its match here), online a copy of the server's
+        """The rules the queue checks a tile with: the offline room's own (which also starts its match here), online a copy of the server's
         barricades (`set_barricades`)."""
-        spawns = self.map.spawn_points.values()
         if self.game.mode == Mode.OFFLINE:
             self._barricade_rules = self._room.barricades
-            self._barricade_rules.bind(self.navigator, spawns)
+            self._barricade_rules.bind(self.navigator)
             self._room.reset_match()  # a restarted match: whole base, wave 1, no coins
         else:
             self._barricade_rules = Barricades(keep_routes=False)  # reads the map only
-            self._barricade_rules.bind(self.navigator, spawns)
+            self._barricade_rules.bind(self.navigator)
 
     def _build_death_ui(self) -> None:
         # A gray wash + "YOU DIED" + buttons, drawn over the live game while dead.
@@ -1002,7 +999,9 @@ class GameplayScene(Scene):
         player.velocity = Vec()
         player.delta = Vec()
         player.knockback = Vec()
-        player.update_position(self.map.spawn_points[self._base_number()])
+        player.update_position(
+            self._clear_of_crates(self.map.spawn_points[self._base_number()])
+        )
         if player not in self.players:
             self.players.append(player)
         self._showing_death_panel = False
@@ -1283,12 +1282,36 @@ class GameplayScene(Scene):
             (column, row) for _id, column, row, _hp in self._barricade_rules.snapshot()
         )
         if self._mirror_grid is None or cells != self._mirror_cells:
-            crates = [grid.cell_box(cell) for cell in sorted(cells)]
-            self._mirror_grid = NavGrid(
-                grid.cols, grid.rows, grid.tile, [*grid.walls, *crates]
-            )
+            mirror = NavGrid(grid.cols, grid.rows, grid.tile, grid.walls)
+            for cell in sorted(cells):
+                mirror.add_barricade(cell)  # `mirror` only holds tiles that are open
+            self._mirror_grid = mirror
             self._mirror_cells = cells
         return self._mirror_grid
+
+    def _clear_of_crates(self, point) -> Vec:
+        """`point`, or, when the player's box there would touch a barricade (a crate on the
+        spawn tile), the center of the nearest free tile reached without crossing a wall."""
+        box = PLAYER_HIT_RECT.copy()
+        box.center = (round(point[0]), round(point[1]))
+        if not any(box.colliderect(b.rect) for b in self.barricade_sprites.values()):
+            return Vec(point)
+        grid = self._walk_grid()
+        free = grid.nearest_open_cell(grid.cell_of((point[0], point[1])))
+        if free is None:  # walled in: nothing better than where the map put them
+            return Vec(point)
+        return Vec(grid.center_of(free[1] * grid.cols + free[0]))
+
+    def _free_player_of_crates(self) -> None:
+        """A crate that appeared on the local player (they joined a match in progress on a
+        spawn tile that holds one) puts them on the nearest free tile."""
+        player = self.player
+        if not player.alive:
+            return
+        spot = self._clear_of_crates(player.hit_rect.center)
+        if spot != Vec(player.hit_rect.center):
+            player.update_position(spot)
+            player.hit_rect.center = round(spot.x), round(spot.y)
 
     def _cell_at(self, screen_pos) -> Cell:
         """The tile under a point of the screen."""
@@ -1448,6 +1471,7 @@ class GameplayScene(Scene):
             shown.hp = hp
         # Walls were gridded once for the map's own; the barricades come and go.
         self.wall_grid = SpatialGrid.of_static(self.walls, max(TILE_WIDTH, TILE_HEIGHT))
+        self._free_player_of_crates()
 
     def barricade_at(self, cell: Cell) -> BarricadeSprite | None:
         """The barricade on `cell` (what an offline zombie's route names)."""

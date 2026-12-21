@@ -617,8 +617,8 @@ class GameServer:
         room = Room(
             room_id, map_name, base_points, is_public=is_public, outpost=outpost
         )
-        # placed ones block this map's routes, and never go on a tile players spawn on
-        room.barricades.bind(navigator, map_bases.values())
+        # placed ones block this map's routes
+        room.barricades.bind(navigator)
         self.room_list[room_id] = room
 
     def leave_room(self, player: PlayerInfo) -> None:

@@ -25,7 +25,7 @@ turrets (#54) can plug in. The look is our own.
 - **Queue** (`gameplay/building.py`, no pygame display): `BuildQueue` keeps `Order(kind, cell)` in order;
   `BuildSession` is one player's build mode (on or off, the queue, the progress of the order in hand). A building
   is a *kind*: its name is the key of `BUILD_PRICE`, so a turret is one more entry plus one more branch in the
-  room's build step. Queueing checks the rules of the tile (`Barricades.refusal`: map, base, wall, spawn tile,
+  room's build step. Queueing checks the rules of the tile (`Barricades.refusal`: map, base, wall,
   another barricade) and the room's cap counting what is queued already; a player or zombie standing on a tile is no
   reason to refuse it (it is checked when the tile is built).
 - **Walking** (`Approach`): a flow field from every open tile around the queued one, so the walk goes round walls and
@@ -51,6 +51,14 @@ turrets (#54) can plug in. The look is our own.
   joystick then answers only around its own base, so a tap is not taken for a stick. The mouse events SDL makes up
   for a touch (`touch=True`: press, motion, release) are ignored for every touch button, or one tap would toggle the
   build button on and off.
+- **Spawn tiles are buildable now.** After the first play-test the owner found the tiles beside the base refused as
+  "spawn tile": the player spawn points sit right next to it, exactly where players want crates. The `spawn` refusal
+  (and `Barricades.bind`'s spawn list) is gone. A player who respawns (`_respawn`) or whose match view gets a crate on
+  their tile (a join in a running match; `set_barricades`) is put on the center of the nearest free tile
+  (`NavGrid.nearest_open_cell`: a search that steps through open tiles and crates but never through a wall, so it is
+  never behind a wall or inside a crate). Offline and online run the same client code: the server only learns
+  positions from clients, and it still refuses a tile with a player's box on it. `PLACE_RESULT` loses the reason
+  `spawn`; an older server that still sends it shows "Can't place it there".
 - **Not changed**: the barricade itself (HP, blocking, zombies attacking one in their way), `BARRICADES`, the cap.
   `facing_cell` and `placement_cell` are gone: nothing derives a tile from the aim any more.
 

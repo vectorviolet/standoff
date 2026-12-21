@@ -6,7 +6,7 @@ this same class: `Room.place_barricade` is the one way a barricade is placed, an
 on one is `Barricades.damage`. The class keeps its `Navigator` (the zombies' map) in step, so a
 placed barricade blocks routes at once and a broken one opens them.
 
-What a place refuses: a tile off the map, the base, a wall, a player spawn tile, another
+What a place refuses: a tile off the map, the base, a wall, another
 barricade, a tile with a player or a zombie in it, or a room that already has BARRICADE_MAX of
 them (`PlacementRefused` says which, in `reason`). Nothing changes on a refusal. Who may build
 and what it costs is the room's business (`Room.place_barricade`), and the build queue that
@@ -28,7 +28,6 @@ from util.constants import BARRICADE_HP, BARRICADE_MAX
 # Why a placement is refused (PLACE_RESULT's reason). "" means placed.
 REASON_MAP = "map"
 REASON_BASE = "base"
-REASON_SPAWN = "spawn"
 REASON_WALL = "wall"
 REASON_BARRICADE = "barricade"
 REASON_LIMIT = "limit"
@@ -42,7 +41,6 @@ REASON_DEAD = "dead"
 REASONS = (
     REASON_MAP,
     REASON_BASE,
-    REASON_SPAWN,
     REASON_WALL,
     REASON_BARRICADE,
     REASON_LIMIT,
@@ -108,21 +106,15 @@ class Barricades:
         self._by_cell: dict[Cell, int] = {}
         self._next_id = 0
         self._navigator: Navigator | None = None
-        self._spawn_cells: frozenset[Cell] = frozenset()
 
-    def bind(
-        self, navigator: Navigator, spawn_points: Iterable[Sequence[float]] = ()
-    ) -> None:
+    def bind(self, navigator: Navigator) -> None:
         """Use this map for the placement checks and keep its routes in step. Barricades
-        left from an earlier map are cleared first. `spawn_points` are the map's player spawn
-        points (pixels): no barricade goes on their tiles, or a player who respawns or joins
-        there would be trapped inside it."""
+        left from an earlier map are cleared first. A barricade may stand on a player spawn
+        tile: whoever respawns or joins there is put on a free tile beside it
+        (`GameplayScene`)."""
         with self.lock:
             self.clear()
             self._navigator = navigator
-            self._spawn_cells = frozenset(
-                navigator.grid.cell_of((p[0], p[1])) for p in spawn_points
-            )
 
     @property
     def navigator(self) -> Navigator:
@@ -166,8 +158,6 @@ class Barricades:
                 return REASON_WALL
             if len(self._items) >= self.max_count:
                 return REASON_LIMIT
-            if cell in self._spawn_cells:
-                return REASON_SPAWN
             tile = pygame.Rect(*self._tile_rect(cell))
             if any(tile.colliderect(box) for box in players):
                 return REASON_PLAYER

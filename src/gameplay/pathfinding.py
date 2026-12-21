@@ -15,7 +15,7 @@ from __future__ import annotations
 import heapq
 import math
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Iterable
 from pathlib import Path
 from typing import NamedTuple
@@ -197,6 +197,23 @@ class NavGrid:
             if best is not None:
                 return best[1]
         raise ValueError("the map has no open cell")
+
+    def nearest_open_cell(self, cell: tuple[int, int]) -> tuple[int, int] | None:
+        """`cell` itself when it is open, else the nearest open cell reached by stepping
+        through open cells and barricade cells (never through a wall), so a tile boxed in by
+        crates still finds the free one behind them; None when there is none."""
+        queue = deque([cell])
+        seen = {cell}
+        while queue:
+            column, row = queue.popleft()
+            if self.is_open(column, row):
+                return column, row
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                step = (column + dx, row + dy)
+                if step not in seen and self._passable(*step):
+                    seen.add(step)
+                    queue.append(step)
+        return None
 
     def line_clear(self, a: Point, b: Point, half: float = MOB_HALF) -> bool:
         """True if a box `half` px from its center to its edge (a zombie's by default)

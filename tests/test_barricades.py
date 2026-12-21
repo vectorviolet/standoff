@@ -25,7 +25,6 @@ from gameplay.barricades import (
     REASON_MAP,
     REASON_COINS,
     REASON_PLAYER,
-    REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
     PLACEMENT_REACH,
@@ -234,18 +233,6 @@ def test_removing_a_wall_keeps_the_cells_another_wall_still_covers():
 
     assert not grid.is_open(0, 0) and not grid.is_open(1, 0)  # the first wall's
     assert grid.is_open(2, 0)
-
-
-def test_a_barricade_is_refused_on_a_spawn_tile():
-    nav = navigator([])
-    barricades = Barricades()
-    barricades.bind(
-        nav, [center(3, 3), (9 * TILE, 2 * TILE)]
-    )  # tile centers or corners
-
-    assert barricades.refusal((3, 3)) == REASON_SPAWN
-    assert barricades.refusal((9, 2)) == REASON_SPAWN
-    assert barricades.refusal((4, 3)) == ""
 
 
 def _room_with_coins(barricades=1):
@@ -1086,7 +1073,7 @@ def test_the_server_still_refuses_a_tile_another_player_stands_in():
     assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_PLAYER
 
 
-def test_the_server_refuses_a_spawn_tile():
+def test_the_server_builds_on_a_player_spawn_tile():
     gs = make_server(
         bases={1: center(30, 30), 2: center(40, 30), 3: center(50, 30)}, outpost=OUTPOST
     )
@@ -1098,20 +1085,76 @@ def test_the_server_refuses_a_spawn_tile():
 
     _place(gs, host, (30, 30))
 
-    assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_SPAWN
-    assert len(room.barricades) == 0
+    assert host.last_with(Command.PLACE_RESULT)["value"] == ""
+    assert room.barricades.at((30, 30)) is not None
 
 
-def test_offline_spawn_tiles_are_refused_when_queued(match):
+def _spawn_cell(scene):
+    spawn = scene.map.spawn_points[scene._base_number()]
+    return int(spawn[0] // TILE), int(spawn[1] // TILE)
+
+
+def test_offline_a_spawn_tile_can_be_queued_and_built(match):
     scene = match
     _fund(scene, 1)
-    spawn = next(iter(scene.map.spawn_points.values()))
-    cell = (int(spawn[0] // TILE), int(spawn[1] // TILE))
-    scene.toggle_build()
+    cell = _spawn_cell(scene)
 
-    scene.tap_tile(cell)
+    assert scene.queue_refusal(cell) == ""  # no "spawn tile" refusal any more
+    _build(scene, cell, from_cell=(cell[0], cell[1] + 1))
 
-    assert not scene.build.queue and "spawn" in scene._notice.lower()
+    assert scene._room.barricades.at(cell) is not None
+
+
+def test_offline_respawning_with_a_crate_on_the_spawn_tile_lands_on_a_free_tile(match):
+    scene = match
+    cell = _spawn_cell(scene)
+    scene._room.barricades.add(cell)
+    scene.set_barricades(scene._room.barricades.snapshot())
+    scene.player.alive = False
+    scene._respawn_remaining_ms = lambda: 0
+
+    scene._respawn()
+
+    grid = scene.navigator.grid
+    here = grid.cell_of(tuple(scene.player.position))
+    assert here != cell and grid.is_open(*here)
+    assert max(abs(here[0] - cell[0]), abs(here[1] - cell[1])) == 1  # right beside it
+    assert not scene.player.rect.colliderect(scene.barricade_sprites[1].rect)
+
+
+def test_a_crate_that_appears_on_the_joining_player_moves_them_to_a_free_tile(match):
+    scene = match
+    cell = _spawn_cell(scene)
+    _stand_at(
+        scene, cell
+    )  # a player who joined on the spawn tile; BARRICADES comes later
+    scene._room.barricades.add(cell)
+
+    scene.set_barricades(scene._room.barricades.snapshot())
+
+    grid = scene.navigator.grid
+    assert grid.cell_of(tuple(scene.player.hit_rect.center)) != cell
+    assert not scene.player.hit_rect.colliderect(scene.barricade_sprites[1].rect)
+
+
+def test_the_free_tile_is_never_behind_a_wall_and_goes_through_crates_not_walls():
+    walls = [(2 * TILE, 0, 3 * TILE, 8 * TILE)]  # a wall down column 2
+    nav = navigator(walls)
+    for cell in ((3, 3), (4, 3), (3, 2), (3, 4)):
+        nav.add_barricade(cell)  # the spawn tile (3, 3) is ringed by crates
+
+    free = nav.grid.nearest_open_cell((3, 3))
+
+    assert (
+        free is not None and free[0] >= 3
+    )  # the right side of the wall, never column 1
+    assert nav.grid.is_open(*free)
+    assert nav.grid.nearest_open_cell((6, 6)) == (
+        6,
+        6,
+    )  # an open tile is its own answer
+    sealed = navigator([(0, 0, 12 * TILE, 8 * TILE)])
+    assert sealed.grid.nearest_open_cell((3, 3)) is None
 
 
 def test_the_reach_covers_a_tile_two_steps_out_with_the_server_one_tile_behind():
