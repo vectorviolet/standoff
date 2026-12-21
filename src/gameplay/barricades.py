@@ -6,9 +6,11 @@ this same class: `Room.place_barricade` is the one way a barricade is placed, an
 on one is `Barricades.damage`. The class keeps its `Navigator` (the zombies' map) in step, so a
 placed barricade blocks routes at once and a broken one opens them.
 
-What a place refuses: a tile off the map, the base, a wall, another barricade, a tile with a
-player or a zombie in it, or a room that already has BARRICADE_MAX of them (`PlacementRefused`
-says which, in `reason`). Nothing changes on a refusal.
+What a place refuses: a tile off the map, the base, a wall, another
+barricade, a tile with a player or a zombie in it, or a room that already has BARRICADE_MAX of
+them (`PlacementRefused` says which, in `reason`). Nothing changes on a refusal. Who may build
+and what it costs is the room's business (`Room.place_barricade`), and the build queue that
+asks is the client's (`gameplay.building`, #62).
 """
 
 from __future__ import annotations
@@ -21,12 +23,11 @@ from dataclasses import dataclass
 import pygame
 
 from gameplay.pathfinding import Navigator
-from util.constants import BARRICADE_HP, BARRICADE_MAX, PLAYER_HIT_RECT
+from util.constants import BARRICADE_HP, BARRICADE_MAX
 
 # Why a placement is refused (PLACE_RESULT's reason). "" means placed.
 REASON_MAP = "map"
 REASON_BASE = "base"
-REASON_SPAWN = "spawn"
 REASON_WALL = "wall"
 REASON_BARRICADE = "barricade"
 REASON_LIMIT = "limit"
@@ -34,20 +35,19 @@ REASON_PLAYER = "player"
 REASON_ZOMBIE = "zombie"
 REASON_FAR = "far"  # online: the tile is too far from where the server has the player
 # Reasons of the match and the purse, not of the tile (Room.place_barricade, GameServer).
-REASON_NONE_CARRIED = "none"
+REASON_COINS = "coins"
 REASON_MATCH = "match"
 REASON_DEAD = "dead"
 REASONS = (
     REASON_MAP,
     REASON_BASE,
-    REASON_SPAWN,
     REASON_WALL,
     REASON_BARRICADE,
     REASON_LIMIT,
     REASON_PLAYER,
     REASON_ZOMBIE,
     REASON_FAR,
-    REASON_NONE_CARRIED,
+    REASON_COINS,
     REASON_MATCH,
     REASON_DEAD,
 )
@@ -70,48 +70,16 @@ class Barricade:
     hp: int
 
 
-def _aim_step(angle: float) -> Cell:
-    x = math.cos(math.radians(angle))
-    y = -math.sin(math.radians(angle))  # screen y grows downward
-    step_x = 0 if abs(x) < math.sin(math.radians(22.5)) else (1 if x > 0 else -1)
-    step_y = 0 if abs(y) < math.sin(math.radians(22.5)) else (1 if y > 0 else -1)
-    return step_x, step_y
-
-
-def facing_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
-    """The tile a player at `position` faces when aiming at `angle` degrees (counterclockwise
-    from the right, as the player's own angle is): the neighbor of the player's tile in that
-    direction, one of eight (a diagonal when the aim is about halfway between two)."""
-    step_x, step_y = _aim_step(angle)
-    return (
-        math.floor(position[0] / tile) + step_x,
-        math.floor(position[1] / tile) + step_y,
-    )
-
-
-def placement_cell(position: Sequence[float], angle: float, tile: int) -> Cell:
-    """The tile a barricade goes on: the one the player faces, or the next one along the aim
-    when the player's own box touches it (standing off-center toward it), so the placer is
-    never left inside the crate. Client and server both ask this, with the same position."""
-    cell = facing_cell(position, angle, tile)
-    own = PLAYER_HIT_RECT.copy()
-    own.center = (round(position[0]), round(position[1]))
-    if not own.colliderect((cell[0] * tile, cell[1] * tile, tile, tile)):
-        return cell
-    step_x, step_y = _aim_step(angle)
-    return cell[0] + step_x, cell[1] + step_y
-
-
-# How far (in tiles, either way) from the player's own tile the server accepts a previewed tile:
-# placement_cell gives a tile one or two steps away, and the server's copy of the position
-# lags the client's by a step or so: two steps plus one of lag.
+# How far (in tiles, either way) from the player's own tile the server accepts a tile to build
+# on: a builder stands next to the tile (one step, or two when the builder is a tile off) and
+# the server's copy of the position lags the client's by a step or so.
 PLACEMENT_REACH = 3
 
 
 def within_reach(position: Sequence[float], cell: Cell, tile: int) -> bool:
-    """Whether a client's previewed `cell` is a tile `placement_cell` could give for a player
-    at `position` (the server's copy, which can lag): within PLACEMENT_REACH tiles of the
-    player's tile and not that tile itself."""
+    """Whether `cell`, a tile a client asks to build on, is near a player at `position` (the
+    server's copy, which can lag): within PLACEMENT_REACH tiles of the player's tile and not
+    that tile itself."""
     own = (math.floor(position[0] / tile), math.floor(position[1] / tile))
     distance = max(abs(cell[0] - own[0]), abs(cell[1] - own[1]))
     return 0 < distance <= PLACEMENT_REACH
@@ -138,21 +106,15 @@ class Barricades:
         self._by_cell: dict[Cell, int] = {}
         self._next_id = 0
         self._navigator: Navigator | None = None
-        self._spawn_cells: frozenset[Cell] = frozenset()
 
-    def bind(
-        self, navigator: Navigator, spawn_points: Iterable[Sequence[float]] = ()
-    ) -> None:
+    def bind(self, navigator: Navigator) -> None:
         """Use this map for the placement checks and keep its routes in step. Barricades
-        left from an earlier map are cleared first. `spawn_points` are the map's player spawn
-        points (pixels): no barricade goes on their tiles, or a player who respawns or joins
-        there would be trapped inside it."""
+        left from an earlier map are cleared first. A barricade may stand on a player spawn
+        tile: whoever respawns or joins there is put on a free tile beside it
+        (`GameplayScene`)."""
         with self.lock:
             self.clear()
             self._navigator = navigator
-            self._spawn_cells = frozenset(
-                navigator.grid.cell_of((p[0], p[1])) for p in spawn_points
-            )
 
     @property
     def navigator(self) -> Navigator:
@@ -196,8 +158,6 @@ class Barricades:
                 return REASON_WALL
             if len(self._items) >= self.max_count:
                 return REASON_LIMIT
-            if cell in self._spawn_cells:
-                return REASON_SPAWN
             tile = pygame.Rect(*self._tile_rect(cell))
             if any(tile.colliderect(box) for box in players):
                 return REASON_PLAYER

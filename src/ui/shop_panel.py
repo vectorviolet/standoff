@@ -14,8 +14,6 @@ from pygamine import PanelManager, Transform
 from ui.widgets import ShapeButton
 from util.constants import (
     SHOP_DAMAGE_STEP,
-    BARRICADE_HP,
-    SHOP_CONSUMABLES,
     SHOP_FIRE_RATE_STEP,
     SHOP_ITEMS,
     SHOP_MAX_HP_STEP,
@@ -42,7 +40,6 @@ NAMES = {
     "damage": "Weapon damage",
     "fire_rate": "Fire rate",
     "max_hp": "Max HP",
-    "barricade": "Barricade",
     "machine_gun": WEAPONS["machine_gun"].label,
     "shotgun": WEAPONS["shotgun"].label,
 }
@@ -51,7 +48,6 @@ EFFECTS = {
     "damage": f"+{round(SHOP_DAMAGE_STEP * 100)}% damage per shot",
     "fire_rate": f"+{round(SHOP_FIRE_RATE_STEP * 100)}% shots per second",
     "max_hp": f"+{SHOP_MAX_HP_STEP} max HP and heal to full",
-    "barricade": f"E places it where you aim ({BARRICADE_HP} HP)",
     "machine_gun": f"{WEAPONS['machine_gun'].rate:g}x fire rate, "
     f"{round(WEAPONS['machine_gun'].damage * 100)}% damage",
     "shotgun": f"{WEAPONS['shotgun'].pellets} pellets at "
@@ -140,7 +136,7 @@ class ShopPanel:
             (open_w, open_h),
             normal_color=Green,
             hover_color=Red,
-            text="SHOP" if touch else "SHOP (B)",
+            text="SHOP" if touch else "SHOP (Tab)",
             text_size=max(28, open_h * 3 // 5),
         )
         self._open_panel = PanelManager(starting_tab="open")
@@ -211,9 +207,8 @@ class ShopPanel:
             name_top = top + self._row_h // 6
             window.blit(name, (self.rect.left + pad, name_top))
             if item not in SHOP_ONE_TIME:  # a weapon's button says "Owned" itself
-                word = "carrying" if item in SHOP_CONSUMABLES else "bought"
                 owned = self._text_font.render(
-                    f"{word} {bought(self.counts, item)}", True, Gray
+                    f"bought {bought(self.counts, item)}", True, Gray
                 )
                 window.blit(
                     owned,

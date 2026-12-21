@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pygame
 import pytest
 
-from app.lobby_scene import BROWSER_ROWS, LobbyScene
+from app.lobby_scene import BROWSER_ROWS, KEY_REPEAT, LobbyScene
 from net.commands import Command
 from net.fields import NAME_MAX
 from net.player_info import PlayerInfo
@@ -252,6 +252,8 @@ class FakeGame:
         self.host_server = lambda: True
         self.connect_to_server = Spy()
         self.disconnect_from_server = Spy()
+        self.cancel_connect = Spy()
+        self.stop_hosting = Spy()
         self.start = Spy()
         self.request_leave_room = Spy()
 
@@ -264,6 +266,7 @@ def make_scene(**overrides):
     scene.room_action = None
     scene._connecting = False
     scene._connect_deadline = 0
+    scene._dialing_own_server = False
     scene._auto_joined = False
     scene._text_input_on = False
     scene.character_preview = SimpleNamespace(set_base_state=Spy())
@@ -402,6 +405,38 @@ def test_sync_soft_keyboard_starts_and_stops_text_input(monkeypatch):
     scene._sync_soft_keyboard()
     assert scene._text_input_on is False
     assert stopped == [True]
+
+
+def test_key_repeat_is_on_only_while_a_field_is_focused(monkeypatch):
+    scene = make_scene()
+    field = InputObject(parent=None, pos=(0, 0), size=(50, 20))
+    scene.panel_manager["main_menu"]["field"] = field
+    repeats = []
+    monkeypatch.setattr(pygame.key, "start_text_input", lambda: None)
+    monkeypatch.setattr(pygame.key, "stop_text_input", lambda: None)
+    monkeypatch.setattr(pygame.key, "set_text_input_rect", lambda rect: None)
+    monkeypatch.setattr(pygame.key, "set_repeat", lambda *a: repeats.append(a))
+
+    field.editing = True
+    scene._sync_soft_keyboard()
+    scene._sync_soft_keyboard()  # still focused: set once
+    field.editing = False
+    scene._sync_soft_keyboard()
+
+    assert repeats == [KEY_REPEAT, (0,)]
+
+
+def test_leaving_the_lobby_turns_key_repeat_off(monkeypatch):
+    scene = make_scene()
+    scene._text_input_on = True
+    repeats = []
+    monkeypatch.setattr(pygame.key, "stop_text_input", lambda: None)
+    monkeypatch.setattr(pygame.key, "set_repeat", lambda *a: repeats.append(a))
+
+    scene.on_exit()
+
+    assert repeats == [(0,)]
+    assert scene._text_input_on is False
 
 
 def test_draw_fills_the_window_and_draws_the_panels():
@@ -842,6 +877,56 @@ def test_poll_connection_times_out(monkeypatch):
     assert scene._connecting is False
     status = scene.panel_manager["server_menu"]["status_text"]
     assert (status.text, status.color) == ("Could not connect", Red)
+    # Really canceled: a dial that lands later must not leave a connected client.
+    assert len(scene.game.cancel_connect.calls) == 1
+    assert scene.game.disconnect_from_server.calls == []
+    # A failed CONNECT elsewhere must not stop the server this player hosts.
+    assert scene.game.stop_hosting.calls == []
+
+
+def test_a_timed_out_loopback_dial_of_the_host_stops_the_unused_server(monkeypatch):
+    scene = make_scene()
+    scene._connecting = True
+    scene._dialing_own_server = True
+    scene.game.client.is_connected = False
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 999_999)
+
+    scene._poll_connection()
+
+    assert len(scene.game.cancel_connect.calls) == 1
+    assert len(scene.game.stop_hosting.calls) == 1
+
+
+def test_connecting_waits_long_enough_for_a_tunnel(monkeypatch):
+    scene = make_scene()
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 1_000)
+
+    scene._begin_connect()
+
+    assert scene._connect_deadline - 1_000 == 10_000
+
+
+def test_connect_clears_and_host_sets_the_own_server_flag():
+    scene = make_scene()
+    scene.game.host_server = lambda: True
+    scene._host_game()
+    assert scene._dialing_own_server is True
+
+    scene._connect_to_server("example.org", "5050")
+    assert scene._dialing_own_server is False
+
+
+def test_poll_connection_keeps_waiting_before_the_deadline(monkeypatch):
+    scene = make_scene()
+    scene._connecting = True
+    scene.game.client.is_connected = False
+    scene._connect_deadline = 10_000
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: 9_999)
+
+    scene._poll_connection()
+
+    assert scene._connecting is True
+    assert scene.game.disconnect_from_server.calls == []
 
 
 def test_poll_connection_is_a_no_op_when_not_connecting():

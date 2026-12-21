@@ -7,7 +7,7 @@ import threading
 from collections.abc import Iterable
 
 from gameplay.barricades import (
-    REASON_NONE_CARRIED,
+    REASON_COINS,
     Barricades,
     Cell,
 )
@@ -17,6 +17,7 @@ from gameplay.pathfinding import Outpost
 from gameplay.waves import WaveClock, zombie_hp, zombie_speed_scale
 from util.constants import (
     DEFAULT_ZOMBIE_KIND,
+    BUILD_PRICE,
     CORE_MAX_HP,
     ATTACK_REACH_BASE,
     CORE_SIZE,
@@ -98,6 +99,7 @@ class Room(list[PlayerInfo]):
     def add_player(self, player: PlayerInfo, is_ruler: bool) -> None:
         player.is_ready = is_ruler
         player.is_ruler = is_ruler
+        player.in_match = not self.started  # a match in progress waits for JOIN_GAME
         player.room = self
         # Take the first base point not already claimed by a room mate (len()-based
         # numbering breaks when a player leaves and another joins). Compute over
@@ -158,6 +160,8 @@ class Room(list[PlayerInfo]):
         self.waves = WaveClock()
         self.economy.reset()
         self.barricades.clear()
+        for player in self:
+            player.in_match = True  # a new match starts with everyone in the room
 
     def buy(self, player_id: int, item: str) -> str:
         """The player buys `item` from the shop. Returns "" when it is bought, else why not:
@@ -195,17 +199,16 @@ class Room(list[PlayerInfo]):
         players: Iterable[pygame.Rect] = (),
         zombies: Iterable[pygame.Rect] = (),
     ) -> str:
-        """The player places one carried barricade on `cell`. Returns "" when it is placed, else
-        why not (`gameplay.barricades.REASONS`). The tile is checked first: a refusal leaves the
-        barricade in the player's hands. `players` and `zombies` are the living ones' boxes."""
+        """The player builds a barricade on `cell` and pays BUILD_PRICE for it. Returns ""
+        when it is built, else why not (`gameplay.barricades.REASONS`). The tile is checked
+        first, then the purse: a refusal costs nothing. `players` and `zombies` are the living
+        ones' boxes."""
         with self.barricades.lock:
-            if economy.bought(self.economy.counts(player_id), "barricade") <= 0:
-                return REASON_NONE_CARRIED
             reason = self.barricades.refusal(cell, players, zombies)
             if reason:
                 return reason
-            if not self.economy.use(player_id, "barricade"):
-                return REASON_NONE_CARRIED
+            if not self.economy.charge(player_id, BUILD_PRICE["barricade"]):
+                return REASON_COINS
             self.barricades.add(cell)
         return ""
 
@@ -254,7 +257,27 @@ class Room(list[PlayerInfo]):
             len(self),
             zombies_alive,
             lambda wave, kind: self._spawn_one(spawn_func, wave, kind),
+            self._living_ids(),
         )
+
+    def _living_ids(self) -> list[int]:
+        """The players who can be ready: alive and in the match (not still in the lobby)."""
+        return [player.id for player in self if player.alive and player.in_match]
+
+    def set_wave_ready(self, player_id: int, ready: bool) -> bool:
+        """A living player says they are (or are not) ready for the next wave; False when
+        there is no break to skip or the player is not a living member of the room."""
+        if player_id not in self._living_ids():
+            return False
+        return self.waves.set_ready(player_id, ready)
+
+    def ready_status(self) -> tuple[tuple[int, ...], int]:
+        """(ids of the ready players, how many players are living) of the break now running;
+        ((), 0) outside one."""
+        if not self.waves.in_break:
+            return ((), 0)
+        living = self._living_ids()
+        return (tuple(sorted(self.waves.ready.intersection(living))), len(living))
 
     # Wire form (TypedJSONCodec). base_points is dict[int, tuple]; JSON can't keep
     # int keys or tuples, so it travels as [[number, [x, y]], ...] and is rebuilt

@@ -34,6 +34,12 @@ from util.constants import (
 # rooms are reported in the status line.
 BROWSER_ROWS = 4
 
+# Key repeat while a text field is focused: (delay, interval) in milliseconds.
+KEY_REPEAT = (400, 35)
+
+# How long the lobby waits for a connect: a playit.gg tunnel needs several seconds.
+CONNECT_TIMEOUT_MS = 10_000
+
 # Esc/back on these pages always opens the same page.
 BACK_TARGETS = {
     "player_menu": "main_menu",
@@ -107,6 +113,7 @@ class LobbyScene(Scene):
         # Pre-fill the CONNECT menu with the current defaults (editable by the user).
         self._connecting = False
         self._connect_deadline = 0
+        self._dialing_own_server = False  # the dial in progress is the host's loopback
         self._auto_joined = False  # one auto-join per browser visit (single room)
         self._text_input_on = False  # whether the soft keyboard is currently up
         self.panel_manager["server_menu"]["ip_input"].set_text(CLIENT_IP)
@@ -397,11 +404,23 @@ class LobbyScene(Scene):
         if focused is not None:
             if not self._text_input_on:
                 pygame.key.start_text_input()
+                pygame.key.set_repeat(*KEY_REPEAT)  # hold a key or Backspace to repeat
                 self._text_input_on = True
             pygame.key.set_text_input_rect(focused.rect)
         elif self._text_input_on:
-            pygame.key.stop_text_input()
-            self._text_input_on = False
+            self._stop_text_input()
+
+    def on_exit(self) -> None:
+        """Leaving the lobby for a match: no field may keep key repeat switched on."""
+        if self._text_input_on:
+            self._stop_text_input()
+
+    def _stop_text_input(self) -> None:
+        # Key repeat is a global pygame setting; the match must see one KEYDOWN per press
+        # (E/N/B toggles would flicker otherwise), so it is off whenever no field is focused.
+        pygame.key.stop_text_input()
+        pygame.key.set_repeat(0)
+        self._text_input_on = False
 
     def draw(self) -> None:
         self.game.window.fill(BACKGROUND_COLORS["menu"])
@@ -592,6 +611,7 @@ class LobbyScene(Scene):
         ip = ip.strip() or CLIENT_IP
         port_number = int(port) if port.strip().isdigit() else CLIENT_PORT
         self.game.mode = Mode.ONLINE
+        self._dialing_own_server = False
         self.game.connect_to_server(ip, port_number)
         self._set_server_status(f"Connecting to {ip}:{port_number}...", Yellow)
         self._begin_connect()
@@ -603,13 +623,14 @@ class LobbyScene(Scene):
         if not self.game.host_server():
             return  # bind failed (port busy); the reason is in the debug log
         self.game.mode = Mode.ONLINE
+        self._dialing_own_server = True
         self._begin_connect()
 
     def _begin_connect(self) -> None:
         """Arm the async-connect poll. HOST and CONNECT both converge on the
         server lobby once the dial lands."""
         self._connecting = True
-        self._connect_deadline = pygame.time.get_ticks() + 4000
+        self._connect_deadline = pygame.time.get_ticks() + CONNECT_TIMEOUT_MS
 
     def _poll_connection(self) -> None:
         # Connecting is off-thread, so watch is_connected for the result and give
@@ -628,6 +649,14 @@ class LobbyScene(Scene):
                 self.open_panel("server_lobby_menu")
         elif pygame.time.get_ticks() > self._connect_deadline:
             self._connecting = False
+            # Really cancel: a dial that lands after the deadline must not leave a
+            # connected client behind a "Could not connect" page (Game._dial drops it).
+            # Only our own dial: another player's CONNECT timing out must not take down
+            # the server we host. If the dial was our own loopback, the server we just
+            # started is useless, so it goes too.
+            self.game.cancel_connect()
+            if self._dialing_own_server:
+                self.game.stop_hosting()
             self._set_server_status("Could not connect", Red)
 
     def _set_server_status(self, text: str, color) -> None:

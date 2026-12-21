@@ -31,9 +31,13 @@ class Command:
     # Take a weapon in hand (its name, #26). The server equips it only when the player owns it, and
     # answers with WEAPON either way (to the room when it changed, else to the sender).
     SET_WEAPON = "!SET_WEAPON"
-    # Place a carried barricade on the tile the player faces (the aim angle in degrees); the
-    # server picks the tile from the player's position, checks it and answers PLACE_RESULT.
+    # Build a barricade on a tile as (column, row), sent when the player has finished building it
+    # (#62, build mode); the server checks the tile is near the player, then the tile and the
+    # purse (BUILD_PRICE coins), and answers PLACE_RESULT.
     PLACE_BARRICADE = "!PLACE_BARRICADE"
+    # Say whether the sender is ready for the next wave (True or False), only meant in the break
+    # between waves. The server starts the wave at once when every living player is ready.
+    SET_WAVE_READY = "!SET_WAVE_READY"
 
     # Server -> Client (state pushes)
     SET_PLAYER_COUNT = "!SET_PLAYER_COUNT"
@@ -57,13 +61,16 @@ class Command:
     COINS = "!COINS"
     UPGRADES = "!UPGRADES"
     PURCHASE_RESULT = "!PURCHASE_RESULT"
+    # How many of the room's living players are ready to skip the break, as (ready, living); sent
+    # to the room when either changes, to a late joiner, and (0, 0) once the break is over.
+    WAVE_READY = "!WAVE_READY"
     # The weapon in a player's hand as (player id, weapon name), to the whole room: after a
     # purchase of a weapon, a SET_WEAPON, and to a late joiner for each player. It decides the
     # damage the server accepts from the player's hits and the pose everyone draws.
     WEAPON = "!WEAPON"
     # The barricades (#49), all owned by the server: the room's complete list as (id, column,
     # row, hp), sent whenever it changes (placed, hit, broken, match reset) and to a late
-    # joiner; and the answer to a PLACE_BARRICADE ("" when placed, else the reason).
+    # joiner; and the answer to a PLACE_BARRICADE ("" when built, else the reason).
     BARRICADES = "!BARRICADES"
     PLACE_RESULT = "!PLACE_RESULT"
 

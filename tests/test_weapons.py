@@ -74,8 +74,8 @@ def test_weapon_damage_and_rate_follow_the_spec_for_a_character_with_no_perk_to_
 
 
 def test_the_shop_upgrades_apply_to_every_weapon():
-    two_damage = (0, 2, 0, 0, 0, 0, 0)  # +40%
-    two_rate = (0, 0, 2, 0, 0, 0, 0)  # +30%
+    two_damage = (0, 2, 0, 0, 0, 0)  # +40%
+    two_rate = (0, 0, 2, 0, 0, 0)  # +30%
     assert economy.bullet_damage(two_damage, "machine_gun", "man_blue") == round(
         BULLET_DAMAGE * 0.6 * 1.4
     )
@@ -250,7 +250,7 @@ def test_upgrades_and_the_weapon_in_hand_combine(assets):
     player, _world = make_player(assets)
     player.set_weapon("machine_gun")
 
-    player.set_upgrades((0, 1, 1, 0, 0, 1, 0))
+    player.set_upgrades((0, 1, 1, 0, 1, 0))
 
     assert player.bullet_damage == economy.bullet_damage(
         player.upgrades, "machine_gun", player.character
@@ -277,7 +277,7 @@ def test_a_perk_bonus_on_max_hp_stays_after_buying_more_health(assets):
     player, _world = make_player(assets)
     player.character = "man_old"
 
-    player.set_upgrades((0, 0, 0, 1, 0, 0, 0))
+    player.set_upgrades((0, 0, 0, 1, 0, 0))
 
     assert player.max_hp == PLAYER_MAX_HP + 25 + 30
 
@@ -364,7 +364,7 @@ def test_number_keys_buy_while_the_shop_is_open_and_do_not_switch(offline):
     _break_with_coins(scene, 1000)
     scene.open_shop()
 
-    _key(scene, pygame.K_6)  # the sixth row: the machine gun
+    _key(scene, pygame.K_5)  # the fifth row: the machine gun
 
     assert scene.player.weapon == "machine_gun"
     _key(scene, pygame.K_1)  # the first row, a repair: no switch to the pistol
@@ -601,13 +601,16 @@ def test_the_whole_shop_panel_is_on_screen_clear_of_the_hud_and_readable(
     shop, (w, h) = scene._shop, size
     assert len(shop.items) == len(SHOP_ITEMS)  # the Outpost has a base: every row
 
-    # The HUD's text as _draw_hud draws it, the barricades line included (desktop).
+    # The HUD's text as _draw_hud draws it, the build hint line included (desktop).
     x, y = scene._coin_pos
     coins = scene._coin_font.render("9999", True, (0, 0, 0))
     gun = scene._wave_note_font.render("Machine gun", True, (0, 0, 0))
-    line = scene._wave_note_font.render(
-        "Barricades: 10  (E: preview, E again: place)", True, (0, 0, 0)
-    )
+    hints = []
+    for _ in range(2):  # build mode off, then on: the longer line is the one to clear
+        hints.append(scene._wave_note_font.render(scene._build_hint(), True, (0, 0, 0)))
+        scene.toggle_build()
+    scene.leave_build()
+    line = max(hints, key=lambda hint: hint.get_width())
     coin_line = pygame.Rect(
         x, y, coins.get_width() + gun.get_width() + 70, coins.get_height()
     )
@@ -616,6 +619,7 @@ def test_the_whole_shop_panel_is_on_screen_clear_of_the_hud_and_readable(
     )
     for text in (coin_line, barricade_line):
         assert not shop.rect.colliderect(text)
+        assert not shop.open_button.rect.colliderect(text)  # nor the SHOP button
 
     assert pygame.Rect(0, 0, w, h).contains(shop.rect)
     buttons = [*shop._buy_buttons.values(), shop._close_button]

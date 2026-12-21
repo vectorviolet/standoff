@@ -35,6 +35,9 @@ def _client(port) -> tuple[BaseClient, queue.Queue]:
     # Must match GameServer's codec — both come from net.wire, which is the point.
     client = BaseClient(on_message=inbox.put, protocol=make_protocol())
     assert client.connect(("127.0.0.1", port))
+    client.send(
+        "!SET_PLAYER", ["", ""]
+    )  # the handshake: until then the server ignores us
     return client, inbox
 
 
@@ -101,6 +104,61 @@ def test_disconnect_decrements_server_player_count(free_port):
 
     b.disconnect()
     gs.close()
+
+
+def _guest_joins_server(guest, host, both, port) -> bool:
+    """Dial like the lobby does: its poll sends the SET_PLAYER handshake once connected."""
+    guest.connect_to_server("127.0.0.1", port)
+    guest.lobby._begin_connect()
+    return both(lambda: len(host.server.players) == 2)
+
+
+def _raw_socket(port):
+    import socket
+
+    sock = socket.create_connection(("127.0.0.1", port), timeout=2.0)
+    return sock
+
+
+def test_strangers_on_the_port_are_not_counted_and_are_closed(free_port):
+    """#67: internet scanners on a public tunnel port counted as players."""
+    import struct
+
+    gs = GameServer(handshake_timeout=0.3)
+    start_in_thread(gs.serve, ("127.0.0.1", free_port))
+    assert wait_until(lambda: gs.is_running)
+    client, inbox = _client(free_port)
+    silent = _raw_socket(free_port)
+    garbage = _raw_socket(free_port)
+    garbage.sendall(struct.pack("!I", 5) + b"\xff\xfe\x00\x01\x02")  # not JSON
+    http = _raw_socket(free_port)
+    http.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")  # a scanner's probe
+
+    try:
+        assert wait_until(lambda: len(gs.players) == 1)
+        # Garbage is dropped at once, the silent one after the timeout.
+        assert wait_until(lambda: len(gs._players_by_connection) == 1, timeout=3.0)
+        assert len(gs.players) == 1
+        assert _get_until(inbox, "!SET_PLAYER_COUNT")["value"] == 1
+        silent.settimeout(2.0)
+        assert silent.recv(10) == b""  # the server closed it
+    finally:
+        for sock in (silent, garbage, http):
+            sock.close()
+        client.disconnect()
+        gs.close()
+
+
+def test_a_hostname_in_the_ip_field_connects(free_port):
+    gs = _serve(free_port)
+    client = BaseClient(on_message=lambda _m: None, protocol=make_protocol())
+    try:
+        assert client.connect(("localhost", free_port))
+        client.send("!SET_PLAYER", ["Host", "robot"])
+        assert wait_until(lambda: len(gs.players) == 1)
+    finally:
+        client.disconnect()
+        gs.close()
 
 
 def _hosting_game(free_port, monkeypatch):
@@ -205,8 +263,7 @@ def test_a_destroyed_base_ends_the_match_for_both_players(free_port, monkeypatch
         host.lobby.create_room(DEFAULT_MAP)
         assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
         guest.lobby.set_player("Bob", "robot")
-        guest.connect_to_server("127.0.0.1", free_port)
-        assert both(lambda: guest.client.is_connected)
+        assert _guest_joins_server(guest, host, both, free_port)
         guest.lobby.join_room(1)
         assert both(
             lambda: (
@@ -278,8 +335,7 @@ def _outpost_match(free_port, monkeypatch):
         host.lobby.create_room(DEFAULT_MAP)
         assert frames(lambda: host.lobby.panel_manager.current_panel == "room_menu")
         guest.lobby.set_player("Bob", "robot")
-        guest.connect_to_server("127.0.0.1", free_port)
-        assert both(lambda: guest.client.is_connected)
+        assert _guest_joins_server(guest, host, both, free_port)
         guest.lobby.join_room(1)
         assert both(
             lambda: (
@@ -374,11 +430,11 @@ def test_waves_coins_and_the_shop_online_for_a_host_and_a_guest(outpost_match):
     assert both(lambda: guest_scene.coins == 20 * kills - 40 - 50)
     assert both(
         lambda: (
-            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
-            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0, 0)
+            host_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0)
+            and guest_scene.upgrades.get(guest_id) == (1, 1, 0, 0, 0, 0)
         )
     )
-    bought_damage = (1, 1, 0, 0, 0, 0, 0)  # the repair and the damage upgrade
+    bought_damage = (1, 1, 0, 0, 0, 0)  # the repair and the damage upgrade
     for scene in (host_scene, guest_scene):
         guest_player = scene.players.get_player_with_id(guest_id)
         assert guest_player.bullet_damage == economy.bullet_damage(
@@ -652,9 +708,10 @@ def test_a_player_who_stands_still_and_fires_is_bitten_once_per_hit_on_both_scre
     assert len(hits[0]) >= 2
 
 
-def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
-    """The host carries one, stands left of the tile (6, 17) facing it and places it: the
-    server accepts and both screens show it, solid and with the server's HP."""
+def _host_builds_a_barricade(outpost_match, host_info) -> None:
+    """The host, with the coins for one, stands left of the tile (6, 17), queues it in build
+    mode and builds it: the server charges and accepts, and both screens show it, solid and
+    with the server's HP."""
     host, guest, both = outpost_match
     server = host.server
     room = server.room_list[1]
@@ -664,33 +721,30 @@ def _host_places_a_barricade(outpost_match, monkeypatch, host_info) -> None:
     nav = server._navigators[1]
     assert all(nav.grid.is_open(c, 17) for c in range(5, 9)) and nav.grid.is_open(7, 18)
     assert not nav.grid.is_open(7, 16)  # a wall tile: the pocket's fourth side
-    room.economy.earn(host_id, 30)
-    assert room.economy.spend(host_id, "barricade")
-    server._send_upgrades(room, host_info)
-    assert both(lambda: host_scene.barricades_carried == 1)
+    room.economy.earn(host_id, 40)
+    server._send_coins(room, host_info)
+    assert both(lambda: host_scene.coins == 40)
     spot = (5 * 64 + 32, 17 * 64 + 32)
     host_scene.player.update_position(spot)
-    monkeypatch.setattr(host_scene.controls, "aim_angle", lambda *_: 0)  # aim right
-    assert both(
-        lambda: tuple(host_info.position) == spot and host_scene.player.angle == 0
-    )
-    host_scene.place_barricade()  # E: the preview
-    assert host_scene.previewing and host_scene.preview_refusal() == ""
-    host_scene.place_barricade()  # E again: place
+    assert both(lambda: tuple(host_info.position) == spot)
+    host_scene.game.clock = SimpleNamespace(get_time=lambda: 50)  # 50 ms a frame
+    host_scene.toggle_build()  # B
+    host_scene.tap_tile((6, 17))  # a click on the tile
+    assert host_scene.build.queue.number_of((6, 17)) == 1
 
     assert both(lambda: all(len(s.barricade_sprites) == 1 for s in scenes))
-    assert host_scene.barricades_carried == 0
+    assert not host_scene.build.queue and room.economy.balance(host_id) == 10
+    assert both(lambda: host_scene.coins == 10)  # the server's word
     for scene in scenes:
         sprite = next(iter(scene.barricade_sprites.values()))
         assert sprite.cell == (6, 17) and sprite.hp == 20
         assert sprite in scene.walls and not sprite.blocks_bullets
-    # The host's preview knows the server's barricade, so it shows (and refuses) the tile.
-    assert not host_scene.previewing
+    # The host's rules know the server's barricade, so a second one there is refused.
     assert host_scene.navigator.grid.is_open(
         6, 17
     )  # the view never blocks the client's map
-    assert host_scene.preview_cell() == (6, 17)
-    assert host_scene.preview_refusal() == "barricade"
+    assert host_scene.queue_refusal((6, 17)) == "barricade"
+    host_scene.leave_build()
 
 
 def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(
@@ -719,7 +773,7 @@ def test_both_players_see_the_same_barricades_and_a_zombie_breaks_one(
     host_info = next(p for p in room if p.id == host_id)
     room.barricades.hp = 20  # two hits of a normal zombie
 
-    _host_places_a_barricade(outpost_match, monkeypatch, host_info)
+    _host_builds_a_barricade(outpost_match, host_info)
 
     # A zombie on tile (7, 17) with a barricade or a wall on each side of it has no way out.
     for cell in ((8, 17), (7, 18)):

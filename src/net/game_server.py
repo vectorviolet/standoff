@@ -111,6 +111,11 @@ def _base_of(player: PlayerInfo) -> tuple:
     return player.base_point
 
 
+# A new connection must send a valid SET_PLAYER within this many seconds or it is closed
+# (internet scanners on a public port, abandoned connects).
+HANDSHAKE_TIMEOUT_S = 5.0
+
+
 class GameServer:
     # See Game.reraise_handler_errors.
     reraise_handler_errors = False
@@ -121,8 +126,10 @@ class GameServer:
         navigator_loader: Callable[[str], Navigator] = load_room_navigator,
         bases_loader: Callable[[str], dict[int, tuple[float, float]]] = load_room_bases,
         outpost_loader: Callable[[str], Outpost | None] = load_room_outpost,
+        handshake_timeout: float = HANDSHAKE_TIMEOUT_S,
     ) -> None:
         self._log = on_status or (lambda _msg: None)
+        self._handshake_timeout = handshake_timeout
         # Builds a room's wall navigator from its map name (swapped out in tests).
         self._load_navigator = navigator_loader
         # The map's own bases, which a room's base numbers must be taken from.
@@ -137,7 +144,12 @@ class GameServer:
         self._players_by_connection: dict[Connection, PlayerInfo] = {}
         self._connection_by_player_id: dict[int, Connection] = {}
 
+        # Players that completed the handshake (a valid SET_PLAYER): only these are
+        # counted and sent broadcasts. A connection that has not is "pending": it
+        # is in the two maps above, but not here, and is closed after
+        # `handshake_timeout` seconds.
         self.players: dict[int, PlayerInfo] = {}  # player_id : PlayerInfo
+        self._handshake_timers: dict[Connection, threading.Timer] = {}
         self.room_list: dict[int, Room] = {}  # room_id   : Room
         self.mobs: dict[int, Any] = {}
 
@@ -167,6 +179,7 @@ class GameServer:
             Command.BUY: self._cmd_buy,
             Command.SET_WEAPON: self._cmd_set_weapon,
             Command.PLACE_BARRICADE: self._cmd_place_barricade,
+            Command.SET_WAVE_READY: self._cmd_set_wave_ready,
             Command.DISCONNECT: self._cmd_disconnect,
         }
 
@@ -224,6 +237,8 @@ class GameServer:
         )
 
     def _on_connect(self, connection: Connection) -> None:
+        """A new connection is pending: it is not counted or sent anything until its
+        first message, a valid SET_PLAYER, admits it (`_admit`)."""
         with self._lock:
             self._next_player_id += 1
             player_id = self._next_player_id
@@ -234,11 +249,36 @@ class GameServer:
                 character_name=CHARACTER_LIST[0],
             )
 
-            self.players[player_id] = player
             self._players_by_connection[connection] = player
             self._connection_by_player_id[player_id] = connection
+            timer = threading.Timer(
+                self._handshake_timeout, self._expire_handshake, (connection,)
+            )
+            timer.daemon = True
+            self._handshake_timers[connection] = timer
+        timer.start()
 
-        self._log(f"{player.IP}:{player.PORT} connected as player {player_id}.")
+    def _expire_handshake(self, connection: Connection) -> None:
+        # Whoever pops the connection's timer under the lock wins: either this (the
+        # time is up) or _admit (the handshake arrived first).
+        with self._lock:
+            if self._handshake_timers.pop(connection, None) is None:
+                return
+            player = self._players_by_connection.get(connection)
+        if player is not None:
+            self._log(f"{player.IP}:{player.PORT} sent no handshake in time; closed.")
+        connection.close()  # transport's _handle will run _on_disconnect
+
+    def _admit(self, player: PlayerInfo, connection: Connection) -> None:
+        """The player's first valid SET_PLAYER arrived: count and announce them,
+        unless the handshake time ran out first (the connection is being closed)."""
+        with self._lock:
+            timer = self._handshake_timers.pop(connection, None)
+            if timer is None:
+                return
+            self.players[player.id] = player
+        timer.cancel()
+        self._log(f"{player.IP}:{player.PORT} connected as player {player.id}.")
         self._log(f"Player count is now {len(self.players)}.")
 
         self._broadcast_player_count()
@@ -250,7 +290,12 @@ class GameServer:
             if player is None:
                 return
             self._connection_by_player_id.pop(player.id, None)
-            self.players.pop(player.id, None)
+            was_counted = self.players.pop(player.id, None) is not None
+            timer = self._handshake_timers.pop(connection, None)
+        if timer is not None:
+            timer.cancel()
+        if not was_counted:
+            return  # never completed the handshake: nobody knew it was there
 
         if player.room:
             self.leave_room(player)
@@ -265,11 +310,16 @@ class GameServer:
         if player is None:
             return
 
+        pending = player.id not in self.players
         try:
             command, value = split_envelope(message)
             check_from_client(command, value, player.id)
+            if pending and command != Command.SET_PLAYER:
+                raise ValueError(f"{command} before the SET_PLAYER handshake")
         except ValueError as exc:
             self._log(f"Dropped a bad message from {player.name} ({player.id}): {exc}")
+            if pending:
+                connection.close()  # not one of our clients
             return
 
         handler = self._handlers.get(command)
@@ -289,13 +339,15 @@ class GameServer:
     # Command handlers. All share the (player, value, connection) signature so
     # _on_message can dispatch them uniformly; each ignores the args it doesn't need.
 
-    def _cmd_set_player(self, player: PlayerInfo, value, _connection) -> None:
+    def _cmd_set_player(self, player: PlayerInfo, value, connection) -> None:
         player_name, character_name = value
         # Old clients (0.2.1) announce blanks; never hold an empty name or an
         # unknown character, as the match is built from them on every client. The
         # name is shown to the whole room: no control characters, a sane length.
         player.set_name(clean_name(player_name, f"Player {player.id}"))
         player.set_character_name(known_character(character_name))
+        if player.id not in self.players:
+            self._admit(player, connection)
         self._log(f"{player.name} ({player.id}) entered the lobby.")
 
     def _cmd_join_room(self, player: PlayerInfo, value, _connection) -> None:
@@ -353,7 +405,12 @@ class GameServer:
             return  # a match is on: a second sim thread would double every zombie's step
         room.reset_match()
         room.started = True  # lets late joiners drop straight in (see _cmd_join_game)
-        self._send(room, Command.START_GAME)
+        # Exactly the members who get START_GAME are in the match. A JOIN_ROOM handled after this
+        # snapshot joins a started room and waits for JOIN_GAME; one handled before it is in it.
+        members = list(room)
+        for member in members:
+            member.in_match = True
+        self._send(members, Command.START_GAME)
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
 
     def _cmd_join_game(self, player: PlayerInfo, _value, _connection) -> None:
@@ -365,10 +422,12 @@ class GameServer:
         if room is None:
             return
         if room.started:
+            player.in_match = True
             self._send(player, Command.START_GAME)
             if room.has_core:
                 self._send(player, Command.BASE_HP, room.core_hp)
             self._send_wave(room, player)
+            self._send(player, Command.WAVE_READY, self._ready_message(room))
             self._send(player, Command.COINS, room.economy.balance(player.id))
             for mate in room:
                 self._send_upgrades(room, mate, player)
@@ -392,6 +451,8 @@ class GameServer:
         player.position = value[1]
         player.alive = value[3] if len(value) > 3 else True
         room = player.room
+        if room is not None and room.started:
+            player.in_match = True  # a client that reports its play is in the match
         if room is None:
             return  # not in a room: nobody to relay to
         self._send(room, Command.UPDATE_PLAYER, value)
@@ -466,11 +527,24 @@ class GameServer:
         else:
             self._send_weapon(room, player, player)
 
+    def _cmd_set_wave_ready(  # noqa: PLR6301 -- command handler signature
+        self, player: PlayerInfo, value, _connection
+    ) -> None:
+        # The server decides when the break ends: it records the flag (a request outside a break,
+        # or from a dead player, changes nothing), and handle_room starts the wave and tells
+        # the room the count on its next tick.
+        room = player.room
+        if room is None or not room.started:
+            return
+        player.in_match = True  # a client that asks to skip is in the match
+        room.set_wave_ready(player.id, value)
+
     def _cmd_place_barricade(self, player: PlayerInfo, value, _connection) -> None:
-        # The server owns the barricades: the client sends the tile its preview showed (its own
-        # position can be a step ahead of ours), we accept it only near the position we know,
-        # check the tile and the purse, and answer the placer with PLACE_RESULT ("" when
-        # placed). A placed one reaches the whole room, with the placer's new count.
+        # The server owns the barricades: the client sends the tile it has just finished
+        # building (#62; its own position can be a step ahead of ours), we accept it only near
+        # the position we know, check the tile and the purse, and answer the builder with
+        # PLACE_RESULT ("" when built). A built one reaches the whole room, and the builder
+        # gets their new coins.
         room = player.room
         navigator = None if room is None else self._navigators.get(room.id)
         if room is None or navigator is None or not room.started:
@@ -492,7 +566,7 @@ class GameServer:
         self._send(player, Command.PLACE_RESULT, reason)
         if not reason:
             self._send_barricades(room)
-            self._send_upgrades(room, player)
+            self._send_coins(room, player)
 
     @staticmethod
     def _player_box(position) -> pygame.Rect:
@@ -540,6 +614,11 @@ class GameServer:
             Command.WEAPON,
             [player.id, room.economy.weapon(player.id)],
         )
+
+    @staticmethod
+    def _ready_message(room: Room) -> list:
+        ids, living = room.ready_status()
+        return [list(ids), living]
 
     def _send_wave(self, room: Room, to: PlayerInfo | None = None) -> None:
         waves = room.waves
@@ -589,8 +668,8 @@ class GameServer:
         room = Room(
             room_id, map_name, base_points, is_public=is_public, outpost=outpost
         )
-        # placed ones block this map's routes, and never go on a tile players spawn on
-        room.barricades.bind(navigator, map_bases.values())
+        # placed ones block this map's routes
+        room.barricades.bind(navigator)
         self.room_list[room_id] = room
 
     def leave_room(self, player: PlayerInfo) -> None:
@@ -643,6 +722,7 @@ class GameServer:
         # render/interpolate between these snapshots; they don't run mob AI. One
         # tick per broadcast (clients interpolate, so a faster sim buys nothing).
         last = time.time()
+        ready_sent: tuple[tuple[int, ...], int] = ((), 0)  # what the room was last told
         while room.id in self.room_list:
             time.sleep(MOB_SYNC_INTERVAL)
             now = time.time()
@@ -653,6 +733,12 @@ class GameServer:
                 room.update(self.spawn_mob, dt * 1000, len(self._room_mobs(room)))
                 if (room.waves.wave, room.waves.in_break) != wave_before:
                     self._send_wave(room)
+                ready_now = room.ready_status()
+                if ready_now != ready_sent:
+                    ready_sent = ready_now
+                    self._send(
+                        room, Command.WAVE_READY, [list(ready_sent[0]), ready_sent[1]]
+                    )
                 hp_before = room.core_hp
                 self._simulate_mobs(room, dt)
                 self._broadcast_mobs(room)

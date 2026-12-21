@@ -169,6 +169,7 @@ class Game(Application):
             Command.BASE_HP: self._on_base_hp,
             Command.GAME_OVER: self._on_game_over,
             Command.WAVE: self._on_wave,
+            Command.WAVE_READY: self._on_wave_ready,
             Command.COINS: self._on_coins,
             Command.UPGRADES: self._on_upgrades,
             Command.WEAPON: self._on_weapon,
@@ -303,6 +304,13 @@ class Game(Application):
             self.server.close()
             self.server = None
 
+    def cancel_connect(self) -> None:
+        """Give up on the dial in progress: drop only our client, leave an embedded
+        server (and the friends on it) alone. A dial that lands later is closed by
+        `_dial`, as `_listening` no longer names it."""
+        self.client.disconnect()
+        self._listening = None
+
     def disconnect_from_server(self) -> None:
         """Leave the current server from the lobby (the DISCONNECT button).
 
@@ -427,6 +435,7 @@ class Game(Application):
         self.client.send(Command.LEAVE_ROOM)
 
     def start(self) -> None:
+        self.lobby.on_exit()
         self.gameplay = GameplayScene(self)
         self.active_scene = self.gameplay
 
@@ -517,6 +526,10 @@ class Game(Application):
         if self.gameplay:
             self.gameplay.set_wave(value[0], value[1])
 
+    def _on_wave_ready(self, value) -> None:
+        if self.gameplay:
+            self.gameplay.set_ready(value[0], value[1])
+
     def _on_coins(self, value) -> None:
         if self.gameplay:
             self.gameplay.set_coins(value)
@@ -594,8 +607,8 @@ class Game(Application):
         scene = self._match_scene()
         if scene is not None and scene.shop_open:
             scene.close_shop()  # Esc shuts the shop first; a second Esc leaves
-        elif scene is not None and scene.previewing:
-            scene.cancel_preview()  # likewise the barricade preview: only it goes away
+        elif scene is not None and scene.build.active:
+            scene.leave_build()  # likewise build mode: only it goes away, the queue stays
         elif scene is not None:
             # Esc/back out of a match: to the multiplayer lobby online, else menu.
             self.leave_match(to_lobby=True)

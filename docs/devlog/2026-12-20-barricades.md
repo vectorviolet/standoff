@@ -3,6 +3,9 @@
 
 **Date:** 2026-12-20 · **Area:** Gameplay, network · **Issues:** [#49](https://github.com/vectorviolet/standoff/issues/49)
 
+> **Update 2026-12-21:** buying, carrying and E placement were replaced by build mode, a grid with a build queue and
+> payment when built: see [Build mode](2026-12-21-build-mode.md). This entry describes how it was first made.
+
 ## Context
 
 The owner's spec: a shop item (1 barricade for 30 coins) you carry and place with **E** on the tile you face; it
@@ -26,7 +29,7 @@ second), E places on the tile where you aim (changed after the first play-test, 
 - **Placing** (`Room.place_barricade`, the same code online and offline): the tile is the neighbor of the player's
   tile in the aim direction (one of eight, snapped to the grid), or the next one along the aim when the placer's own
   box touches that neighbor (so the placer is never left inside the crate). It is refused, with a short note under
-  the HUD, on the base, a wall, a player spawn tile, another barricade, off the map, under another player or a
+  the HUD, on the base, a wall, another barricade, off the map, under another player or a
   zombie, and when the room already has 10. The tile is checked first and the carried barricade is used up only when it is placed.
 - **Blocking.** A barricade is an `Obstacle` with `blocks_bullets=False`, like the base, so players and offline
   zombies collide with it and bullets fly over. On the server the same box is a wall in the room's `NavGrid`.
@@ -64,7 +67,7 @@ on death, opening the shop, pausing, the end of the match and when the last carr
 
 B was the owner's choice. Online the refusal check runs on the client too: `GameplayScene` keeps a `Barricades`
 copy of the server's list (`Barricades.mirror`, rebuilt on every `BARRICADES` message, entries that do not fit the
-map are skipped) bound to its own map and spawn tiles, and asks the same `refusal` with the boxes of the living
+map are skipped) bound to its own map, and asks the same `refusal` with the boxes of the living
 players and zombies it knows. That check only tints the preview: the server decides. Online the second press
 always sends `PLACE_BARRICADE` and `PLACE_RESULT` answers (the client's zombies and players lag the server's, so a
 red preview must not block the request; offline the room is the truth and a red preview does block it). The copy
@@ -125,7 +128,10 @@ A damaged barricade shows its HP bar (the first hit leaves 290 of 300; here it i
 - **Zombies' damage on a barricade** is the type's damage (normal 10, runner 5, tank 25, boss 40), so a normal
   zombie needs 30 hits, about 42 s, for one barricade; a tank needs 12.
 - **Spawn tiles are refused** (new reason `spawn`): every player spawn point of the map. A crate on one would trap
-  a player who respawns or joins there, and zombies never clear it.
+  a player who respawns or joins there, and zombies never clear it. *Changed 2026-12-21 (#62): the refusal is gone,
+  because the spawn points sit right beside the base, exactly where players want crates. Instead a player who
+  respawns or joins onto a tile that holds a crate is put on the nearest free tile (see
+  [Build mode](2026-12-21-build-mode.md)).*
 - **Threads.** Online a barricade is placed on a client's connection thread while the room's simulation thread steers
   zombies, so `Navigator.route` and every change of the map (`add_barricade`, `remove_barricade`, `set_core`) share
   one lock: a route never reads a half-cleared cache and a field built before a change can't be stored after it.

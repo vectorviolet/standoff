@@ -1,5 +1,6 @@
-"""Barricades (#49): buying and carrying, placing (and every refusal), blocking, the pathfinder
-going around, zombies breaking one that is in their way, offline and on the server."""
+"""Barricades (#49): paying when one is built (#62), placing (and every refusal), blocking, the
+pathfinder going around, zombies breaking one that is in their way, offline and on the server.
+The build queue itself is tested in test_build_mode.py."""
 
 import threading
 from types import SimpleNamespace
@@ -22,23 +23,19 @@ from gameplay.barricades import (
     REASON_BASE,
     REASON_LIMIT,
     REASON_MAP,
-    REASON_NONE_CARRIED,
+    REASON_COINS,
     REASON_PLAYER,
-    REASON_SPAWN,
     REASON_WALL,
     REASON_ZOMBIE,
     PLACEMENT_REACH,
     Barricades,
     PlacementRefused,
-    facing_cell,
-    placement_cell,
     within_reach,
 )
 from gameplay.bullet import Bullet
 from gameplay.mob import Mob
 from gameplay.pathfinding import NavGrid, Navigator, Outpost
 from net.commands import Command
-from net.game_server import GameServer
 from net.player_info import MobInfo, PlayerInfo
 from net.room import Room
 from util.constants import (
@@ -46,7 +43,7 @@ from util.constants import (
     BARRICADE_HP,
     BARRICADE_MAX,
     DEFAULT_MAP,
-    SHOP_BASE_PRICE,
+    BUILD_PRICE,
     WAVE_BREAK_MS,
     ZOMBIE_KINDS,
     Mode,
@@ -87,64 +84,39 @@ def bound(walls=DOORWAY, **kwargs) -> tuple[Barricades, Navigator]:
     return barricades, nav
 
 
-# ── buying and carrying ──────────────────────────────────────────────────────
+# ── paying ───────────────────────────────────────────────────────────────────
 
 
-def test_a_barricade_costs_thirty_and_the_price_never_rises():
+def test_a_barricade_costs_thirty_coins_taken_when_it_is_built():
     bank = economy.Economy()
-    bank.earn(1, 200)
+    bank.earn(1, 100)
 
-    for _ in range(3):
-        assert bank.spend(1, "barricade")
-
-    assert SHOP_BASE_PRICE["barricade"] == 30
-    assert bank.balance(1) == 200 - 3 * 30
-    assert bank.price(1, "barricade") == 30  # the other items would cost more by now
+    assert BUILD_PRICE["barricade"] == 30
+    assert bank.charge(1, 30) and bank.charge(1, 30)
+    assert bank.balance(1) == 40
+    assert economy.NO_PURCHASES == bank.counts(1)  # nothing is bought or carried
 
 
-def test_a_player_carries_what_they_bought_and_using_one_takes_one():
+def test_a_purse_that_holds_less_pays_nothing():
     bank = economy.Economy()
-    bank.earn(1, 200)
-    bank.spend(1, "barricade")
-    bank.spend(1, "barricade")
-    assert bank.spend(1, "damage")
+    bank.earn(1, 29)
 
-    assert economy.bought(bank.counts(1), "barricade") == 2
-    assert bank.use(1, "barricade") and bank.use(1, "barricade")
-    assert economy.bought(bank.counts(1), "barricade") == 0
-    assert not bank.use(1, "barricade")  # none left: nothing changed
-    assert economy.bought(bank.counts(1), "damage") == 1  # an upgrade is kept
-    assert not bank.use(2, "barricade")  # somebody who bought none
+    assert not bank.charge(1, 30)
+    assert bank.balance(1) == 29
+    assert not bank.charge(2, 30)  # somebody with no purse yet
 
 
-def test_the_room_sells_a_barricade_in_a_break_only():
+def test_the_shop_no_longer_sells_barricades():
     room = Room(1, "x", {1: (1.0, 1.0)}, is_online=False)
     room.add_player(PlayerInfo(1), True)
     room.economy.earn(1, 100)
-
-    assert room.buy(1, "barricade") == "break"
     room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS
-    assert room.buy(1, "barricade") == ""
-    assert economy.bought(room.economy.counts(1), "barricade") == 1
-    assert room.economy.balance(1) == 70
+
+    assert room.buy(1, "barricade") == "unknown"
+    assert room.economy.balance(1) == 100
 
 
 # ── placing ──────────────────────────────────────────────────────────────────
-
-
-def test_the_tile_you_face_is_the_neighbor_in_the_aim_direction():
-    here = center(4, 4)
-
-    assert facing_cell(here, 0, TILE) == (5, 4)  # right
-    assert facing_cell(here, 90, TILE) == (4, 3)  # up (the screen's y grows downward)
-    assert facing_cell(here, 180, TILE) == (3, 4)
-    assert facing_cell(here, -90, TILE) == (4, 5)
-    assert facing_cell(here, 45, TILE) == (5, 3)  # a diagonal
-    assert facing_cell(here, 10, TILE) == (5, 4)  # nearly right is still right
-    assert facing_cell((4 * TILE + 60, 4 * TILE + 5), 0, TILE) == (
-        5,
-        4,
-    )  # snapped to the grid
 
 
 def test_a_barricade_is_placed_with_full_hp_and_blocks_the_cell():
@@ -263,59 +235,35 @@ def test_removing_a_wall_keeps_the_cells_another_wall_still_covers():
     assert grid.is_open(2, 0)
 
 
-def test_the_tile_is_one_further_when_the_placers_own_box_touches_the_faced_one():
-    # 35 px box: off-center by more than 14 px toward the tile it reaches into it
-    off_center = (4 * TILE + 32 + 20, 4 * TILE + 32)
-    assert facing_cell(off_center, 0, TILE) == (5, 4)
-    assert placement_cell(off_center, 0, TILE) == (6, 4)
-    assert placement_cell(center(4, 4), 0, TILE) == (5, 4)  # centered: the neighbor
-    corner = (4 * TILE + 60, 4 * TILE + 60)
-    assert placement_cell(corner, -45, TILE) == (6, 6)  # diagonal near the corner
-    assert placement_cell((4 * TILE + 4, 4 * TILE + 4), 135, TILE) == (2, 2)
-
-
-def test_a_barricade_is_refused_on_a_spawn_tile():
-    nav = navigator([])
-    barricades = Barricades()
-    barricades.bind(
-        nav, [center(3, 3), (9 * TILE, 2 * TILE)]
-    )  # tile centers or corners
-
-    assert barricades.refusal((3, 3)) == REASON_SPAWN
-    assert barricades.refusal((9, 2)) == REASON_SPAWN
-    assert barricades.refusal((4, 3)) == ""
-
-
-def _room_with_carrier(carried=1):
+def _room_with_coins(barricades=1):
     room = Room(1, "x", {1: (1.0, 1.0)}, is_online=False)
     room.add_player(PlayerInfo(1), True)
     room.barricades.bind(navigator([]))
-    room.economy.earn(1, 30 * carried)
-    for _ in range(carried):
-        room.economy.spend(1, "barricade")
+    room.economy.earn(1, BUILD_PRICE["barricade"] * barricades)
     return room
 
 
-def test_placing_uses_up_one_carried_barricade_and_a_refusal_keeps_it():
-    room = _room_with_carrier(2)
+def test_building_takes_the_price_and_a_refusal_costs_nothing():
+    room = _room_with_coins(2)
 
     assert room.place_barricade(1, (12, 3)) == REASON_MAP  # off the map
-    assert economy.bought(room.economy.counts(1), "barricade") == 2
+    assert room.economy.balance(1) == 60
     assert room.place_barricade(1, (3, 3)) == ""
-    assert economy.bought(room.economy.counts(1), "barricade") == 1
+    assert room.economy.balance(1) == 30
     assert room.place_barricade(1, (3, 3)) == REASON_BARRICADE
-    assert economy.bought(room.economy.counts(1), "barricade") == 1
+    assert room.economy.balance(1) == 30
 
 
-def test_a_player_who_carries_none_places_none():
-    room = _room_with_carrier(0)
+def test_a_player_without_the_coins_builds_nothing():
+    room = _room_with_coins(0)
+    room.economy.earn(1, 29)
 
-    assert room.place_barricade(1, (3, 3)) == REASON_NONE_CARRIED
-    assert len(room.barricades) == 0
+    assert room.place_barricade(1, (3, 3)) == REASON_COINS
+    assert len(room.barricades) == 0 and room.economy.balance(1) == 29
 
 
-def test_a_fresh_match_clears_the_barricades_and_what_was_carried():
-    room = _room_with_carrier(1)
+def test_a_fresh_match_clears_the_barricades():
+    room = _room_with_coins(1)
     room.place_barricade(1, (3, 3))
 
     room.reset_match()
@@ -633,72 +581,85 @@ def match(monkeypatch):
     return scene
 
 
-def _carry(scene, count):
+def _fund(scene, barricades=1):
+    """Coins for `barricades` of them, on the purse and on the screen."""
     room = scene._room
-    room.economy.earn(scene._info.id, 30 * count)
-    room.waves.wave, room.waves.break_left_ms = 1, WAVE_BREAK_MS
-    scene.set_wave(1, WAVE_BREAK_MS)
-    for _ in range(count):
-        scene.buy("barricade")
+    room.economy.earn(scene._info.id, BUILD_PRICE["barricade"] * barricades)
+    scene.set_coins(room.economy.balance(scene._info.id))
 
 
-def _place_with_e(scene):
-    """E twice: the first press shows the preview, the second places on it."""
-    scene.place_barricade()
-    scene.place_barricade()
-
-
-def _stand_at(scene, cell, angle):
+def _stand_at(scene, cell):
     scene.player.update_position(center(*cell))
-    scene.player.angle = angle
+    scene.player.hit_rect.center = scene.player.rect.center
+    scene.player.velocity = Vec()
 
 
-def test_offline_you_buy_barricades_carry_them_and_place_one_on_the_tile_you_face(
-    match,
-):
+def _build(scene, cell, from_cell=None):
+    """Build mode on, the tile queued from beside it, and the frames run until the queue is
+    done (a skipped tile leaves its note in the scene)."""
+    _stand_at(scene, from_cell or (cell[0] - 1, cell[1]))
+    if not scene.build.active:
+        scene.toggle_build()
+    scene.tap_tile(cell)
+    for _ in range(200):
+        if not scene.build.queue:
+            break
+        scene._tick_build()
+
+
+def test_offline_you_queue_a_tile_and_the_barricade_is_built_and_paid_for(match):
     scene = match
-    _carry(scene, 2)
-    assert scene.barricades_carried == 2 and scene.coins == 0
+    _fund(scene, 2)
+    assert scene.coins == 60
 
-    _stand_at(scene, (8, 20), 0)  # facing right
-    _place_with_e(scene)
+    _build(scene, (9, 20))
 
-    assert scene.barricades_carried == 1
     sprite = scene.barricade_sprites[1]
     assert sprite.cell == (9, 20) and sprite.hp == BARRICADE_HP
     assert sprite.rect.topleft == (9 * TILE, 20 * TILE)  # snapped to the grid
     assert sprite in scene.walls and not sprite.blocks_bullets
+    assert scene.coins == 30  # paid when built
 
 
-def test_offline_a_refused_placement_says_why_and_keeps_the_barricade(match):
+def test_offline_a_tile_that_became_refused_is_skipped_with_a_note_and_costs_nothing(
+    match,
+):
     scene = match
-    _carry(scene, 1)
+    _fund(scene, 1)
+    _stand_at(scene, (8, 20))
+    scene.toggle_build()
+    scene.tap_tile((9, 20))
+    scene._room.barricades.add((9, 20))  # somebody else's crate lands first
+    scene.set_barricades(scene._room.barricades.snapshot())
 
-    _stand_at(scene, (0, 20), 180)  # facing off the map
-    _place_with_e(scene)
-    assert scene.barricades_carried == 1 and not scene.barricade_sprites
-    assert "map" in scene._notice.lower()
+    scene._tick_build()
 
+    assert not scene.build.queue and scene.coins == 30
+    assert "already there" in scene._notice
+
+
+def test_offline_a_refused_tile_is_not_queued_and_says_why(match):
+    scene = match
+    _fund(scene, 1)
+    scene.toggle_build()
     core = scene.core_rect
-    _stand_at(scene, (core.left // TILE - 1, core.top // TILE), 0)  # facing the base
-    _place_with_e(scene)
-    assert not scene.barricade_sprites and "base" in scene._notice.lower()
 
-    _stand_at(scene, (8, 20), 0)
-    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))  # a zombie on the tile
-    _place_with_e(scene)
-    assert not scene.barricade_sprites and "zombie" in scene._notice.lower()
-    assert scene.barricades_carried == 1
+    scene.tap_tile((-1, 20))
+    assert not scene.build.queue and "map" in scene._notice.lower()
+    scene.tap_tile((core.left // TILE, core.top // TILE))
+    assert not scene.build.queue and "base" in scene._notice.lower()
 
 
-def test_offline_placing_with_none_carried_is_refused(match):
+def test_offline_a_queued_tile_the_player_can_not_pay_for_is_skipped(match):
     scene = match
-    _stand_at(scene, (8, 20), 0)
+    _stand_at(scene, (8, 20))
+    scene.toggle_build()
+    scene.tap_tile((9, 20))  # no coins at all
 
-    _place_with_e(scene)
+    scene._tick_build()
 
-    assert not scene.barricade_sprites and scene.barricades_carried == 0
-    assert "carry no barricade" in scene._notice
+    assert not scene.build.queue and not scene.barricade_sprites
+    assert "coins" in scene._notice.lower()
 
 
 def test_a_clients_mirror_of_the_servers_barricades_refuses_like_the_server():
@@ -745,249 +706,10 @@ def test_a_mirror_skips_entries_it_can_not_hold():
     ]  # off the map, a repeated id, a repeated tile
 
 
-# ── the two-press placement and its preview ──────────────────────────────────
-
-
-def _running_clock(scene, step_ms):
-    """A clock the test steps: every frame lasts `step_ms`."""
-    scene.game.clock = SimpleNamespace(get_time=lambda: step_ms)
-
-
-def test_the_first_press_shows_a_preview_and_places_nothing(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-
-    scene.place_barricade()
-
-    assert scene.previewing and scene.preview_cell() == (9, 20)
-    assert not scene.barricade_sprites and scene.barricades_carried == 1
-    assert not scene.preview_refusal()
-
-
-def test_the_second_press_places_on_the_previewed_tile(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
-    previewed = scene.preview_cell()
-
-    scene.place_barricade()
-
-    assert not scene.previewing
-    assert [b.cell for b in scene.barricade_sprites.values()] == [previewed]
-    assert scene.barricades_carried == 0
-
-
-def test_the_preview_follows_the_player_and_the_aim(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
-    assert scene.preview_cell() == (9, 20)
-
-    scene.player.angle = 90  # up
-    assert scene.preview_cell() == (8, 19)
-    _stand_at(scene, (12, 22), 180)
-    assert scene.preview_cell() == (11, 22)
-    scene.place_barricade()  # the second press lands where the preview was last
-
-    assert [b.cell for b in scene.barricade_sprites.values()] == [(11, 22)]
-
-
-def test_the_preview_draws_a_see_through_crate_red_when_refused(match):
-    scene = match
-    _carry(scene, 1)
-    window = scene.game.window
-    camera = scene.camera
-    _stand_at(scene, (8, 20), 0)
-    camera.follow(scene.player.rect)
-    scene.place_barricade()
-
-    def preview_pixel():
-        window.fill((0, 0, 0))
-        scene._draw_preview(window, camera)
-        middle = pygame.Rect(9 * TILE + TILE // 2, 20 * TILE + TILE // 2, 1, 1)
-        return window.get_at(camera.apply(middle).topleft)
-
-    normal = preview_pixel()
-    assert normal != (0, 0, 0, 255)
-    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))  # now it is refused
-    assert scene.preview_refusal() == REASON_ZOMBIE
-    red = preview_pixel()
-    assert red != normal and red[1] < normal[1] and red[2] < normal[2]
-
-
-def test_escape_cancels_the_preview_and_nothing_else(match):
-    scene = match
-    game = scene.game
-    game.active_scene = scene
-    game.leave_match = lambda **_: pytest.fail("Esc left the match")
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
-
-    game._handle_back()
-
-    assert not scene.previewing and not scene._paused
-    assert not scene.barricade_sprites and scene.barricades_carried == 1
-
-
-def test_a_second_escape_leaves_the_match_as_before(match):
-    scene = match
-    game = scene.game
-    game.active_scene = scene
-    left = []
-    game.leave_match = lambda **kwargs: left.append(kwargs)
-
-    game._handle_back()  # no preview: Esc leaves
-
-    assert left == [{"to_lobby": True}]
-
-
-def test_the_preview_goes_away_after_three_seconds(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    _running_clock(scene, 1000)
-    scene.place_barricade()
-
-    scene._tick_preview()
-    scene._tick_preview()
-    assert scene.previewing  # 2 s
-    scene._tick_preview()
-    assert not scene.previewing  # 3 s
-    scene.place_barricade()  # a press now starts a new preview, it places nothing
-    assert scene.previewing and not scene.barricade_sprites
-
-
-def test_a_refused_preview_says_why_on_the_second_press_and_stays(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 17), 0)
-    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 17)))
-    scene.place_barricade()
-    assert scene.preview_refusal() == REASON_ZOMBIE
-
-    scene.place_barricade()
-
-    assert "zombie" in scene._notice.lower()
-    assert scene.previewing and not scene.barricade_sprites
-    assert scene.barricades_carried == 1
-    _stand_at(scene, (3, 17), 0)  # step aside: the same press now works
-    scene.place_barricade()
-    assert [b.cell for b in scene.barricade_sprites.values()] == [(4, 17)]
-
-
-def test_online_the_second_press_sends_even_on_a_red_preview(match):
-    """Our zombies lag the server's, so a tile we see a zombie on may be free there."""
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    sent = []
-    scene.game.mode = Mode.ONLINE
-    scene.game.client = SimpleNamespace(send=lambda *args: sent.append(args))
-    scene.mobs.add_mob(MobInfo(1, None, (0, 0), center(9, 20)))
-    scene.place_barricade()
-    assert scene.preview_refusal() == REASON_ZOMBIE  # red
-
-    scene.place_barricade()
-
-    assert sent == [(Command.PLACE_BARRICADE, [9, 20])]  # the previewed tile
-    assert not scene.previewing and not scene.barricade_sprites
-
-
-def test_no_preview_when_nothing_is_carried(match):
-    scene = match
-    _stand_at(scene, (8, 20), 0)
-
-    scene.place_barricade()
-
-    assert not scene.previewing
-    assert "carry no barricade" in scene._notice
-
-
-def test_no_preview_when_dead_or_in_the_shop_and_it_ends_with_them(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-
-    scene.open_shop()
-    scene.place_barricade()
-    assert scene.shop_open and not scene.previewing
-    scene.close_shop()
-
-    scene.place_barricade()
-    assert scene.previewing
-    scene.open_shop()  # opening the shop ends it
-    assert not scene.previewing
-    scene.close_shop()
-
-    scene.place_barricade()
-    scene.player.alive = False  # died with the preview up
-    scene._tick_preview()
-    assert not scene.previewing
-    scene.place_barricade()
-    assert not scene.previewing  # and a dead player gets none
-
-    scene.player.alive = True
-    scene.place_barricade()
-    scene.game_over(1000)
-    assert not scene.previewing
-
-
-def test_the_preview_ends_when_the_carried_barricade_is_gone(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    scene.place_barricade()
-
-    scene.set_upgrades(scene._info.id, economy.NO_PURCHASES)  # e.g. a new match
-    scene._tick_preview()
-
-    assert not scene.previewing
-
-
-def test_android_two_taps_preview_then_place(match):
-    scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-
-    class Taps:
-        """The touch controls after a tap on the crate button."""
-
-        barricades_carried = 1
-        tapped = False
-
-        def handle_event(self, event):
-            pass
-
-        def take_place_request(self):
-            tapped, self.tapped = self.tapped, False
-            return tapped
-
-        @staticmethod
-        def take_weapon_request():
-            return False
-
-    taps = scene.controls = Taps()
-    event = pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(0, 0))
-
-    taps.tapped = True
-    scene.handle_event(event)
-    assert scene.previewing and not scene.barricade_sprites
-    scene.handle_event(event)  # no tap: nothing happens
-    assert scene.previewing and not scene.barricade_sprites
-    taps.tapped = True
-    scene.handle_event(event)
-    assert not scene.previewing and len(scene.barricade_sprites) == 1
-
-
 def test_offline_a_barricade_blocks_a_player_and_a_bullet_flies_over_it(match):
     scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    _place_with_e(scene)
+    _fund(scene, 1)
+    _build(scene, (9, 20))
     tile = scene.barricade_sprites[1].rect
 
     scene.player.update_position(center(7, 20))
@@ -1005,9 +727,8 @@ def test_offline_a_barricade_blocks_a_player_and_a_bullet_flies_over_it(match):
 
 def test_offline_a_barricade_blocks_a_zombie_and_the_pathfinder_goes_around(match):
     scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    _place_with_e(scene)
+    _fund(scene, 1)
+    _build(scene, (9, 20))
     scene.player.update_position((100, 100))
     scene.player.hit_rect.center = (100, 100)
     tile = scene.barricade_sprites[1].rect
@@ -1030,19 +751,15 @@ def test_offline_a_barricade_blocks_a_zombie_and_the_pathfinder_goes_around(matc
 
 def test_offline_the_barricades_are_gone_in_a_new_match(match):
     scene = match
-    _carry(scene, 1)
-    _stand_at(scene, (8, 20), 0)
-    _place_with_e(scene)
+    _fund(scene, 2)
+    _build(scene, (9, 20))
     game = scene.game
 
     game.start()
 
     assert not game.gameplay.barricade_sprites
     assert len(game.gameplay._room.barricades) == 0
-    assert (
-        game.gameplay._room.economy.counts(game.gameplay._info.id)
-        == economy.NO_PURCHASES
-    )
+    assert game.gameplay._room.economy.balance(game.gameplay._info.id) == 0
 
 
 # ── the server ───────────────────────────────────────────────────────────────
@@ -1082,97 +799,91 @@ def _far_away(gs):
         player.position = (100.0, 100.0)
 
 
-def _carry_on_server(room, player_id, count=1):
-    room.economy.earn(player_id, 30 * count)
-    for _ in range(count):
-        assert room.economy.spend(player_id, "barricade")
+def _fund_on_server(room, player_id, barricades=1):
+    room.economy.earn(player_id, BUILD_PRICE["barricade"] * barricades)
 
 
-def _place(gs, conn, angle=0, cell=None):
-    """The client's request: the tile its preview showed, which for a player the server has
-    where the client does is the one `placement_cell` gives for the aim `angle`."""
-    if cell is None:
-        player = gs._players_by_connection[conn]
-        cell = placement_cell(player.position, angle, TILE)
+def _place(gs, conn, cell):
+    """The client's request: the tile it has just finished building."""
     gs._on_message(conn, {"command": Command.PLACE_BARRICADE, "value": list(cell)})
 
 
-def test_the_server_places_a_barricade_and_tells_the_room_and_the_placer():
+def test_the_server_builds_a_barricade_charges_for_it_and_tells_the_room_and_the_builder():
     gs = _walled_server()
     host, guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
+    _fund_on_server(room, player.id, 2)
     player.position = center(9, 20)
 
-    _place(gs, host)
+    _place(gs, host, DOOR)
 
     assert host.last_with(Command.PLACE_RESULT)["value"] == ""
-    assert guest.last_with(Command.PLACE_RESULT) is None  # the answer is the placer's
+    assert guest.last_with(Command.PLACE_RESULT) is None  # the answer is the builder's
     for conn in (host, guest):
         assert conn.last_with(Command.BARRICADES)["value"] == [
             (1, 10, 20, BARRICADE_HP)
         ]
-    count = host.last_with(Command.UPGRADES)["value"]
-    assert count == [player.id, [0, 0, 0, 0, 0, 0, 0]]  # none carried now
+    assert host.last_with(Command.COINS)["value"] == 30  # the builder's new purse
+    assert guest.last_with(Command.COINS) is None
     assert not gs._navigators[1].grid.is_open(*DOOR)
 
 
 def _on_the_map_edge(gs, room, player, other):
     player.position = center(0, 5)
-    return 180
+    return (-1, 5)
 
 
-def _facing_a_wall(gs, room, player, other):
+def _a_wall(gs, room, player, other):
     player.position = center(9, 5)
-    return 0
+    return (10, 5)
 
 
-def _facing_the_base(gs, room, player, other):
-    player.position = center(24, 22)  # the base covers columns 24-25, rows 20-21
-    return 90
+def _the_base(gs, room, player, other):
+    player.position = center(23, 22)  # the base covers columns 24-25, rows 20-21
+    return (24, 21)
 
 
 def _player_in_the_way(gs, room, player, other):
     other.position = center(10, 20)
-    return 0
+    return DOOR
 
 
 def _zombie_in_the_way(gs, room, player, other):
     gs.spawn_mob(room, MobInfo(1, room, BASE, center(10, 20)))
-    return 0
+    return DOOR
 
 
 def _barricade_there(gs, room, player, other):
     room.barricades.add(DOOR)
-    return 0
+    return DOOR
 
 
 def _room_is_full(gs, room, player, other):
     for column in range(BARRICADE_MAX):
         room.barricades.add((20 + column, 2))
-    return 0
+    return DOOR
 
 
 def _player_is_down(gs, room, player, other):
     player.alive = False
-    return 0
+    return DOOR
 
 
 def _no_match_yet(gs, room, player, other):
     room.started = False
-    return 0
+    return DOOR
 
 
 def _nothing_special(gs, room, player, other):
-    return 0
+    return DOOR
 
 
 _SETUPS = {
-    "none": _nothing_special,
+    "coins": _nothing_special,
     "map": _on_the_map_edge,
-    "wall": _facing_a_wall,
-    "base": _facing_the_base,
+    "wall": _a_wall,
+    "base": _the_base,
     "player": _player_in_the_way,
     "zombie": _zombie_in_the_way,
     "barricade": _barricade_there,
@@ -1185,7 +896,7 @@ _SETUPS = {
 @pytest.mark.parametrize(
     ("setup", "reason"),
     [
-        ("none", "none"),
+        ("coins", "coins"),
         ("map", "map"),
         ("wall", "wall"),
         ("base", "base"),
@@ -1197,56 +908,56 @@ _SETUPS = {
         ("lobby", "match"),
     ],
 )
-def test_the_server_refuses_each_bad_placement_and_keeps_the_barricade(setup, reason):
+def test_the_server_refuses_each_bad_build_and_keeps_the_coins(setup, reason):
     gs = _walled_server()
     host, guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
     other = gs._players_by_connection[guest]
-    _carry_on_server(room, player.id, 0 if setup == "none" else 1)
-    player.position = center(9, 20)  # facing right: the door tile
-    angle = _SETUPS[setup](gs, room, player, other)
-    carried = economy.bought(room.economy.counts(player.id), "barricade")
+    _fund_on_server(room, player.id, 0 if setup == "coins" else 1)
+    player.position = center(9, 20)
+    cell = _SETUPS[setup](gs, room, player, other)
+    coins = room.economy.balance(player.id)
     stands = len(room.barricades)
     host.sent.clear()
 
-    _place(gs, host, angle)
+    _place(gs, host, cell)
 
     assert host.last_with(Command.PLACE_RESULT)["value"] == reason
     assert len(room.barricades) == stands
-    assert economy.bought(room.economy.counts(player.id), "barricade") == carried
+    assert room.economy.balance(player.id) == coins
     assert host.last_with(Command.BARRICADES) is None  # nothing changed: nothing sent
+    assert host.last_with(Command.COINS) is None
 
 
-def test_the_server_places_on_the_sent_tile_when_the_player_is_near_it():
+def test_the_server_builds_on_the_sent_tile_when_the_player_is_near_it():
     gs = _walled_server()
     host, _guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
+    _fund_on_server(room, player.id)
     player.position = center(30, 30)
 
-    _place(gs, host, cell=(32, 31))
+    _place(gs, host, (32, 31))
 
     assert room.barricades.at((32, 31)) is not None
     assert len(room.barricades) == 1
 
 
-def test_a_moving_players_crate_lands_on_the_previewed_tile_not_one_behind():
-    """The server has the player a tile behind the client (column 8): the client faced
-    right from column 9 and previewed the door at column 10, two tiles from the server's."""
+def test_a_builder_one_tile_behind_on_the_server_still_builds():
+    """The server has the player a tile behind the client (column 8): the client stands at
+    column 9 next to the door at column 10, two tiles from the server's copy."""
     gs = _walled_server()
     host, _guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
+    _fund_on_server(room, player.id)
     player.position = center(8, 20)
 
-    _place(gs, host, cell=DOOR)
+    _place(gs, host, DOOR)
 
     assert host.last_with(Command.PLACE_RESULT)["value"] == ""
     assert room.barricades.at(DOOR) is not None
-    assert room.barricades.at((9, 20)) is None
 
 
 @pytest.mark.parametrize("cell", [(13, 20), (8, 16), (8, 20), (-1, -1), (500, 500)])
@@ -1255,15 +966,15 @@ def test_the_server_refuses_a_tile_too_far_or_the_players_own(cell):
     host, _guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
+    _fund_on_server(room, player.id)
     player.position = center(8, 20)
     host.sent.clear()
 
-    _place(gs, host, cell=cell)
+    _place(gs, host, cell)
 
     assert host.last_with(Command.PLACE_RESULT)["value"] == "far"
     assert len(room.barricades) == 0
-    assert economy.bought(room.economy.counts(player.id), "barricade") == 1
+    assert room.economy.balance(player.id) == BUILD_PRICE["barricade"]
     assert host.last_with(Command.BARRICADES) is None
 
 
@@ -1348,85 +1059,117 @@ def test_the_end_of_a_match_clears_the_barricades_for_the_room():
         assert conn.last_with(Command.BARRICADES)["value"] == []
 
 
-def test_the_server_places_beyond_the_doorway_when_the_placer_stands_off_center_toward_it():
-    gs = _walled_server()
-    host, _guest, room = _match(gs)
-    _far_away(gs)
-    player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
-    player.position = (
-        9 * TILE + 32 + 25,
-        20 * TILE + 32,
-    )  # the box reaches into tile 10
-
-    _place(gs, host)
-
-    assert host.last_with(Command.PLACE_RESULT)["value"] == ""
-    barricade = next(iter(room.barricades.snapshot()))
-    assert barricade[1:3] == (
-        11,
-        20,
-    )  # one further: the placer is never inside the crate
-    assert not room.barricades.tile_box((11, 20)).colliderect(
-        GameServer._player_box(player.position)
-    )
-
-
 def test_the_server_still_refuses_a_tile_another_player_stands_in():
     gs = _walled_server()
     host, guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
+    _fund_on_server(room, player.id)
     player.position = center(9, 20)
     gs._players_by_connection[guest].position = center(10, 20)
 
-    _place(gs, host)
+    _place(gs, host, DOOR)
 
     assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_PLAYER
 
 
-def test_the_server_refuses_a_spawn_tile():
+def test_the_server_builds_on_a_player_spawn_tile():
     gs = make_server(
         bases={1: center(30, 30), 2: center(40, 30), 3: center(50, 30)}, outpost=OUTPOST
     )
     host, _guest, room = _match(gs)
     _far_away(gs)
     player = gs._players_by_connection[host]
-    _carry_on_server(room, player.id)
-    player.position = center(29, 30)  # facing the tile players spawn on
+    _fund_on_server(room, player.id)
+    player.position = center(29, 30)  # next to the tile players spawn on
 
-    _place(gs, host)
+    _place(gs, host, (30, 30))
 
-    assert host.last_with(Command.PLACE_RESULT)["value"] == REASON_SPAWN
-    assert len(room.barricades) == 0
+    assert host.last_with(Command.PLACE_RESULT)["value"] == ""
+    assert room.barricades.at((30, 30)) is not None
 
 
-def test_offline_the_placer_is_never_left_inside_the_crate_and_spawn_tiles_are_refused(
-    match,
-):
+def _spawn_cell(scene):
+    spawn = scene.map.spawn_points[scene._base_number()]
+    return int(spawn[0] // TILE), int(spawn[1] // TILE)
+
+
+def test_offline_a_spawn_tile_can_be_queued_and_built(match):
     scene = match
-    _carry(scene, 2)
-    scene.player.update_position((8 * TILE + 32 + 25, 20 * TILE + 32))
-    scene.player.angle = 0
+    _fund(scene, 1)
+    cell = _spawn_cell(scene)
 
-    _place_with_e(scene)
+    assert scene.queue_refusal(cell) == ""  # no "spawn tile" refusal any more
+    _build(scene, cell, from_cell=(cell[0], cell[1] + 1))
 
-    sprite = next(iter(scene.barricade_sprites.values()))
-    assert sprite.cell == (10, 20) and not sprite.rect.colliderect(
-        scene.player.hit_rect
-    )
-
-    spawn = next(iter(scene.map.spawn_points.values()))
-    cell = (int(spawn[0] // TILE), int(spawn[1] // TILE))
-    _stand_at(scene, (cell[0] - 1, cell[1]), 0)
-    _place_with_e(scene)
-    assert len(scene.barricade_sprites) == 1 and "spawn" in scene._notice.lower()
+    assert scene._room.barricades.at(cell) is not None
 
 
-def test_a_tile_two_steps_out_still_lands_with_the_server_one_tile_behind():
-    """placement_cell can pick the tile two steps out (the placer's box touches the faced one),
-    and the server's copy of the position can be a tile behind: three tiles, still accepted."""
+def test_offline_respawning_with_a_crate_on_the_spawn_tile_lands_on_a_free_tile(match):
+    scene = match
+    cell = _spawn_cell(scene)
+    scene._room.barricades.add(cell)
+    scene.set_barricades(scene._room.barricades.snapshot())
+    scene.player.alive = False
+    scene._respawn_remaining_ms = lambda: 0
+
+    scene._respawn()
+
+    grid = scene.navigator.grid
+    here = grid.cell_of(tuple(scene.player.position))
+    assert here != cell and grid.is_open(*here)
+    assert max(abs(here[0] - cell[0]), abs(here[1] - cell[1])) == 1  # right beside it
+    assert not scene.player.rect.colliderect(scene.barricade_sprites[1].rect)
+
+
+def test_a_crate_that_appears_on_the_joining_player_moves_them_to_a_free_tile(match):
+    scene = match
+    cell = _spawn_cell(scene)
+    _stand_at(
+        scene, cell
+    )  # a player who joined on the spawn tile; BARRICADES comes later
+    scene._room.barricades.add(cell)
+
+    scene.set_barricades(scene._room.barricades.snapshot())
+
+    grid = scene.navigator.grid
+    assert grid.cell_of(tuple(scene.player.hit_rect.center)) != cell
+    assert not scene.player.hit_rect.colliderect(scene.barricade_sprites[1].rect)
+
+
+def test_a_player_on_the_inner_half_of_a_doorway_crate_lands_on_the_inner_side():
+    nav = navigator(DOORWAY)  # the wall is column 5, the door is tile (5, 3)
+    nav.add_barricade((5, 3))
+    inner = (5 * TILE + 10, 3 * TILE + 32)  # the left (inner) half of the crate
+    outer = (5 * TILE + 54, 3 * TILE + 32)  # the right (zombie) half
+
+    assert nav.grid.nearest_open_cell((5, 3), inner) == (4, 3)
+    assert nav.grid.nearest_open_cell((5, 3), outer) == (6, 3)
+
+
+def test_the_free_tile_is_never_behind_a_wall_and_goes_through_crates_not_walls():
+    walls = [(2 * TILE, 0, 3 * TILE, 8 * TILE)]  # a wall down column 2
+    nav = navigator(walls)
+    for cell in ((3, 3), (4, 3), (3, 2), (3, 4)):
+        nav.add_barricade(cell)  # the spawn tile (3, 3) is ringed by crates
+
+    free = nav.grid.nearest_open_cell((3, 3))
+
+    assert (
+        free is not None and free[0] >= 3
+    )  # the right side of the wall, never column 1
+    assert nav.grid.is_open(*free)
+    assert nav.grid.nearest_open_cell((6, 6)) == (
+        6,
+        6,
+    )  # an open tile is its own answer
+    sealed = navigator([(0, 0, 12 * TILE, 8 * TILE)])
+    assert sealed.grid.nearest_open_cell((3, 3)) is None
+
+
+def test_the_reach_covers_a_tile_two_steps_out_with_the_server_one_tile_behind():
+    """A builder stands a tile or two from its tile, and the server's copy of the position can
+    be a tile behind: three tiles, still accepted."""
     tile = 64
     server_position = (
         8 * tile + 32,

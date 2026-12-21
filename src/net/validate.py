@@ -86,6 +86,13 @@ _NAMES_FROM_CLIENT = {
 }
 
 
+def _check_action_from_client(command: str, value: Any) -> None:
+    if command == Command.PLACE_BARRICADE:
+        _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
+    else:
+        _need(isinstance(value, bool), "SET_WAVE_READY needs true or false")
+
+
 def check_from_client(command: str, value: Any, sender_id: int) -> None:
     """Raise ValueError if `value` is not what a client sends with `command`.
     A player id inside the message must be the sender's own."""
@@ -129,8 +136,8 @@ def check_from_client(command: str, value: Any, sender_id: int) -> None:
             and value[1] > 0,
             "HIT_MOB needs (mob id, positive damage)",
         )
-    elif command == Command.PLACE_BARRICADE:
-        _need(is_cell(value), "PLACE_BARRICADE needs a tile (column, row)")
+    elif command in (Command.PLACE_BARRICADE, Command.SET_WAVE_READY):
+        _check_action_from_client(command, value)
     elif command in _NAMES_FROM_CLIENT:
         # An unknown item or weapon is not a bad message: the server answers it with a refusal
         # (BUY) or with what is in hand (SET_WEAPON).
@@ -224,6 +231,17 @@ def _check_wave_loop_from_server(command: str, value: Any) -> None:
             and is_int(value[0], 0, MAX_WAVE)
             and is_int(value[1], 0, MAX_BREAK_MS),
             "WAVE needs (wave number, break milliseconds left)",
+        )
+    elif command == Command.WAVE_READY:
+        _need(
+            isinstance(value, (list, tuple))
+            and len(value) == 2
+            and isinstance(value[0], (list, tuple))
+            and len(value[0]) <= MAX_BASES
+            and all(is_int(player_id) for player_id in value[0])
+            and is_int(value[1], 0, MAX_BASES)
+            and len(set(value[0])) == len(value[0]) <= value[1],
+            "WAVE_READY needs (ids of the ready players, how many are living)",
         )
     elif command == Command.UPGRADES:
         _need(
