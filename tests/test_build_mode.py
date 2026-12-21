@@ -555,15 +555,50 @@ def test_emulated_mouse_events_of_a_touch_do_nothing_but_a_real_mouse_does(touch
     assert touch.take_build_request()
 
 
-def test_a_builder_flush_against_a_wall_with_its_center_in_it_still_finds_the_way():
-    wall = (5 * TILE, 3 * TILE, 6 * TILE, 4 * TILE)
+def test_a_builder_in_a_tile_a_thin_wall_half_covers_steps_out_on_its_own_side():
+    wall = (
+        5 * TILE,
+        3 * TILE,
+        5 * TILE + 16,
+        4 * TILE,
+    )  # a thin wall: tile (5, 3) is blocked
     grid = NavGrid(12, 8, TILE, [wall])
     approach = Approach(grid, (8, 3))
-    inside = (5 * TILE + 4, 3 * TILE + 32)  # the center is in the blocked tile
+    right_of_it = (5 * TILE + 40, 3 * TILE + 32)  # flush against its right side
 
-    step = approach.step(inside, box_at(4, 3))
+    step = approach.step(right_of_it, box_at(5, 3))
+    assert (
+        step is not None and step[0].x > 0.5
+    )  # toward the open tile on the right, not the
+    # nearest one behind the wall
+    behind = Approach(grid, (2, 3)).step(right_of_it, box_at(5, 3))
+    assert (
+        behind is not None and behind[0].x > 0
+    )  # even for a tile on the far (left) side
 
-    assert step is not None and step[0].length() > 0
+
+def test_a_builder_with_no_open_tile_in_reach_is_unreachable_at_once():
+    walls = [(4 * TILE, 2 * TILE, 7 * TILE, 5 * TILE)]  # a solid block
+    grid = NavGrid(12, 8, TILE, walls)
+    inside = (5 * TILE + 32, 3 * TILE + 32)
+
+    assert Approach(grid, (9, 3)).step(inside, box_at(5, 3)) is None
+
+
+def test_a_long_walk_is_not_cut_off_while_the_builder_keeps_entering_new_tiles():
+    session, grid = BuildSession(), open_grid()
+    session.toggle()
+    session.queue_tile((11, 3))
+    skipped = None
+
+    for tick_number in range(30):  # 15 s in all, a new tile every 2 s
+        here = center(tick_number // 4, 3)
+        tick = session.tick(
+            500, grid, Vec(here), box_at(*grid.cell_of(here)), lambda _o: ""
+        )
+        skipped = skipped or tick.skipped
+
+    assert skipped is None and len(session.queue) == 1
 
 
 def test_a_builder_pinned_where_the_walk_never_arrives_gives_the_tile_up():
@@ -593,5 +628,9 @@ def test_online_the_walk_goes_round_crates_the_client_only_mirrors(match):
     assert scene.navigator.grid.is_open(9, 17)  # the client's own map never holds it
     assert not walk.is_open(9, 17) and walk.is_open(8, 17)
     assert scene._walk_grid() is walk  # kept until the list changes
+    scene.set_barricades([(1, 9, 17, 120)])  # a zombie hit it: only its HP changed
+    assert scene._walk_grid() is walk  # no rebuild for that
+    scene.set_barricades([(1, 9, 17, 120), (2, 9, 18, 300)])
+    assert scene._walk_grid() is not walk and not scene._walk_grid().is_open(9, 18)
     scene.set_barricades([])
     assert scene._walk_grid() is scene.navigator.grid

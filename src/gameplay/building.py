@@ -15,6 +15,7 @@ room's build step, the queue and the walking do not change.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -128,14 +129,16 @@ class Approach:
         """Where a builder at `position` (its hit `box` around it) goes: the unit direction to
         walk, and whether it has arrived (stands next to the tile with its box clear of it).
         None when no tile next to this one can be reached from here. A builder whose center
-        is in a blocked tile (flush against a wall) is taken to the nearest open one."""
+        is in a tile a wall only partly covers (flush against it) first steps to the center of
+        the nearest open tile around it that it can reach in a straight line, not through the
+        wall; none: None."""
         grid = self.grid
         point = (position[0], position[1])
         column, row = grid.cell_of(point)
         if not grid.in_bounds(column, row):
             return None
         if not grid.is_open(column, row):
-            column, row = grid.cell_of(grid.open_point(point))
+            return self._step_out(point)
         index = row * grid.cols + column
         nxt = self._field.get(index)
         if nxt is None:
@@ -150,6 +153,36 @@ class Approach:
         if direction.length_squared() > 1:
             direction.normalize_ip()
         return direction, False
+
+    def _step_out(self, point: tuple[float, float]) -> tuple[Vec, bool] | None:
+        """The way out of a blocked tile: toward the nearest open tile around it whose center
+        is in the field and in a straight line clear of every wall."""
+        grid = self.grid
+        column, row = grid.cell_of(point)
+        best: tuple[float, Vec] | None = None
+        for dx, dy in _AROUND:
+            n = (row + dy) * grid.cols + column + dx
+            if not grid.is_open(column + dx, row + dy) or n not in self._field:
+                continue
+            target = Vec(grid.center_of(n))
+            distance = target.distance_to(point)
+            if (best is None or distance < best[0]) and self._clear(point, target):
+                best = (distance, target)
+        if best is None:
+            return None
+        direction = best[1] - Vec(point)
+        direction.normalize_ip()
+        return direction, False
+
+    def _clear(self, start: tuple[float, float], end: Vec) -> bool:
+        """Whether the straight line from `start` to `end` stays out of every wall."""
+        steps = max(1, math.ceil(end.distance_to(start) / 4))
+        for i in range(steps + 1):
+            x = start[0] + (end.x - start[0]) * i / steps
+            y = start[1] + (end.y - start[1]) * i / steps
+            if any(w[0] <= x < w[2] and w[1] <= y < w[3] for w in self.grid.walls):
+                return False
+        return True
 
     def _tile_rect(self) -> tuple[int, int, int, int]:
         tile = self.grid.tile
@@ -180,7 +213,10 @@ class BuildSession:
         self._waited_ms = (
             0.0  # standing ready while a player or a zombie is on the tile
         )
-        self._walked_ms = 0.0  # walking to the order in hand without arriving
+        self._walked_ms = (
+            0.0  # walking to the order in hand without getting anywhere new
+        )
+        self._last_cell: Cell | None = None
         self._approach: Approach | None = None
 
     @property
@@ -211,6 +247,7 @@ class BuildSession:
         self.progress_ms = 0.0
         self._waited_ms = 0.0
         self._walked_ms = 0.0
+        self._last_cell = None
         self._approach = None
 
     def queue_tile(self, cell: Cell, kind: str = DEFAULT_KIND) -> bool:
@@ -252,11 +289,9 @@ class BuildSession:
             return self._skip(order, REASON_UNREACHABLE)
         direction, arrived = step
         if not arrived:
-            self.progress_ms = 0.0
-            self._walked_ms += dt_ms
-            if self._walked_ms >= BUILD_WALK_MS:  # pinned somewhere: give the tile up
-                return self._skip(order, REASON_UNREACHABLE)
-            return Tick(direction)
+            return self._walk(
+                order, direction, dt_ms, grid.cell_of((position[0], position[1]))
+            )
         if reason:  # somebody is on the tile: wait for them to leave, but not for long
             self._waited_ms += dt_ms
             if self._waited_ms >= BUILD_WAIT_MS:
@@ -270,6 +305,17 @@ class BuildSession:
         self._reset_order()
         self.working = len(self.queue) > 0
         return Tick(Vec(), done=order)
+
+    def _walk(self, order: Order, direction: Vec, dt_ms: float, here: Cell) -> Tick:
+        """One step of the walk to `order`. Entering a new tile starts the stuck count again;
+        BUILD_WALK_MS in one tile gives the order up."""
+        self.progress_ms = 0.0
+        if here != self._last_cell:
+            self._last_cell, self._walked_ms = here, 0.0
+        self._walked_ms += dt_ms
+        if self._walked_ms >= BUILD_WALK_MS:
+            return self._skip(order, REASON_UNREACHABLE)
+        return Tick(direction)
 
     def _skip(self, order: Order, reason: str) -> Tick:
         self.queue.pop_first()

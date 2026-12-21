@@ -235,6 +235,7 @@ class GameplayScene(Scene):
         # Build mode (#62): the queue of tiles to build and the walk through it.
         self.build = BuildSession()
         self._mirror_grid: NavGrid | None = None  # see `_walk_grid`
+        self._mirror_cells: frozenset[Cell] = frozenset()
         self._build_overlay: BuildOverlay | None = None
 
     def _bind_barricade_rules(self) -> None:
@@ -1273,18 +1274,20 @@ class GameplayScene(Scene):
         """The map the walk to a queued tile goes round. Offline the navigator's grid holds the
         barricades; online the client's navigator never does (its copy of the server's list is
         read-only, `Barricades.mirror`), so the walk gets a grid with the walls and the
-        mirrored crates, rebuilt after each BARRICADES message."""
+        mirrored crates, rebuilt only when the set of crate tiles changes (a BARRICADES message
+        that only lowers a crate's HP leaves it alone)."""
         grid = self.navigator.grid
         if self.game.mode != Mode.ONLINE or not len(self._barricade_rules):
             return grid
-        if self._mirror_grid is None:
-            crates = [
-                grid.cell_box((column, row))
-                for _id, column, row, _hp in self._barricade_rules.snapshot()
-            ]
+        cells = frozenset(
+            (column, row) for _id, column, row, _hp in self._barricade_rules.snapshot()
+        )
+        if self._mirror_grid is None or cells != self._mirror_cells:
+            crates = [grid.cell_box(cell) for cell in sorted(cells)]
             self._mirror_grid = NavGrid(
                 grid.cols, grid.rows, grid.tile, [*grid.walls, *crates]
             )
+            self._mirror_cells = cells
         return self._mirror_grid
 
     def _cell_at(self, screen_pos) -> Cell:
@@ -1361,7 +1364,7 @@ class GameplayScene(Scene):
             self.build.stop_working()
             return
         result = self.build.tick(
-            self.game.clock.get_time(),
+            self.delta_time * 1000 / FPS,  # the movement's own clamped step
             self._walk_grid(),
             player.hit_rect.center,
             player.hit_rect,
@@ -1443,7 +1446,6 @@ class GameplayScene(Scene):
                 shown = BarricadeSprite(self, barricade_id, (column, row), hp, sheet)
                 self.barricade_sprites[barricade_id] = shown
             shown.hp = hp
-        self._mirror_grid = None  # the walk's map is rebuilt when next asked for
         # Walls were gridded once for the map's own; the barricades come and go.
         self.wall_grid = SpatialGrid.of_static(self.walls, max(TILE_WIDTH, TILE_HEIGHT))
 

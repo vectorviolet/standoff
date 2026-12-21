@@ -233,9 +233,10 @@ BUILD_TIME_MS = 1000  # standing next to the tile, a building takes this long
 # A tile with a player or a zombie on it can't be built on yet: the builder waits this long for
 # it to clear, then skips the tile.
 BUILD_WAIT_MS = 2000
-# Walking to a queued tile that never arrives (pinned against something the walk did not see)
-# is given up after this long, and the tile is skipped as unreachable.
-BUILD_WALK_MS = 20_000
+# A builder walking to a queued tile that stays in one tile this long (pinned against something
+# the walk did not see) gives the tile up: it is skipped as unreachable. Any tile entered
+# starts the count again, so a long walk is never cut off.
+BUILD_WALK_MS = 5000
 
 # Waves, coins and the shop between waves (#47). Every number of the wave loop is here: the
 # balance is the owner's to tune.

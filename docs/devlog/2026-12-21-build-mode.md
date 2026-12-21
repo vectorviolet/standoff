@@ -32,8 +32,8 @@ turrets (#54) can plug in. The look is our own.
   crates and ends on the nearest reachable side. The player's own movement code takes the direction as
   `Player.auto_move`; any input from the controls wins over it and stops the walk (the queue stays). The walk starts
   from the nearest open tile when the player's center is inside a wall tile (flush against it), and gives a tile up
-  as unreachable after `BUILD_WALK_MS` (20 s) of walking without arriving. Online the client's navigator never holds
-  the mirrored crates, so the walk uses a grid of the walls plus the mirrored crates, rebuilt after each `BARRICADES`.
+  as unreachable after `BUILD_WALK_MS` (5 s) spent in one tile while walking (entering a new tile restarts the count, so a long walk is never cut off). Online the client's navigator never holds
+  the mirrored crates, so the walk uses a grid of the walls plus the mirrored crates, rebuilt only when the set of crate tiles changes (not for HP-only updates). A builder whose center is in a tile a wall only partly covers first steps to the nearest open tile it can reach in a straight line, not through the wall, or is skipped as unreachable at once.
 - **Building**: standing beside the tile with its box clear of it, `BUILD_TIME_MS` (1 s) fills a progress bar over
   the tile. Then the scene builds it: offline `Room.place_barricade` checks the tile, charges `BUILD_PRICE` (30) and
   adds the barricade; online it sends `PLACE_BARRICADE` for that one tile and the server does the same, answering
