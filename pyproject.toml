@@ -21,10 +21,10 @@ build = [
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=5",
-    "ruff==0.17.6",
-    "mypy==2.4.1",
-    "types-pyyaml>=6.0.12.20261030",
-    "types-colorama>=0.4.15.20240311",
+    "ruff==0.17.8",
+    "mypy==2.5.0",
+    "types-pyyaml>=6.0.12.20261220",
+    "types-colorama>=0.4.15.20261216",
     # Same version as `uvx codespell@...` in ci.yml's spelling job.
     "codespell==2.4.3",
     # scripts/capture_readme.py writes the README pictures and the preview GIF.
