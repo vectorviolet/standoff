@@ -12,7 +12,7 @@ run `uv run python scripts/gen_store.py gen`, then paste. The reasoning behind t
 | Short description or tagline | A co-op top-down zombie shooter. Host a room, grab a friend, survive the swarm. |
 | Classification | Games |
 | Kind of project | Downloadable |
-| Release status | Released (as of 0.2.1) |
+| Release status | Released (as of 0.3.0) |
 | Platforms | Windows, macOS, Linux |
 | Genre | Shooter, Action |
 | Tags (max 10) | Multiplayer, Co-op, Top-Down, Zombies, Endless, Arcade, 2D, Singleplayer, Open Source |
