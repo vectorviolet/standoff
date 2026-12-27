@@ -1,7 +1,7 @@
 # Session logs and a Logs button
-<!-- index | refs: #72 | area: Tooling, UI -->
+<!-- index | refs: #72, PR #73 | area: Tooling, UI -->
 
-**Date:** 2026-12-27 · **Area:** Tooling, UI · **Issue:** [#72](https://github.com/vectorviolet/standoff/issues/72)
+**Date:** 2026-12-27 · **Area:** Tooling, UI · **Issue:** [#72](https://github.com/vectorviolet/standoff/issues/72) · **PR:** [#73](https://github.com/vectorviolet/standoff/pull/73)
 
 ## Context
 

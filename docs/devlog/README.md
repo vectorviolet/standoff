@@ -26,7 +26,7 @@ PR. "Owner" is the project owner; "Claude" is the Claude Code session that imple
 | 2026-12-20 | [Weapons in the shop and a perk per character](2026-12-20-weapons-and-perks.md) | Gameplay, network | #26, PR #59 |
 | 2026-12-21 | [Build mode with a grid and a build queue](2026-12-21-build-mode.md) | Gameplay, network, UI | #62 |
 | 2026-12-21 | [Skipping the break between waves](2026-12-21-wave-skip.md) | Gameplay, network | #61, PR #64 |
-| 2026-12-27 | [Session logs and a Logs button](2026-12-27-session-logs.md) | Tooling, UI | #72 |
+| 2026-12-27 | [Session logs and a Logs button](2026-12-27-session-logs.md) | Tooling, UI | #72, PR #73 |
 <!-- index:end -->
 
 ## Adding an entry
