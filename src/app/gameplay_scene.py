@@ -12,6 +12,7 @@ lives on Game and is read through self.game.
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Collection
 from typing import TYPE_CHECKING
@@ -96,6 +97,8 @@ from ui.widgets import ShapeButton
 
 if TYPE_CHECKING:
     from app.game import Game
+
+logger = logging.getLogger(__name__)
 
 # What a refused placement says (PLACE_RESULT's reason).
 PLACE_REFUSALS = {
@@ -1112,6 +1115,11 @@ class GameplayScene(Scene):
         if self._game_over_ms is not None:
             return  # already over (a repeated message)
         self._game_over_ms = survived_ms
+        logger.info(
+            "Match over: wave %d reached, survived %s",
+            self.wave,
+            self.format_survived(survived_ms),
+        )
         self.build.leave()
         self.build.stop_working()
         self.player.auto_move = Vec()

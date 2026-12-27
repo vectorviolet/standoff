@@ -8,15 +8,16 @@ net.game_server / net.transport / net.protocol.
 
 from __future__ import annotations
 
+import logging
 import sys
 import threading
 from typing import Any
-from datetime import datetime
-from pathlib import Path
 from tkinter import Tk, Label, Text, Button, Frame, Entry, END
 
 from util.constants import SERVER_TITLE, SERVER_SIZE, SERVER_ADDR
 from net.game_server import GameServer
+
+logger = logging.getLogger(__name__)
 
 FONT_NAME = "Comic Sans MS"
 
@@ -112,16 +113,6 @@ class Application(Tk):
     def __init__(self) -> None:
         super().__init__()
 
-        # Persist every log line to a timestamped file (one per run). print_log is
-        # called from server threads, so the file write is guarded by a lock. The
-        # Clear Log button wipes only the on-screen Text widget — the file keeps
-        # the full history, so a past session or a pre-clear crash is never lost.
-        self._log_lock = threading.Lock()
-        logs_dir = Path("logs")
-        logs_dir.mkdir(exist_ok=True)
-        self._log_path = logs_dir / f"server-{datetime.now():%Y%m%d-%H%M%S}.log"
-        self._log_file = open(self._log_path, "a", encoding="utf-8")
-
         # GUI is game-unaware beyond this: it hands the server a log callback and
         # then only calls serve()/close()/broadcast().
         self.server = GameServer(on_status=self.print_log)
@@ -201,7 +192,7 @@ class Application(Tk):
             x=self.width - 120, y=230, anchor="nw", width=100, height=50
         )
 
-        # Clears the on-screen log only; the file log (self._log_file) is untouched.
+        # Clears the on-screen log only; the session log file is untouched.
         self.clear_log_button = Button(
             main_frame,
             bg="orange",
@@ -279,9 +270,14 @@ class Application(Tk):
 
     def exit(self) -> None:
         self.close_server()
-        with self._log_lock:
-            self._log_file.close()
         self.destroy()
+
+    def report_callback_exception(  # noqa: PLR6301 -- Tk's signature
+        self, exc, val, tb
+    ) -> None:
+        """Tk catches what a button's command raises, so it never reaches
+        `sys.excepthook`: write it to the session log."""
+        logger.error("A button's command failed", exc_info=(exc, val, tb))
 
     def start_server(self) -> None:
         if not self.server.is_running:
@@ -319,23 +315,17 @@ class Application(Tk):
         self.send_button["state"] = "disabled"
 
     def print_log(self, text) -> None:
+        # The session log keeps it all: Clear Log, restarts and crashes included.
+        logger.info("%s", text)
         line = "[SERVER] => " + text
         # On-screen view (transient — Clear Log wipes this).
         self.command_log.config(state="normal")
         self.command_log.insert(END, line + "\n")
         self.command_log.config(state="disabled")
         self.command_log.yview(END)
-        # Persistent file (survives Clear Log, restarts, and crashes).
-        with self._log_lock:
-            self._log_file.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {line}\n")
-            self._log_file.flush()
 
     def clear_log(self) -> None:
-        # Wipe only the on-screen log; the file log keeps the full history.
+        # Wipe only the on-screen log; the session log keeps the full history.
         self.command_log.config(state="normal")
         self.command_log.delete("1.0", END)
         self.command_log.config(state="disabled")
-
-
-if __name__ == "__main__":
-    Application().start()

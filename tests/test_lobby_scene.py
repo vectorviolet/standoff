@@ -136,6 +136,7 @@ def make_panels():
                 {
                     "back": FakeButton(),
                     "reset": FakeButton(),
+                    "logs": FakeButton(),
                     "window_mode_back": FakeButton(),
                     "window_mode_next": FakeButton(),
                     "window_size_back": FakeButton(),
@@ -1366,3 +1367,16 @@ def test_update_players_in_room_ruler_action_enabled_once_all_ready():
     scene.update_players_in_room([ruler, ready_guest])
 
     assert scene.room_action_button.enabled is True
+
+
+def test_settings_menu_logs_button_opens_the_logs_folder(monkeypatch):
+    opened = []
+    monkeypatch.setattr(
+        "app.lobby_scene.logs.open_logs_folder", lambda: opened.append(True)
+    )
+    scene = make_scene()
+    scene.panel_manager["settings_menu"]["logs"].clicked = True
+
+    scene._handle_settings_menu(click_up())
+
+    assert opened == [True]

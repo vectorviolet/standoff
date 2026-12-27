@@ -411,6 +411,7 @@ class GameServer:
         for member in members:
             member.in_match = True
         self._send(members, Command.START_GAME)
+        self._log(f"Room {room.id}: match started with {len(members)} players.")
         threading.Thread(target=self.handle_room, args=(room,), daemon=True).start()
 
     def _cmd_join_game(self, player: PlayerInfo, _value, _connection) -> None:
@@ -762,7 +763,7 @@ class GameServer:
         self._send(room, Command.GAME_OVER, int(room.survived_ms))
         self._log(
             f"Room {room.id}: the base was destroyed after "
-            f"{int(room.survived_ms / 1000)} s."
+            f"{int(room.survived_ms / 1000)} s, at wave {room.waves.wave}."
         )
         with self._lock:
             for mob_id in [m.id for m in self.mobs.values() if m.room is room]:

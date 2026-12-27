@@ -172,8 +172,10 @@ panels:
       music_volume_value: { type: text, parent: panel_bg, position: [CENTER, 294], font_size: 18, text: "100%" }
       music_volume_slider: { type: slider, parent: panel_bg, position: [CENTER, 318], size: [300, 18], value: 1.0 }
 
-      reset: { extends: pill, parent: panel_bg, position: [CENTER, 356], size: [260, 46], text_size: 26, text: "RESET TO DEFAULT" }
-      back:  { extends: pill, parent: panel_bg, position: [CENTER, 414], size: [260, 46], text_size: 26, text: "BACK" }
+      reset: { extends: pill, parent: panel_bg, position: [CENTER, 342], size: [260, 46], text_size: 26, text: "RESET TO DEFAULT" }
+      # Hidden where there is no logs folder to open (LobbyScene._hide_logs_button).
+      logs:  { extends: pill, parent: panel_bg, position: [CENTER, 394], size: [260, 46], text_size: 26, text: "LOGS" }
+      back:  { extends: pill, parent: panel_bg, position: [CENTER, 446], size: [260, 46], text_size: 26, text: "BACK" }
 
   # Scrolls its targets up through the panel, clipped to its own rect;
   # LobbyScene.open_panel restarts it each time the page opens (content enters

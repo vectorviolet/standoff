@@ -82,6 +82,7 @@ class FakeGameplay:
     def __init__(self):
         self.calls = []
         self._player = FakePlayer()
+        self.wave = 3
         self.panels = SimpleNamespace(current_panel="pause")
         self.shop_open = False
         self.build = SimpleNamespace(active=False)
@@ -167,6 +168,8 @@ def make_game(**overrides):
     game._network_events = queue.SimpleQueue()
     game._leave_room_pending = False
     game._listening = game.client
+    game._server_address = ("127.0.0.1", 5050)
+    game._room_id = None
     game.notice = SimpleNamespace(show=Spy())
     game._is_in_debug_mode = False
     game._message_handlers = {
@@ -452,7 +455,7 @@ def test_on_list_rooms_defaults_to_an_empty_list():
 
 def test_on_update_room_stores_player_info_and_refreshes():
     game = make_game()
-    info = object()
+    info = SimpleNamespace(room=None)
 
     game._on_update_room(info)
 

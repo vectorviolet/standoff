@@ -63,6 +63,7 @@ from pygamine import Transform
 from pygamine import StateObject
 from pygamine import SFX_CHANNEL
 from pygamine import TextObject
+from pygamine.app import logs
 
 from app.scene import Scene
 from gameplay.controls import is_android, is_touch
@@ -200,6 +201,8 @@ class LobbyScene(Scene):
         loader.load("config/panels.yaml")
         if is_android():
             self._apply_android_settings_layout()
+        if not logs.can_open_logs_folder():
+            self._hide_logs_button()
         self.show_best_wave(self.game.best_wave)
 
     def show_best_wave(self, wave: int) -> None:
@@ -217,6 +220,13 @@ class LobbyScene(Scene):
         its old position would still fire through the second."""
         widget.active = False
         widget.visible = False
+
+    def _hide_logs_button(self) -> None:
+        """No logs folder to show (web, Android, or no `logs.setup()`): BACK takes
+        the LOGS button's place."""
+        panel = self.panel_manager["settings_menu"]
+        self._hide(panel["logs"])
+        panel["back"].rect.y = panel["logs"].rect.y
 
     def _apply_android_settings_layout(self) -> None:
         """Android has no windowing concept (always fullscreen, no F11) --
@@ -255,6 +265,7 @@ class LobbyScene(Scene):
             "music_volume_value",
             "music_volume_slider",
             "reset",
+            "logs",
             "back",
         ):
             panel[key].rect.y -= gap
@@ -477,6 +488,8 @@ class LobbyScene(Scene):
         elif self._clicked(panel["reset"], event):
             self.game._reset_settings()
             self._bind_settings_ui()
+        elif self._clicked(panel["logs"], event):
+            logs.open_logs_folder()
         elif self._clicked(panel["window_mode_back"], event):
             self.game.cycle_window_mode(-1)
             self._refresh_window_mode_label()

@@ -18,6 +18,7 @@ from util.constants import (
     SERVER_PORT,
     UI_REFERENCE_SIZE,
     Black,
+    GAME_NAME,
     Mode,
 )
 from pygamine import Application
@@ -41,6 +42,8 @@ from app.scene import Scene
 from gameplay.controls import is_android
 from ui.widgets import ShapeButton
 
+logger = logging.getLogger(__name__)
+
 # The version label sits on the light blue menu background: dark text, faded but readable.
 VERSION_LABEL_OPACITY = 200
 
@@ -55,6 +58,7 @@ class _NetworkEvent(NamedTuple):
 
 class Game(Application):
     client: BaseClient  # created in start_client(), which __init__ calls
+    _server_address: tuple[str, int]  # the server `client` dials, set with it
     # Whether an exception in a message's handler ends the connection (False,
     # what the player gets) or propagates like any bug (True: the tests set it, so
     # our own bugs fail them instead of being logged away).
@@ -77,6 +81,8 @@ class Game(Application):
             raise FileNotFoundError("Missing assets:\n  " + "\n  ".join(missing))
 
         self._debug_text = ""
+        # The server room we are in, for the log (None: not in one).
+        self._room_id: int | None = None
 
         # self.window is the offscreen logical render target -- only
         # Application._present() (run() loop) blits it onto the real screen,
@@ -196,7 +202,7 @@ class Game(Application):
         """The save file `name` (``settings``, ``progress``): in the user data folder in a
         packaged build, or SaveStore's own default (the cwd-relative ``saves/``) from
         source. A method of its own so tests can check both."""
-        directory = packaged_data_dir("standoff", "saves")
+        directory = packaged_data_dir(GAME_NAME, "saves")
         if directory is None:
             return SaveStore(name)
         return SaveStore(name, directory=directory)
@@ -254,8 +260,10 @@ class Game(Application):
     # Networking / game flow (called by the lobby + client callbacks)
 
     def debug_log(self, text) -> None:
-        # Kept for the network client, which logs connection status here.
+        """Shows `text` in the F1 panel and writes it to the session log. Also the
+        embedded server's `on_status`, so it is called from its threads too."""
         self._debug_text = str(text)
+        logger.info("%s", text)
 
     def start_client(self) -> None:
         # Connect to the default address at startup (a server on this machine, for
@@ -266,8 +274,14 @@ class Game(Application):
     def connect_to_server(self, ip: str, port: int) -> None:
         """(Re)connect the client to a chosen address (the SERVER menu)."""
         if getattr(self, "client", None) is not None:
-            self.client.disconnect()
+            self._drop_client()
         self._connect((ip, port))
+
+    def _drop_client(self) -> None:
+        """Close our connection on purpose (not a lost one)."""
+        if self.client.is_connected:
+            logger.info("Disconnecting from %s:%s", *self._server_address)
+        self.client.disconnect()
 
     def host_server(self, port: int = SERVER_PORT) -> bool:
         """Start an in-process server on this machine, then dial our own client
@@ -296,6 +310,7 @@ class Game(Application):
             self.server = None
             return False
 
+        logger.info("Hosting started on port %s", port)
         self.connect_to_server("127.0.0.1", port)
         return True
 
@@ -303,12 +318,15 @@ class Game(Application):
         if self.server is not None:
             self.server.close()
             self.server = None
+            logger.info("Hosting stopped")
 
     def cancel_connect(self) -> None:
         """Give up on the dial in progress: drop only our client, leave an embedded
         server (and the friends on it) alone. A dial that lands later is closed by
         `_dial`, as `_listening` no longer names it."""
-        self.client.disconnect()
+        if not self.client.is_connected:
+            logger.info("Gave up connecting to %s:%s", *self._server_address)
+        self._drop_client()
         self._listening = None
 
     def disconnect_from_server(self) -> None:
@@ -322,8 +340,9 @@ class Game(Application):
         """
         if self.client.is_connected:
             self.client.send(Command.DISCONNECT)
-        self.client.disconnect()
+        self._drop_client()
         self._listening = None
+        self._room_id = None
         self.stop_hosting()
 
     def _connect(self, address) -> None:
@@ -335,14 +354,24 @@ class Game(Application):
         # never blocks the game loop. The codec comes from net.wire so client and
         # server can never drift apart.
         events = self._network_events
+        host, port = address
+
+        def on_status(text: str) -> None:
+            # Logged here, on the client's thread: the event of a client we have
+            # replaced or given up on is dropped, but its failure belongs in the log.
+            logger.info("%s (server %s:%s)", text, host, port)
+            events.put(_NetworkEvent(client, "status", text))
+
         client = BaseClient(
             on_message=lambda data: events.put(_NetworkEvent(client, "message", data)),
             on_disconnect=lambda: events.put(_NetworkEvent(client, "lost")),
-            on_status=lambda text: events.put(_NetworkEvent(client, "status", text)),
+            on_status=on_status,
             protocol=make_protocol(),
         )
         self.client = client
+        self._server_address = address
         self._listening = client
+        self._room_id = None
         self._leave_room_pending = False  # a new connection has no earlier leave
         threading.Thread(target=self._dial, args=(client, address), daemon=True).start()
 
@@ -384,7 +413,7 @@ class Game(Application):
                         "Connection closed: bad data from the server"
                     )
             elif event.kind == "status":
-                self.debug_log(event.payload)
+                self._debug_text = event.payload  # already logged by on_status
             else:
                 self._on_server_lost()
 
@@ -401,7 +430,8 @@ class Game(Application):
         self.notice.show("connection_closed", reason)
 
     def _on_server_lost(self) -> None:
-        self.debug_log("[CLIENT] connection lost")
+        host, port = self._server_address
+        self.debug_log(f"[CLIENT] connection lost (server {host}:{port})")
         # The server vanished mid-match (e.g. a listen-server host quit). Without
         # this the remote players just froze in a dead world; bail out. We're no
         # longer connected, so leave_match lands on the main menu.
@@ -418,6 +448,8 @@ class Game(Application):
         notify and no lobby to return to, so go straight to the main menu.
         """
         online = self.mode == Mode.ONLINE
+        if self.gameplay is not None:
+            logger.info("Left the match at wave %d", self.gameplay.wave)
         self.gameplay = None
         self.active_scene = self.lobby
         if online and self.client.is_connected:
@@ -431,6 +463,9 @@ class Game(Application):
     def request_leave_room(self) -> None:
         """Ask the server to take us out of our room (the lobby's Leave Room
         button, and quitting a match)."""
+        if self._room_id is not None:
+            logger.info("Leaving room %s", self._room_id)
+            self._room_id = None
         self._leave_room_pending = True
         self.client.send(Command.LEAVE_ROOM)
 
@@ -438,6 +473,7 @@ class Game(Application):
         self.lobby.on_exit()
         self.gameplay = GameplayScene(self)
         self.active_scene = self.gameplay
+        logger.info("Match started (%s)", self.mode.name if self.mode else "-")
 
     def get_data(self, data) -> None:
         if not data:
@@ -458,7 +494,16 @@ class Game(Application):
     def _on_update_room(self, value) -> None:
         if value:
             self.player_info = value
+            self._log_joined_room(value)
             self.lobby.update_room()
+
+    def _log_joined_room(self, player: PlayerInfo) -> None:
+        room = player.room
+        # An update sent before the server saw us leave still names the old room.
+        if room is None or self._leave_room_pending or room.id == self._room_id:
+            return
+        self._room_id = room.id
+        logger.info("Joined room %s", room.id)
 
     def _on_start_game(self, _value) -> None:
         if self.player_info is None or self.player_info.room is None:
@@ -558,7 +603,7 @@ class Game(Application):
         if self.player_info and self.player_info.id == value:
             # Server told us we're gone: drop the socket first so exit() doesn't
             # try to send a redundant !DISCONNECT back.
-            self.client.disconnect()
+            self._drop_client()
             self.exit()
         elif self.gameplay:
             self.gameplay.remove_player(value)
@@ -661,6 +706,6 @@ class Game(Application):
         # don't depend on the server echoing !DISCONNECT back to close the window.
         if self.client.is_connected:
             self.client.send(Command.DISCONNECT)
-        self.client.disconnect()
+        self._drop_client()
         self.stop_hosting()  # tear down the embedded server if we were hosting
         super().exit()

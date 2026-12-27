@@ -78,6 +78,22 @@ Grab a ready-to-play build for your OS from [itch.io](https://umutcanekinci.itch
 
 **Where your settings are.** Standoff has no saved games; it keeps your window mode and size and your volumes. The downloaded game keeps them in your user-data folder, so they survive an uninstall or an update: `%APPDATA%\VectorViolet\standoff\saves` on Windows, `~/Library/Application Support/VectorViolet/standoff/saves` on macOS, `~/.local/share/VectorViolet/standoff/saves` on Linux (`$XDG_DATA_HOME` if set). Running from source keeps them in a `saves/` folder in the project. Settings from older downloads are not moved over: they were in the `saves` folder inside the old game folder, so set them again once.
 
+## Logs
+
+The game writes a log file for every run and keeps the newest 10. It has what you need to report a problem: the version, connections, rooms, matches and, after a crash, the error. When the game crashes it shows a message with the log's location, and the next start says so too.
+
+**SETTINGS > LOGS** opens the folder. The downloaded game keeps it in your user-data folder:
+
+| OS | Folder |
+|----|--------|
+| Windows | `%APPDATA%\VectorViolet\standoff\logs` |
+| macOS | `~/Library/Application Support/VectorViolet/standoff/logs` |
+| Linux | `~/.local/share/VectorViolet/standoff/logs` (under `$XDG_DATA_HOME` if set) |
+
+Running from source writes to a `logs/` folder in the project; the dedicated server (`server.py`) writes to a `logs/` folder in the folder you start it from, with `standoff-server` in the first lines. On Android the files are in the app's private storage, so there is no button.
+
+**Reporting a bug:** open an [issue](https://github.com/vectorviolet/standoff/issues) and attach the log of the run where it happened (the file names are the start times in UTC). Nothing is uploaded by itself. A log can contain player names and IP addresses, so look through it before you attach it.
+
 ## Running from source
 
 Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/), which also installs the pygamine engine from its submodule.
