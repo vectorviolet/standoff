@@ -18,7 +18,7 @@ src/app/gameplay_scene.py  GameplayScene — the in-world arena, entities, camer
 src/gameplay/          Entities (player, mob, bullet), the zombie attack state, map, camera, collision
 src/net/               Client + server networking, room / player state, protocol commands
 src/ui/                Panel widgets (vector buttons, text input)
-src/util/              Constants, database helper
+src/util/              Constants, session log setup, database helper
 src/pygamine/         Engine submodule (Application, GameObject/ECS, PanelLoader, ...)
 config/                YAML: assets, panels (every menu page, the CREDITS page too)
 assets/                Images, sounds, Tiled maps (every file listed in assets/SOURCES.yaml)

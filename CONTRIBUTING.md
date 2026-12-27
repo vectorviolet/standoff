@@ -138,7 +138,8 @@ dedicated server window:
 uv run python server.py     # or: scripts/server.bat
 ```
 
-Clients connect to it by IP and port (5050) as usual.
+Clients connect to it by IP and port (5050) as usual. What its window shows is also written to a session
+log in `logs/`, in the folder you start it from (see README's "Logs").
 
 ## Building a standalone desktop bundle
 

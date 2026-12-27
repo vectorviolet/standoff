@@ -22,7 +22,7 @@ hand. `tests/test_devlog_index.py` fails in CI if a table is out of date.
 
 **Store page:** the itch.io page's settings are `docs/store/store.yaml`; `docs/store/description.html`
 and `CHECKLIST.md` are generated from it by `uv run python scripts/gen_store.py gen` (pygamine's store tool;
-the script only holds its config and the known gaps of `drift`; never edit the generated files by hand;
+the script only holds its config; never edit the generated files by hand;
 `tests/test_store.py` fails when they're stale or the YAML disagrees with the repo). A change players see
 updates the YAML in the same PR; the owner pastes. `uv run python scripts/gen_store.py drift` compares the
 public page (weekly workflow, pygamine's reusable one, pinned to a commit). See `docs/store/README.md`.

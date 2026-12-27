@@ -424,7 +424,7 @@ desktop.ini
 # Claude Code (local agent settings, scheduled-task locks, etc.)
 .claude/
 
-# Server run logs
+# Session logs of runs from source (pygamine's logs)
 logs/
 
 # Bundled tools — fetch separately, do not commit (see README)

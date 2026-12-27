@@ -7,6 +7,18 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Session logs (#72): every run writes a log file (the newest 10 are kept) with the version, connections, hosting,
+  rooms, matches and errors; after a crash the game shows a message with the file's location. **SETTINGS > LOGS**
+  opens the folder (hidden on Android). The dedicated server logs too, as `standoff-server`.
+
+### Changed
+
+- pygamine 2.1.0.
+- The dedicated server's log files are named after the start time in UTC (no longer `server-*.log`), and only the
+  newest 10 session logs in the folder are kept. Older `server-*.log` files are left alone.
+
 ## [0.3.0] – 2026-12-21
 
 ### Added

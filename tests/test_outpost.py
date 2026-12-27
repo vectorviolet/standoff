@@ -1,6 +1,7 @@
 """The Outpost map and the shared base: the map's layout, the base's HP (server and
 offline), the end of the match, and the messages that carry them."""
 
+import logging
 from types import SimpleNamespace
 
 import pygame
@@ -548,3 +549,14 @@ def test_a_zombie_from_every_entrance_walks_to_the_base_and_hits_it():
                 break
         assert room.core_hp < hp, f"{entrance} never got there"
         del gs.mobs[mob.id]
+
+
+def test_the_end_of_a_match_is_logged_once(offline_match, caplog):
+    _game, scene, _clock = offline_match
+    scene.wave = 4
+    caplog.set_level(logging.INFO)
+
+    scene.game_over(61_000)
+    scene.game_over(61_000)  # a repeated message
+
+    assert caplog.messages == ["Match over: wave 4 reached, survived 1:01"]

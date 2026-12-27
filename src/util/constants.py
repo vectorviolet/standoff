@@ -343,6 +343,9 @@ CLIENT_IP = _local_ip()
 CLIENT_PORT = 5050
 CLIENT_ADDR = (CLIENT_IP, CLIENT_PORT)
 
+# The folder name of the saves and session logs.
+GAME_NAME = "standoff"
+
 SERVER_IP = _local_ip()
 SERVER_PORT = 5050
 SERVER_ADDR = (SERVER_IP, SERVER_PORT)

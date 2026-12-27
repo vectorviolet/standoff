@@ -19,7 +19,8 @@ no API for editing a game page. What goes into it lives in data, not prose:
 1. Edit `store.yaml` (the facts) and run `uv run python scripts/gen_store.py gen`. The tool
    (pygamine's `pygamine.devtools.store`, its ADR 0009) also checks the YAML against the repo: the
    version in `pyproject.toml` (and the latest git tag), the butler channels and platforms of
-   `release.yml`, the tag count, and that every listed file exists. `check` fails when the committed
+   `release.yml` and the workflows it calls (`android.yml`), the tag count, and that every listed file
+   exists. `check` fails when the committed
    outputs are stale; `tests/test_store.py` runs it in CI.
 2. Paste `description.html` into the description field and set the fields `CHECKLIST.md` lists.
 3. A weekly workflow (`.github/workflows/store-drift.yml`, also runnable by hand) fetches the public
@@ -30,10 +31,6 @@ no API for editing a game page. What goes into it lives in data, not prose:
 
 ## Known gaps
 
-- **Android:** the page lists Android and the APK (`standoff-android-debug.apk`, `android` channel,
-  pushed by `android.yml`). The store tool only reads `release.yml`'s channels, so store.yaml can't
-  list them yet (pygamine#124). `scripts/gen_store.py drift` treats Android as an expected platform;
-  remove `EXTRA_PLATFORMS` there when pygamine supports it. Tick Android and set the APK's platform by hand.
 - **Icon, banner:** not made yet (Standoff #33), so their `media` entries are null and
   CHECKLIST.md shows them as `None`.
 

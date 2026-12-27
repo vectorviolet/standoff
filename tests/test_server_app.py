@@ -3,9 +3,9 @@ would build a real Tk root window and every widget in it, which needs a
 live display (works on this Windows dev box, but not on the project's own
 ubuntu-latest CI runner with no X server). These build a bare instance via
 object.__new__(Application), which skips Tk.__init__ and all widget
-construction entirely, then attach small fakes for the widgets/server/log
-file so the state-machine and command-dispatch logic -- the actual bug
-surface -- can be tested on any platform with no display at all.
+construction entirely, then attach small fakes for the widgets/server so the
+state-machine and command-dispatch logic -- the actual bug surface -- can be
+tested on any platform with no display at all.
 
 set_app_window() and the widget-construction half of Application.__init__
 are deliberately not covered here for the same reason (real Tk chrome).
@@ -14,7 +14,7 @@ were verified manually (see the commit message) rather than via an
 importlib.reload-based test, which would be fragile for the value gained.
 """
 
-import threading
+import logging
 
 import pytest
 
@@ -97,26 +97,8 @@ class FakeServer:
         self.broadcast = Spy()
 
 
-class FakeLogFile:
-    def __init__(self):
-        self.written = []
-        self.flush_calls = 0
-        self.closed = False
-
-    def write(self, text):
-        self.written.append(text)
-
-    def flush(self):
-        self.flush_calls += 1
-
-    def close(self):
-        self.closed = True
-
-
 def make_app(**overrides):
     app = object.__new__(Application)
-    app._log_lock = threading.Lock()
-    app._log_file = FakeLogFile()
     app.server = FakeServer()
     app.command_log = FakeText()
     app.command_entry = FakeEntry()
@@ -225,7 +207,8 @@ def test_send_command_only_uses_the_first_two_words():
 # ── logging ──────────────────────────────────────────────────────────────────
 
 
-def test_print_log_writes_to_the_on_screen_log_and_persists_to_the_file():
+def test_print_log_writes_to_the_on_screen_log_and_the_session_log(caplog):
+    caplog.set_level(logging.INFO)
     app = make_app()
 
     app.print_log("hello")
@@ -233,12 +216,11 @@ def test_print_log_writes_to_the_on_screen_log_and_persists_to_the_file():
     assert app.command_log.inserted == [(END, "[SERVER] => hello\n")]
     assert app.command_log.state == "disabled"  # re-disabled after inserting
     assert len(app.command_log.yview_calls) == 1
-    assert len(app._log_file.written) == 1
-    assert "[SERVER] => hello" in app._log_file.written[0]
-    assert app._log_file.flush_calls == 1
+    assert caplog.messages == ["hello"]
 
 
-def test_clear_log_wipes_only_the_on_screen_log():
+def test_clear_log_wipes_only_the_on_screen_log(caplog):
+    caplog.set_level(logging.INFO)
     app = make_app()
     app.print_log("one")
 
@@ -246,19 +228,31 @@ def test_clear_log_wipes_only_the_on_screen_log():
 
     assert app.command_log.deleted == [("1.0", END)]
     assert app.command_log.state == "disabled"
-    assert len(app._log_file.written) == 1  # the file log is untouched
+    assert caplog.messages == ["one"]
+
+
+def test_what_a_button_command_raises_reaches_the_session_log(caplog):
+    app = make_app()
+    try:
+        raise RuntimeError("broken button")
+    except RuntimeError as error:
+        app.report_callback_exception(RuntimeError, error, error.__traceback__)
+
+    [record] = caplog.records
+    assert record.levelno == logging.ERROR
+    assert record.exc_info is not None
+    assert str(record.exc_info[1]) == "broken button"
 
 
 # ── exit ─────────────────────────────────────────────────────────────────────
 
 
-def test_exit_closes_the_server_and_the_log_file_then_destroys_the_window():
+def test_exit_closes_the_server_then_destroys_the_window():
     app = make_app()
 
     app.exit()
 
     assert len(app.server.close.calls) == 1
-    assert app._log_file.closed is True
     assert len(app.destroy.calls) == 1
 
 
