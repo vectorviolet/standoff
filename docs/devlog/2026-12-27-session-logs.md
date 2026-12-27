@@ -27,8 +27,9 @@ ADR 0015); this entry is how Standoff uses it.
 ## Decisions (chosen by Claude, for the owner to review)
 
 - **The dedicated server is `standoff-server`.** Its `server-*.log` files are replaced by the session log, so
-  there is one place that writes logs. From source it shares `logs/` with the client when both are started in the
-  project folder, and the 10 kept files are counted together.
+  there is one place that writes logs. From source, when both are started in the project folder, the client and
+  `server.py` share `logs/`, so the crash notice and the 10-file limit cover both (packaged builds keep separate
+  folders). Accepted for now; see [vectorviolet/pygamine#134](https://github.com/vectorviolet/pygamine/issues/134).
 - **Errors in the server window's buttons are logged** (Tk catches them before the crash handler sees them).
 - **Android logs "unknown version"**: the APK has no `pyproject.toml`, which is also why the menus there show no
   version label.

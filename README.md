@@ -90,7 +90,7 @@ The game writes a log file for every run and keeps the newest 10. It has what yo
 | macOS | `~/Library/Application Support/VectorViolet/standoff/logs` |
 | Linux | `~/.local/share/VectorViolet/standoff/logs` (under `$XDG_DATA_HOME` if set) |
 
-Running from source writes to a `logs/` folder in the project; the dedicated server (`server.py`) writes to a `logs/` folder in the folder you start it from, with `standoff-server` in the first lines. On Android the files are in the app's private storage, so there is no button.
+Running from source writes to a `logs/` folder in the project; the dedicated server (`server.py`) writes to a `logs/` folder in the folder you start it from, with `standoff-server` in the first lines. From source, when both are started in the project folder, the client and `server.py` share `logs/`, so the crash notice and the 10-file limit cover both (packaged builds keep separate folders); see [vectorviolet/pygamine#134](https://github.com/vectorviolet/pygamine/issues/134). On Android the files are in the app's private storage, so there is no button.
 
 **Reporting a bug:** open an [issue](https://github.com/vectorviolet/standoff/issues) and attach the log of the run where it happened (the file names are the start times in UTC). Nothing is uploaded by itself. A log can contain player names and IP addresses, so look through it before you attach it.
 
