@@ -24,9 +24,8 @@ tagline: A co-op top-down zombie shooter. Host a room, grab a friend, survive th
 classification: Games
 kind: Downloadable # "Kind of project"
 release_status: Released # the version comes from pyproject.toml (checked against the latest tag)
-# Windows, macOS and Linux are the platforms release.yml builds (checked). The page also ticks
-# Android (android.yml's `android` channel, which the tool can't check yet: pygamine#124).
-platforms: [Windows, macOS, Linux]
+# The platforms release.yml builds, its android.yml job's `android` channel included (checked).
+platforms: [Windows, macOS, Linux, Android]
 genre: [Shooter, Action]
 # Max 10 on itch.io, where the second genre takes one of the slots, so 9 here. itch.io says not to
 # repeat the genre or the platforms; don't tag the game's own name.
@@ -46,11 +45,9 @@ languages:
 inputs: [Keyboard, Mouse, Touchscreen]
 pricing: "$0 or donate, suggested donation $2.00 (every VectorViolet game)"
 
-# Files on the page. `channel` is a butler channel of release.yml (checked); itch.io names the
-# uploaded file `file`. `executable_for` are the "Executable for" boxes to tick.
-# The `android` channel (standoff-android-debug.apk, pushed by android.yml; tick Android) is on
-# the page too, but the tool only reads release.yml's channels, so it can't be listed here
-# until pygamine#124.
+# Files on the page. `channel` is a butler channel of release.yml or of android.yml, which it calls
+# (checked); itch.io names the uploaded file `file`. `executable_for` are the "Executable for" boxes
+# to tick.
 uploads:
   - file: standoff-windows.zip
     channel: windows
@@ -61,6 +58,9 @@ uploads:
   - file: standoff-osx.zip
     channel: osx
     executable_for: [macOS]
+  - file: standoff-android-debug.apk
+    channel: android
+    executable_for: [Android]
 # Files that are only on the GitHub release (checked to appear in release.yml).
 github_release_files:
   - file: standoff-windows-setup.exe

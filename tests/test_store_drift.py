@@ -10,7 +10,7 @@ import subprocess
 import pytest
 from pygamine.devtools import store_drift
 from pygamine.devtools.store_testing import StoreDriftChecks
-from tooling_config import ROOT, STORE_CONFIG, STORE_SCRIPT
+from tooling_config import ROOT, STORE_CONFIG
 
 
 class TestStoreDrift(StoreDriftChecks):
@@ -40,26 +40,6 @@ class TestStoreDrift(StoreDriftChecks):
             "Survive the swarm Standoff is a top-down zombie shooter"
         )
         assert "https://github.com/vectorviolet/standoff" in page["links"]
-
-    @staticmethod
-    def test_android_is_a_known_difference_not_drift(page, data, version):
-        """The page lists Android, which store.yaml can't (pygamine#124): the script's
-        `drift` must not report it, and must still report other platforms."""
-        fields = lambda want: [  # noqa: E731
-            line.split("**")[1]
-            for line in store_drift.compare(want, page, "docs/store/description.html")
-        ]
-        assert "platforms" in fields(store_drift.expected(data, version))
-        with_android = STORE_SCRIPT.expected_with_android(data, version)
-        assert "platforms" not in fields(with_android)
-        with_android["platforms"].append("Web")
-        assert "platforms" in fields(with_android)
-
-    @staticmethod
-    def test_the_script_applies_the_android_difference_only_when_run(data, version):
-        """Importing the script leaves the tool alone (the shared tests compare a page
-        built from the YAML, which has no Android)."""
-        assert store_drift.expected(data, version)["platforms"] == data["platforms"]
 
 
 def test_the_drift_workflow_is_pinned_to_the_submodule_commit():

@@ -13,7 +13,7 @@ run `uv run python scripts/gen_store.py gen`, then paste. The reasoning behind t
 | Classification | Games |
 | Kind of project | Downloadable |
 | Release status | Released (as of 0.3.0) |
-| Platforms | Windows, macOS, Linux |
+| Platforms | Windows, macOS, Linux, Android |
 | Genre | Shooter, Action |
 | Tags (max 10) | Multiplayer, Co-op, Top-Down, Zombies, Endless, Arcade, 2D, Singleplayer, Open Source |
 | Languages | English |
@@ -41,6 +41,7 @@ platform filters show.
 | `standoff-windows.zip` | `windows` | Windows | default |
 | `standoff-linux.zip` | `linux` | Linux | default |
 | `standoff-osx.zip` | `osx` | macOS | default |
+| `standoff-android-debug.apk` | `android` | Android | default |
 
 Only on the [GitHub release](https://github.com/vectorviolet/standoff/releases/latest) (not uploaded to itch.io): `standoff-windows-setup.exe` (the Windows installer, linked from the install text).
 
